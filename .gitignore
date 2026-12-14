@@ -1,0 +1,10 @@
+# Godot önbelleği ve dışa aktarılan oyun
+.godot/
+build/
+*.tmp
+
+# Testlerin ekran görüntüleri
+*_shot_*.png
+
+# Lisansı belirsiz ağaç modelleri (README'deki Teşekkür bölümüne bakın)
+assets/models/agaclar/

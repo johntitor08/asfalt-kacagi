@@ -1,0 +1,291 @@
+class_name CityMap
+extends CanvasLayer
+## Büyük harita (M / gamepad Back). Oyunu duraklatır; şehrin tamamını mahalle renkleri, binalar,
+## simge noktaları ve işaretlerle çizer. Fare tekerleği: yakınlaştır, sürükle: kaydır,
+## sol tık: hedef noktası koy, sağ tık: hedef noktasını kaldır. Klavye: WASD/oklar kaydır, + / - yakınlaştır.
+
+var game: Game
+var view: MapView
+
+
+func _ready() -> void:
+	layer = 18
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var bg := ColorRect.new()
+	bg.color = Color(0.05, 0.06, 0.07, 0.96)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(bg)
+	view = MapView.new()
+	view.game = game
+	view.city = game.city
+	view.set_anchors_preset(Control.PRESET_FULL_RECT)
+	view.clip_contents = true
+	add_child(view)
+	visible = false
+
+
+func open() -> void:
+	if game.game_state != "play":
+		return
+	game.menu.hide_menu()
+	visible = true
+	get_tree().paused = true
+	game.hud.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	view.reset_view()
+	Sfx.play("switch", Vector3.INF, -6.0)
+
+
+func close() -> void:
+	visible = false
+	game.start_play()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if visible:
+		if event.is_action_pressed("map") or event.is_action_pressed("quit") or event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
+			close()
+			get_viewport().set_input_as_handled()
+		elif event.is_action_pressed("music_up"):
+			view.zoom_by(1.25, view.size * 0.5)
+		elif event.is_action_pressed("music_down"):
+			view.zoom_by(0.8, view.size * 0.5)
+		elif event.is_action_pressed("ui_accept"):
+			game.set_waypoint(view.cam)
+		return
+	if event.is_action_pressed("map") and game.game_state == "play" and game.menu.mode == "":
+		open()
+		get_viewport().set_input_as_handled()
+
+
+class MapView extends Control:
+	const GRASS := Color(0.16, 0.22, 0.15)
+	const ROAD := Color(0.2, 0.2, 0.22)
+	const WATER := Color(0.12, 0.25, 0.36)
+	const WAYPOINT := Color(1.0, 0.3, 0.85)
+
+	var game: Game
+	var city: City
+	var cam := Vector2.ZERO
+	var zoom := 0.6
+	var fit := 0.6
+	var hover := Vector2(-1, -1)
+	var _drag := false
+	var _press := Vector2.ZERO
+	var _moved := false
+	var _t := 0.0
+
+	func reset_view() -> void:
+		var s := city.extent()
+		var vs := get_viewport_rect().size
+		fit = maxf(minf(vs.x - 420.0, vs.y - 120.0) / (s + 60.0), 0.1)
+		zoom = fit
+		cam = Vector2(s * 0.5 + 170.0 / zoom, s * 0.5)  # sağdaki açıklama paneli için sola kaydır
+
+	func to_world(sp: Vector2) -> Vector2:
+		return (sp - size * 0.5) / zoom + cam
+
+	func to_screen(w: Vector2) -> Vector2:
+		return (w - cam) * zoom + size * 0.5
+
+	func zoom_by(k: float, at: Vector2) -> void:
+		var before := to_world(at)
+		zoom = clampf(zoom * k, fit * 0.7, 4.0)  # fit her zaman pozitif
+		cam += before - to_world(at)
+
+	func _gui_input(e: InputEvent) -> void:
+		if e is InputEventMouseButton:
+			var mb := e as InputEventMouseButton
+			if mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+				zoom_by(1.15, mb.position)
+			elif mb.pressed and mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				zoom_by(1.0 / 1.15, mb.position)
+			elif mb.button_index == MOUSE_BUTTON_LEFT:
+				if mb.pressed:
+					_drag = true
+					_moved = false
+					_press = mb.position
+				else:
+					if _drag and not _moved:
+						game.set_waypoint(to_world(mb.position))
+					_drag = false
+			elif mb.pressed and mb.button_index == MOUSE_BUTTON_RIGHT:
+				game.clear_waypoint()
+			accept_event()
+		elif e is InputEventMouseMotion:
+			var mm := e as InputEventMouseMotion
+			hover = to_world(mm.position)
+			if _drag:
+				cam -= mm.relative / zoom
+				if mm.position.distance_to(_press) > 6.0:
+					_moved = true
+			accept_event()
+
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			return
+		_t += delta
+		var d := Vector2.ZERO
+		if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+			d.x -= 1.0
+		if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+			d.x += 1.0
+		if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+			d.y -= 1.0
+		if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+			d.y += 1.0
+		var stick := Vector2(Input.get_joy_axis(0, JOY_AXIS_LEFT_X), Input.get_joy_axis(0, JOY_AXIS_LEFT_Y))
+		if stick.length() > 0.2:
+			d += stick
+		cam += d * 520.0 / zoom * delta
+		var tr := Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT) - Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)
+		if absf(tr) > 0.2:
+			zoom_by(1.0 + tr * delta * 1.5, size * 0.5)
+		var s := city.extent()
+		cam = cam.clamp(Vector2(-300, -300), Vector2(s + 300, s + 300))
+		queue_redraw()
+
+	func _draw() -> void:
+		var font := ThemeDB.fallback_font
+		draw_rect(Rect2(Vector2.ZERO, size), GRASS)
+		var view_r := Rect2(to_world(Vector2.ZERO), size / zoom).abs()
+		draw_set_transform(size * 0.5 - cam * zoom, 0.0, Vector2(zoom, zoom))
+		for w: Rect2 in city.map_water:
+			if w.size.x > 500.0:
+				draw_rect(w, WATER)
+		var bs := City.BLOCK - City.ROAD_W
+		var hw := City.ROAD_W * 0.5
+		for i in City.GRID:
+			for j in City.GRID:
+				var r := Rect2(i * City.BLOCK + hw, j * City.BLOCK + hw, bs, bs)
+				var d := City.district_of_block(Vector2i(i, j))
+				var col: Color = City.DISTRICTS[d].map
+				if city.park_blocks.has(Vector2i(i, j)):
+					col = Color(0.24, 0.44, 0.22)
+				draw_rect(r, col)
+		for e in city.map_rects:
+			var r: Rect2 = e[0]
+			if view_r.intersects(r):
+				draw_rect(r, e[1])
+		for w: Rect2 in city.map_water:
+			if w.size.x <= 500.0:
+				draw_circle(w.get_center(), w.size.x * 0.5, WATER)
+		var ext := city.extent()
+		for i in City.GRID + 1:
+			var x := i * City.BLOCK
+			draw_line(Vector2(x, -hw), Vector2(x, ext + hw), ROAD, City.ROAD_W)
+			draw_line(Vector2(-hw, x), Vector2(ext + hw, x), ROAD, City.ROAD_W)
+		# rota
+		var route := game.hud.route
+		if route.size() >= 2:
+			var pts := PackedVector2Array()
+			for p in route:
+				pts.append(Vector2(p.x, p.z))
+			draw_polyline(pts, Color(0, 0, 0, 0.6), 10.0 / sqrt(zoom) + 3.0)
+			draw_polyline(pts, game.hud.route_color, 10.0 / sqrt(zoom))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+		# mahalle adları ve simge noktaları
+		for d in City.DISTRICTS.size():
+			var c := to_screen(city.district_centers[d])
+			var nm: String = City.DISTRICTS[d].upper
+			var fs := 30
+			draw_string_outline(font, c + Vector2(-300, 0), nm, HORIZONTAL_ALIGNMENT_CENTER, 600, fs, 8, Color(0, 0, 0, 0.7))
+			draw_string(font, c + Vector2(-300, 0), nm, HORIZONTAL_ALIGNMENT_CENTER, 600, fs, Color(1, 1, 1, 0.92))
+		for lm in city.landmarks:
+			var p: Vector3 = lm[0]
+			var sp := to_screen(Vector2(p.x, p.z))
+			draw_circle(sp, 4.0, Color(1, 1, 1, 0.9))
+			draw_string_outline(font, sp + Vector2(8, 5), lm[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color(0, 0, 0, 0.8))
+			draw_string(font, sp + Vector2(8, 5), lm[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.95, 0.95, 0.9))
+
+		var hud := game.hud
+		for b in hud.blips:
+			var wp: Vector3 = b[0]
+			var sp := to_screen(Vector2(wp.x, wp.z))
+			var sz: float = b[2] * 1.4
+			var col: Color = b[1]
+			draw_rect(Rect2(sp - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), col)
+			draw_rect(Rect2(sp - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(0, 0, 0, 0.85), false, 2.0)
+		for n in get_tree().get_nodes_in_group("vehicles"):
+			var v := n as Vehicle
+			if v == null or not v.is_police or v.is_destroyed or v == game.player:
+				continue
+			var col := Color(0.3, 0.5, 1.0)
+			if v.siren_on:
+				col = Color(1, 0.2, 0.2) if fmod(_t, 0.5) < 0.25 else Color(0.25, 0.45, 1.0)
+			draw_circle(to_screen(Vector2(v.global_position.x, v.global_position.z)), 5.0, col)
+		if game.has_waypoint:
+			var sp := to_screen(Vector2(game.waypoint.x, game.waypoint.z))
+			draw_line(sp, sp + Vector2(0, -26), Color(0, 0, 0, 0.8), 4.0)
+			draw_line(sp, sp + Vector2(0, -26), WAYPOINT, 2.0)
+			draw_circle(sp + Vector2(0, -28), 8.0, WAYPOINT)
+			draw_arc(sp + Vector2(0, -28), 8.0, 0, TAU, 20, Color(0, 0, 0, 0.8), 2.0)
+		var t := game.current_target()
+		if is_instance_valid(t):
+			var sp := to_screen(Vector2(t.global_position.x, t.global_position.z))
+			var f := (t as Humanoid).facing() if t is Humanoid else -t.global_transform.basis.z
+			var a := atan2(f.x, -f.z)
+			var pts := PackedVector2Array([Vector2(0, -13), Vector2(9, 10), Vector2(0, 5), Vector2(-9, 10)])
+			for k in pts.size():
+				pts[k] = sp + pts[k].rotated(a)
+			draw_colored_polygon(pts, Color.WHITE)
+			pts.append(pts[0])
+			draw_polyline(pts, Color(0, 0, 0, 0.9), 2.0)
+
+		_draw_panel(font)
+
+	func _draw_panel(font: Font) -> void:
+		var px := size.x - 330.0
+		draw_rect(Rect2(px - 16, 24, 322, size.y - 48), Color(0, 0, 0, 0.55))
+		var y := 66.0
+		draw_string(font, Vector2(px, y), "HARİTA", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color.WHITE)
+		y += 34.0
+		var dname := "—"
+		var sh := city.extent()
+		if hover.x >= 0.0 and hover.y >= 0.0 and hover.x <= sh and hover.y <= sh:
+			dname = city.district_name(city.district_at(Vector3(hover.x, 0, hover.y)))
+		elif hover.x > City.SEA_X:
+			dname = "Deniz"
+		draw_string(font, Vector2(px, y), "İmleç: " + dname, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.8, 0.45))
+		y += 40.0
+		var items := [
+			[Color.WHITE, "Sen"],
+			[WAYPOINT, "Hedef noktası"],
+			[Color(1.0, 0.82, 0.2), "Kurye görevi"],
+			[Color(0.75, 0.4, 1.0), "Araç hırsızlığı"],
+			[Color(1.0, 0.3, 0.25), "Soygun"],
+			[Color(0.25, 0.9, 1.0), "Zamana karşı"],
+			[StreetRace.COLOR, "Sokak yarışı"],
+			[Color(1.0, 0.45, 0.15), "Silahçı"],
+			[Color(0.3, 1.0, 0.45), "Boya & tamir"],
+			[Color(0.7, 0.78, 0.95), "Garaj"],
+			[Business.COLOR, "İşletme"],
+			[ExportJob.COLOR, "Liman ihracatı"],
+			[Tuning.COLOR, "Modifiye atölyesi"],
+			[CashVan.COLOR, "Para nakil aracı / çanta"],
+			[Vigilante.COLOR, "Kanunsuz: şüpheli"],
+			[Snatch.COLOR, "Kapkaç: hırsız / çanta"],
+			[StuntJumps.COLOR, "Atlama rampası"],
+			[Color(1.0, 1.0, 0.55), "Taksi yolcusu / hedefi"],
+			[Color(0.3, 0.5, 1.0), "Polis"],
+		]
+		for it in items:
+			draw_rect(Rect2(px, y - 13, 14, 14), it[0])
+			draw_rect(Rect2(px, y - 13, 14, 14), Color(0, 0, 0, 0.8), false, 1.5)
+			draw_string(font, Vector2(px + 26, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.92, 0.92, 0.92))
+			y += 23.0
+		y += 16.0
+		draw_string(font, Vector2(px, y), "MAHALLELER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))
+		y += 30.0
+		for d in City.DISTRICTS:
+			draw_rect(Rect2(px, y - 13, 14, 14), d.map)
+			draw_string(font, Vector2(px + 26, y), d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.92, 0.92, 0.92))
+			draw_string(font, Vector2(px + 124, y), d.tag, HORIZONTAL_ALIGNMENT_LEFT, 182, 12, Color(1, 1, 1, 0.55))
+			y += 26.0
+		var help := "Tekerlek / + -: yakınlaştır\nSürükle / WASD: kaydır\nSol tık: hedef noktası koy\nSağ tık: hedef noktasını kaldır\nM / Esc: kapat"
+		var hy := size.y - 150.0
+		for line in help.split("\n"):
+			draw_string(font, Vector2(px, hy), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.6))
+			hy += 22.0

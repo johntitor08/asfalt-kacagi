@@ -1,0 +1,1290 @@
+class_name Game
+extends Node3D
+## Oyunu kurar: ortam, şehir, oyuncu, kamera, trafik, yayalar, polis, görevler, para, silahlar, HUD,
+## ses efektleri, radyo ve şehir ortam sesi.
+## Oyuncu ya bir araçtadır (player) ya da yayadır (walker); F ile değişir.
+## Komut satırı test bayrakları (oyunu "-- --bayrak" ile başlat):
+##   --chase-test : 2 yıldızla başla      --autoshot : 6 sn sonra ekran görüntüsü alıp çık
+##   --autodrive  : otomatik sürüş testi  --foot-test : in/bin/araç çalma testi
+##   --mission-test : dört görevi ışınlanarak otomatik oynar   --time=22 : başlangıç saati
+##   --combat-test / --combat-shot : çatışma testi / ekran görüntüsü   --audio-test : ses testi
+##   --menu-test / --menu-shot : menü ve kayıt testi / menü ekran görüntüleri
+##   --map-test / --map-shot : mahalle, GPS ve harita testi / mahalle ekran görüntüleri
+##   --job-test / --job-shot : taksi işi ve garaj testi / ekran görüntüleri
+##   --biz-test / --biz-shot : işletmeler, Liman ihracatı ve kayıp kasetler testi / ekran görüntüleri
+##   --side-test / --side-shot : modifiye atölyesi, para nakil aracı ve kanunsuz görevleri testi / ekran görüntüleri
+##   --stunt-test / --stunt-shot : atlama rampaları, drift puanı ve kapkaç olayı testi / ekran görüntüleri
+##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
+##   --door-test / --door-shot : insan ve araç modelleri, araçtan inme/binme animasyonu
+##   --model-test / --model-shot : hazır model paketi (araç gövdesi, tekerlek, boya, insan animasyonları)
+##   --classic-models          : testi kodla çizilen modellerle çalıştırır
+##   --weather-test / --weather-shot : hava durumu (yağmur, sis, şimşek, ıslak yol)
+##   --weather=yagmur (acik, bulutlu, yagmur, saganak, sis) : oyunu bu havayla başlatır
+##   --vehicle-test / --vehicle-shot : araç türleri sürüş testi / araç dizisi ekran görüntüleri
+##   --steer-test : direksiyon hassasiyeti (eski / yeni tepki karşılaştırması, ayar)
+##   --weapon-test / --weapon-shot : eldeki silah (duruş, yürüyüş, nişan, araca binip inme) / yakın çekimler
+## Test bayraklarıyla (menü testleri hariç) oyun menüsüz başlar ve hiçbir şey kaydedilmez.
+
+const TRAFFIC_COLORS := [
+	Color(0.9, 0.9, 0.92), Color(0.12, 0.12, 0.14), Color(0.2, 0.35, 0.7), Color(0.72, 0.72, 0.75),
+	Color(0.1, 0.45, 0.3), Color(0.95, 0.75, 0.1), Color(0.55, 0.1, 0.12), Color(0.9, 0.45, 0.1),
+]
+const START_FROM := Vector2i(5, 5)
+const START_TO := Vector2i(6, 5)
+const ENTER_RANGE := 3.8
+const START_COLOR := Color(0.85, 0.12, 0.1)
+## Mahalleye göre trafik araç türü ağırlıkları (sedan, kompakt, spor, taksi, pikap, minibüs, kamyon).
+const TRAFFIC_MIX := [
+	[30, 20, 8, 25, 4, 10, 3],   # Merkez
+	[20, 30, 2, 20, 10, 20, 0],  # Eski Çarşı
+	[15, 5, 1, 2, 20, 22, 35],   # Liman
+	[15, 5, 1, 2, 25, 20, 32],   # Sanayi
+	[30, 30, 10, 5, 15, 10, 0],  # Yeşiltepe
+]
+const SPORT_COLORS := [Color(0.85, 0.08, 0.08), Color(0.95, 0.8, 0.1), Color(0.35, 0.85, 0.2), Color(0.1, 0.3, 0.85), Color(0.95, 0.45, 0.05), Color(0.1, 0.1, 0.1)]
+const VAN_COLORS := [Color(0.95, 0.95, 0.95), Color(0.95, 0.75, 0.1), Color(0.75, 0.75, 0.78), Color(0.2, 0.35, 0.6)]
+const TRUCK_COLORS := [Color(0.92, 0.92, 0.9), Color(0.7, 0.12, 0.1), Color(0.12, 0.3, 0.6), Color(0.9, 0.55, 0.1)]
+
+var city: City
+var player: Vehicle        # oyuncunun sürdüğü araç (yayayken null)
+var walker: OnFoot         # oyuncunun yaya hâli (araçtayken null)
+var abandoned: Array[Vehicle] = []
+var camera: ChaseCamera
+var hud: HUD
+var wanted: WantedSystem
+var traffic: TrafficManager
+var peds: PedestrianManager
+var audio: CarAudio
+var daynight: DayNightCycle
+var weather: Weather
+var start_weather := "acik"  # yeni oyunun havası (--weather= ile değişir)
+var economy: Economy
+var missions: MissionManager
+var arsenal: Arsenal
+var taxi: TaxiJob
+var race: StreetRace
+var garage: Garage
+var business: Business
+var exports: ExportJob
+var cassettes: Cassettes
+var tuning: Tuning
+var cash_van: CashVan
+var vigilante: Vigilante
+var stunts: StuntJumps
+var drift: Drift
+var snatch: Snatch
+var sfx: Sfx
+var radio: Radio
+var ambience: Ambience
+var settings: Settings
+var saves: SaveSystem
+var menu: GameMenu
+var map: CityMap
+var waypoint := Vector3.ZERO
+var has_waypoint := false
+var _wp_marker: WorldMarker
+var test_mode := false
+var instant_doors := false  # true: araca binip inmek anında olur (eski testler)
+var _player_look: HumanModel
+var play_time := 0.0
+var stats := {}
+var rng := RandomNumberGenerator.new()
+var _last_stars := 0
+var _honk_cd := 0.0
+var _sun: DirectionalLight3D
+var _env: Environment
+var _sky_mat: ProceduralSkyMaterial
+var game_state := "play"
+
+var _walker_health := 100.0
+var _reset_cd := 0.0
+var _enter_cd := 0.0
+var _cleanup_t := 0.0
+var _last_police_hit := -10.0
+var _autoshot := -1.0
+var _autodrive := false
+var _foot_test := false
+var _stay_foot := false
+var _test_t := 0.0
+
+
+func _ready() -> void:
+	rng.randomize()
+	get_tree().set_auto_accept_quit(false)  # pencere kapanırken önce otomatik kayıt
+	var args := OS.get_cmdline_user_args()
+	var menu_test := args.has("--menu-test") or args.has("--menu-shot")
+	for a in args:
+		if a.begins_with("--") and not a.begins_with("--time=") and not a.begins_with("--weather="):
+			test_mode = true
+	stats = _default_stats()
+	instant_doors = test_mode
+	_player_look = OnFoot.make_look()
+	add_child(_player_look)
+	_setup_input()
+	Sfx.setup_buses()
+	sfx = Sfx.new()
+	add_child(sfx)
+	_setup_environment()
+	settings = Settings.new()
+	settings.sun = _sun
+	if menu_test:
+		settings.path = "user://test_ayarlar.cfg"
+	elif test_mode:
+		settings.persist = false
+	add_child(settings)
+	# Model seti açılışta bir kez seçilir (oyun sırasında karışık modeller olmasın).
+	ModelSet.kenney = bool(settings.get_value("ready_models"))
+	if test_mode:  # testler kullanıcının ayarından bağımsız: kapı testi kodla çizilen modellerle
+		ModelSet.kenney = not (args.has("--classic-models") or args.has("--door-test") or args.has("--door-shot"))
+
+	city = City.new()
+	add_child(city)
+	city.generate(20261209)
+
+	daynight = DayNightCycle.new()
+	daynight.sun = _sun
+	daynight.env = _env
+	daynight.sky_mat = _sky_mat
+	daynight.city = city
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--time="):
+			daynight.hours = clampf(a.substr(7).to_float(), 0.0, 23.99)
+	add_child(daynight)
+	weather = Weather.new()
+	weather.daynight = daynight
+	weather.enabled = not test_mode  # testlerde hava kendiliğinden değişmez
+	add_child(weather)
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--weather="):
+			start_weather = a.substr(10)
+	weather.set_state(start_weather, true)
+
+	camera = ChaseCamera.new()
+	add_child(camera)
+	audio = CarAudio.new()
+	add_child(audio)
+
+	traffic = TrafficManager.new()
+	traffic.city = city
+	traffic.spawn_cb = _spawn_ai_car
+	add_child(traffic)
+
+	peds = PedestrianManager.new()
+	peds.city = city
+	add_child(peds)
+	peds.pedestrian_hit.connect(_on_pedestrian_hit)
+
+	wanted = WantedSystem.new()
+	wanted.city = city
+	wanted.spawn_cb = _spawn_ai_car
+	add_child(wanted)
+
+	hud = HUD.new()
+	hud.city = city
+	hud.wanted = wanted
+	hud.camera = camera
+	hud.daynight = daynight
+	hud.weather = weather
+	add_child(hud)
+
+	weather.hud = hud
+	wanted.notify.connect(hud.show_message)
+	wanted.player_busted.connect(_on_busted)
+	wanted.stars_changed.connect(_on_stars_changed)
+
+	radio = Radio.new()
+	radio.hud = hud
+	add_child(radio)
+	ambience = Ambience.new()
+	ambience.city = city
+	add_child(ambience)
+
+	_spawn_player_car()
+
+	economy = Economy.new()
+	economy.game = self
+	economy.city = city
+	add_child(economy)
+	missions = MissionManager.new()
+	missions.game = self
+	missions.city = city
+	add_child(missions)
+	arsenal = Arsenal.new()
+	arsenal.game = self
+	add_child(arsenal)
+	taxi = TaxiJob.new()
+	taxi.game = self
+	taxi.city = city
+	add_child(taxi)
+	race = StreetRace.new()
+	race.game = self
+	race.city = city
+	add_child(race)
+	garage = Garage.new()
+	garage.game = self
+	garage.city = city
+	add_child(garage)
+	business = Business.new()
+	business.game = self
+	business.city = city
+	add_child(business)
+	exports = ExportJob.new()
+	exports.game = self
+	exports.city = city
+	add_child(exports)
+	cassettes = Cassettes.new()
+	cassettes.game = self
+	cassettes.city = city
+	add_child(cassettes)
+	tuning = Tuning.new()
+	tuning.game = self
+	tuning.city = city
+	add_child(tuning)
+	cash_van = CashVan.new()
+	cash_van.game = self
+	cash_van.city = city
+	add_child(cash_van)
+	vigilante = Vigilante.new()
+	vigilante.game = self
+	vigilante.city = city
+	add_child(vigilante)
+	stunts = StuntJumps.new()
+	stunts.game = self
+	stunts.city = city
+	add_child(stunts)
+	drift = Drift.new()
+	drift.game = self
+	add_child(drift)
+	snatch = Snatch.new()
+	snatch.game = self
+	add_child(snatch)
+	hud.economy = economy
+	hud.missions = missions
+	hud.arsenal = arsenal
+	economy.money_changed.connect(hud.on_money_changed)
+	economy.money_changed.connect(_on_money_sound)
+	add_to_group("gunfire_listeners")
+
+	saves = SaveSystem.new()
+	saves.game = self
+	if menu_test:
+		saves.prefix = "user://test_kayit_"
+	elif test_mode:
+		saves.enabled = false
+	add_child(saves)
+	menu = GameMenu.new()
+	menu.game = self
+	add_child(menu)
+	map = CityMap.new()
+	map.game = self
+	add_child(map)
+	hud.game = self
+	_wp_marker = WorldMarker.new()
+	_wp_marker.color = HUD.WAYPOINT_COL
+	_wp_marker.height = 70.0
+	_wp_marker.radius = 1.4
+	_wp_marker.visible = false
+	add_child(_wp_marker)
+	if not test_mode:
+		saves.migrate_old()
+
+	if test_mode and not menu_test:
+		start_play("Haritadaki renkli işaretlere git, görev al ve para kazan! Turuncu işaretler: silahçı.")
+	else:
+		enter_menu()
+	for a in args:
+		if a.begins_with("--mission="):  # 0 kurye, 1 hırsızlık, 2 soygun, 3 yarış
+			missions.start.call_deferred(clampi(a.substr(10).to_int(), 0, 3))
+	if args.has("--mission-test"):
+		var mt: Node = load("res://scripts/mission_test.gd").new()
+		mt.set("game", self)
+		add_child(mt)
+	if menu_test:
+		var mt2: Node = load("res://scripts/menu_test.gd").new()
+		mt2.set("game", self)
+		mt2.set("shot_mode", args.has("--menu-shot"))
+		add_child(mt2)
+	if args.has("--vehicle-test") or args.has("--vehicle-shot"):
+		var vt: Node = load("res://scripts/vehicle_test.gd").new()
+		vt.set("game", self)
+		vt.set("shot_mode", args.has("--vehicle-shot"))
+		add_child(vt)
+	if args.has("--weather-test") or args.has("--weather-shot"):
+		var wt: Node = load("res://scripts/weather_test.gd").new()
+		wt.set("game", self)
+		wt.set("shot_mode", args.has("--weather-shot"))
+		add_child(wt)
+	if args.has("--model-test") or args.has("--model-shot"):
+		var mdt: Node = load("res://scripts/model_test.gd").new()
+		mdt.set("game", self)
+		mdt.set("shot_mode", args.has("--model-shot"))
+		add_child(mdt)
+	if args.has("--door-test") or args.has("--door-shot"):
+		var dt: Node = load("res://scripts/door_test.gd").new()
+		dt.set("game", self)
+		dt.set("shot_mode", args.has("--door-shot"))
+		add_child(dt)
+	if args.has("--weapon-test") or args.has("--weapon-shot"):
+		var wt2: Node = load("res://scripts/weapon_test.gd").new()
+		wt2.set("game", self)
+		wt2.set("shot_mode", args.has("--weapon-shot"))
+		add_child(wt2)
+	if args.has("--steer-test"):
+		var st: Node = load("res://scripts/steer_test.gd").new()
+		st.set("game", self)
+		add_child(st)
+	if args.has("--race-test") or args.has("--race-shot"):
+		var rt: Node = load("res://scripts/race_test.gd").new()
+		rt.game = self
+		rt.shot_mode = args.has("--race-shot")
+		add_child(rt)
+	if args.has("--job-test") or args.has("--job-shot"):
+		var jt: Node = load("res://scripts/job_test.gd").new()
+		jt.set("game", self)
+		jt.set("shot_mode", args.has("--job-shot"))
+		add_child(jt)
+	if args.has("--biz-test") or args.has("--biz-shot"):
+		var bt: Node = load("res://scripts/biz_test.gd").new()
+		bt.set("game", self)
+		bt.set("shot_mode", args.has("--biz-shot"))
+		add_child(bt)
+	if args.has("--side-test") or args.has("--side-shot"):
+		var sdt: Node = load("res://scripts/side_test.gd").new()
+		sdt.set("game", self)
+		sdt.set("shot_mode", args.has("--side-shot"))
+		add_child(sdt)
+	if args.has("--stunt-test") or args.has("--stunt-shot"):
+		var stt: Node = load("res://scripts/stunt_test.gd").new()
+		stt.set("game", self)
+		stt.set("shot_mode", args.has("--stunt-shot"))
+		add_child(stt)
+	if args.has("--map-test") or args.has("--map-shot"):
+		var mpt: Node = load("res://scripts/map_test.gd").new()
+		mpt.set("game", self)
+		mpt.set("shot_mode", args.has("--map-shot"))
+		add_child(mpt)
+	if args.has("--audio-test"):
+		var at: Node = load("res://scripts/audio_test.gd").new()
+		at.set("game", self)
+		add_child(at)
+	if args.has("--combat-test") or args.has("--combat-shot"):
+		var ct: Node = load("res://scripts/combat_test.gd").new()
+		ct.set("game", self)
+		ct.set("shot_mode", args.has("--combat-shot"))
+		add_child(ct)
+	if args.has("--chase-test"):
+		wanted.add_heat(4.0, "TEST: 2 yıldızla başladın")
+	if args.has("--autoshot"):
+		_autoshot = 6.0
+	_autodrive = args.has("--autodrive")
+	_foot_test = args.has("--foot-test") or args.has("--stay-foot")
+	_stay_foot = args.has("--stay-foot")
+
+
+# ---------------------------------------------------------------- kurulum
+
+func _setup_input() -> void:
+	_bind("accelerate", [KEY_W, KEY_UP])
+	_bind("brake", [KEY_S, KEY_DOWN])
+	_bind("steer_left", [KEY_A, KEY_LEFT])
+	_bind("steer_right", [KEY_D, KEY_RIGHT])
+	_bind("handbrake", [KEY_SPACE])
+	_bind("reset_car", [KEY_R])
+	_bind("look_back", [KEY_C])
+	_bind("interact", [KEY_F])
+	_bind("sprint", [KEY_SHIFT])
+	_bind("time_skip", [KEY_T])
+	_bind("cancel_mission", [KEY_BACKSPACE])
+	_bind("reload", [KEY_R])
+	_bind("next_weapon", [KEY_Q])
+	for k in 4:
+		_bind("weapon_%d" % (k + 1), [KEY_1 + k])
+	_bind_mouse("fire", MOUSE_BUTTON_LEFT)
+	_bind_mouse("aim", MOUSE_BUTTON_RIGHT)
+	_bind_button("fire", JOY_BUTTON_RIGHT_SHOULDER)
+	_bind_button("next_weapon", JOY_BUTTON_DPAD_RIGHT)
+	_bind_button("reload", JOY_BUTTON_DPAD_DOWN)
+	_bind("radio_next", [KEY_N])
+	_bind_mouse("radio_next", MOUSE_BUTTON_WHEEL_DOWN)
+	_bind_mouse("radio_prev", MOUSE_BUTTON_WHEEL_UP)
+	_bind("music_down", [KEY_MINUS, KEY_KP_SUBTRACT])
+	_bind("music_up", [KEY_EQUAL, KEY_KP_ADD])
+	_bind("horn", [KEY_H])
+	_bind_button("radio_next", JOY_BUTTON_DPAD_UP)
+	_bind_button("horn", JOY_BUTTON_LEFT_STICK)
+	_bind("pause", [KEY_P])
+	_bind("quit", [KEY_ESCAPE])
+	_bind("map", [KEY_M])
+	_bind("vigilante", [KEY_G])
+	_bind_button("vigilante", JOY_BUTTON_DPAD_LEFT)
+	_bind_button("map", JOY_BUTTON_BACK)
+	_bind_axis("accelerate", JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	_bind_axis("brake", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	_bind_axis("steer_left", JOY_AXIS_LEFT_X, -1.0)
+	_bind_axis("steer_right", JOY_AXIS_LEFT_X, 1.0)
+	_bind_axis("accelerate", JOY_AXIS_LEFT_Y, -1.0)
+	_bind_axis("brake", JOY_AXIS_LEFT_Y, 1.0)
+	_bind_button("handbrake", JOY_BUTTON_A)
+	_bind_button("reset_car", JOY_BUTTON_Y)
+	_bind_button("look_back", JOY_BUTTON_B)
+	_bind_button("interact", JOY_BUTTON_X)
+	_bind_button("sprint", JOY_BUTTON_LEFT_SHOULDER)
+	_bind_button("pause", JOY_BUTTON_START)
+
+
+func _ensure_action(action: String) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action, 0.15)
+
+
+func _bind(action: String, keys: Array) -> void:
+	_ensure_action(action)
+	for k in keys:
+		var e := InputEventKey.new()
+		e.physical_keycode = k
+		InputMap.action_add_event(action, e)
+
+
+func _bind_axis(action: String, axis: JoyAxis, value: float) -> void:
+	_ensure_action(action)
+	var e := InputEventJoypadMotion.new()
+	e.axis = axis
+	e.axis_value = value
+	InputMap.action_add_event(action, e)
+
+
+func _bind_mouse(action: String, button: MouseButton) -> void:
+	_ensure_action(action)
+	var e := InputEventMouseButton.new()
+	e.button_index = button
+	InputMap.action_add_event(action, e)
+
+
+func _bind_button(action: String, button: JoyButton) -> void:
+	_ensure_action(action)
+	var e := InputEventJoypadButton.new()
+	e.button_index = button
+	InputMap.action_add_event(action, e)
+
+
+func _setup_environment() -> void:
+	# Renk/ışık değerleri her karede DayNightCycle tarafından güncellenir.
+	var sky_mat := ProceduralSkyMaterial.new()
+	_sky_mat = sky_mat
+	sky_mat.sky_top_color = Color(0.22, 0.42, 0.78)
+	sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.86)
+	sky_mat.ground_horizon_color = Color(0.72, 0.78, 0.86)
+	sky_mat.ground_bottom_color = Color(0.3, 0.3, 0.32)
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_energy = 0.75
+	env.ambient_light_color = Color(0.62, 0.6, 0.58)
+	env.ambient_light_sky_contribution = 0.4
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.1
+	env.ssao_enabled = true
+	env.glow_enabled = true
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.7, 0.76, 0.85)
+	env.fog_density = 0.0022
+	env.fog_sky_affect = 0.25
+	_env = env
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-64.0, -30.0, 0.0)
+	sun.light_color = Color(1.0, 0.95, 0.85)
+	sun.light_energy = 1.3
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 180.0
+	add_child(sun)
+	_sun = sun
+
+
+# ---------------------------------------------------------------- araç doğurma
+
+func _start_transform() -> Transform3D:
+	var pos := city.lane_point(START_FROM, START_TO, 20.0)
+	var dir := (city.node_pos(START_TO) - city.node_pos(START_FROM)).normalized()
+	return Transform3D(Basis.looking_at(dir, Vector3.UP), pos + Vector3.UP * 0.9)
+
+
+## Oyuncunun aracını doğurur. Parametresiz: başlangıç noktasında yeni kırmızı araç.
+## Kayıttan yüklerken konum, renk, hasar, polis aracı olup olmadığı ve radyo istasyonu verilir.
+func _spawn_player_car(xf := Transform3D(), color := START_COLOR, health := 100.0, police := false, station: Variant = null, vtype := "sedan", mods := {}) -> void:
+	if xf == Transform3D():
+		xf = _start_transform()
+	var car := Vehicle.new()
+	car.mods = mods.duplicate()
+	car.configure(vtype)
+	if vtype != "taxi":  # taksi hep sarı
+		car.body_color = color
+	car.is_police = police  # motor ayarı _take_control'da (polis aracı da oyuncu ayarıyla)
+	var fwd := -xf.basis.z
+	fwd.y = 0.0
+	if fwd.length() < 0.1:
+		fwd = Vector3.FORWARD
+	car.transform = Transform3D(Basis.looking_at(fwd.normalized(), Vector3.UP), xf.origin + Vector3.UP * (0.3 if vtype != "truck" else 0.5))
+	add_child(car)
+	car.reset_physics_interpolation()
+	car.health = clampf(health, 10.0, 100.0)
+	if station != null:
+		car.set_meta("radio", int(station))
+	_take_control(car)
+
+
+func _spawn_walker(pos: Vector3, health: float) -> void:
+	walker = OnFoot.new()
+	walker.camera = camera
+	walker.health = health
+	walker.position = pos
+	add_child(walker)
+	walker.reset_physics_interpolation()
+	walker.died.connect(_on_walker_died)
+	walker.knocked.connect(_on_walker_knocked)
+	walker.hurt.connect(_on_walker_hurt)
+	_set_target(walker)
+	radio.leave_car()
+
+
+func _spawn_ai_car(info: Dictionary, police: bool) -> Vehicle:
+	var car := Vehicle.new()
+	car.is_police = police
+	var ai: TrafficAI
+	if police:
+		car.body_color = Color(0.07, 0.09, 0.2)
+		car.engine_force = 8800.0
+		car.max_speed = 50.0
+		var pai := PoliceAI.new()
+		pai.player = current_target()
+		ai = pai
+	else:
+		var vt := pick_traffic_type(info["pos"])
+		car.configure(vt, true)
+		match vt:
+			"sport":
+				car.body_color = SPORT_COLORS[rng.randi() % SPORT_COLORS.size()]
+			"van":
+				car.body_color = VAN_COLORS[rng.randi() % VAN_COLORS.size()]
+			"truck":
+				car.body_color = TRUCK_COLORS[rng.randi() % TRUCK_COLORS.size()]
+			"taxi":
+				pass
+			_:
+				car.body_color = TRAFFIC_COLORS[rng.randi() % TRAFFIC_COLORS.size()]
+		ai = TrafficAI.new()
+	ai.setup(car, city, info["from"], info["to"])
+	if not police:
+		ai.cruise_speed *= minf(float(car.spec.ai), 1.0)
+	car.ai = ai
+	car.add_child(ai)
+	if police:
+		car.seat_officers(2)
+	else:
+		car.set_driver(null, rng)
+	var dir: Vector3 = info["dir"]
+	var pos: Vector3 = info["pos"]
+	car.transform = Transform3D(Basis.looking_at(dir, Vector3.UP), pos + Vector3.UP * 0.9)
+	add_child(car)
+	car.reset_physics_interpolation()
+	car.linear_velocity = dir * 8.0
+	return car
+
+
+# ---------------------------------------------------------------- araç / yaya geçişi
+
+func pick_traffic_type(pos: Vector3) -> String:
+	var w: Array = TRAFFIC_MIX[city.district_at(pos)]
+	var total := 0
+	for x in w:
+		total += int(x)
+	var r := rng.randi() % total
+	for k in w.size():
+		r -= int(w[k])
+		if r < 0:
+			return Vehicle.TYPE_ORDER[k]
+	return "sedan"
+
+
+func current_target() -> CollisionObject3D:
+	if is_instance_valid(player):
+		return player
+	return walker
+
+
+func in_car() -> bool:
+	return is_instance_valid(player)
+
+
+## Görev aracı teslim edildi: oyuncu iner, araç garajda kalır (silinir).
+func deliver_car(car: Vehicle) -> void:
+	if player == car:
+		_exit_car(true)
+	abandoned.erase(car)
+	car.queue_free()
+
+
+func _set_target(t: CollisionObject3D) -> void:
+	camera.set_target(t)
+	wanted.set_player(t)
+	traffic.player = t
+	peds.player = t
+	hud.target = t
+	hud.vehicle = player
+	hud.walker = walker
+	audio.car = player
+	daynight.focus = t
+	ambience.target = t
+
+
+func _take_control(car: Vehicle) -> void:
+	player = car
+	car.set_driver(_player_look)
+	car.damage_scale = 0.6
+	car.controls_enabled = true
+	car.tune(false)  # çalınan trafik / polis aracı: tam motor gücü ve azami hız
+	_note_vehicle_type(car)
+	car.add_child(PlayerController.new())
+	car.crashed.connect(_on_player_crashed)
+	car.destroyed.connect(_on_player_destroyed)
+	abandoned.erase(car)
+	_set_target(car)
+	radio.enter_car(car)
+
+
+func _release_control() -> void:
+	var car := player
+	for ch in car.get_children():
+		if ch is PlayerController:
+			car.remove_child(ch)
+			ch.queue_free()
+	if car.crashed.is_connected(_on_player_crashed):
+		car.crashed.disconnect(_on_player_crashed)
+	if car.destroyed.is_connected(_on_player_destroyed):
+		car.destroyed.disconnect(_on_player_destroyed)
+	car.controls_enabled = false  # sürücüsüz araç el frenini çeker
+	car.set_driver(null)
+	car.throttle = 0.0
+	car.steer_input = 0.0
+	car.handbrake = false
+	car.damage_scale = 1.0
+	abandoned.append(car)
+	player = null
+
+
+## Aracın solunda (doluysa sağında, o da doluysa tavanında) boş bir yer.
+func _exit_point(car: Vehicle) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var c := car.global_position
+	var dl := car.door_outside_local()
+	for side in [-1.0, 1.0]:
+		var p: Vector3 = car.global_transform * Vector3(side * absf(dl.x), 0.0, dl.z)
+		var q := PhysicsRayQueryParameters3D.create(c, p)
+		q.collision_mask = 1
+		q.exclude = [car.get_rid()]
+		if space.intersect_ray(q).is_empty():
+			return Vector3(p.x, c.y - 0.8, p.z)
+	return c + Vector3.UP * 1.3
+
+
+func _exit_car(instant := false) -> void:
+	var car := player
+	var pos := _exit_point(car)
+	sfx.horn_player.stop()
+	var anim := not instant and not instant_doors and _door_side_free(car, pos) and car.linear_velocity.length() < 4.0
+	_release_control()
+	_spawn_walker(pos, _walker_health)
+	if anim:
+		walker.play_exit(car, pos)
+	else:
+		Sfx.play("door", car.global_position, -4.0, randf_range(0.95, 1.05), 4.0)
+
+
+## Kapı tarafındaki (sol) iniş noktası boş mu? Değilse animasyonsuz inilir.
+func _door_side_free(car: Vehicle, pos: Vector3) -> bool:
+	var local := car.global_transform.affine_inverse() * pos
+	return local.x < -0.5 and local.y < 0.5
+
+
+## Garaj: oyuncunun aracı silinir (verisi garajda), oyuncu yanında yaya olarak kalır.
+func park_player_car() -> void:
+	var car := player
+	var pos := _exit_point(car)
+	Sfx.play("door", car.global_position, -4.0, randf_range(0.95, 1.05), 4.0)
+	sfx.horn_player.stop()
+	_release_control()
+	abandoned.erase(car)
+	car.queue_free()
+	_spawn_walker(pos, _walker_health)
+
+
+## Garajdan çıkan araç: yolu tıkayan trafik aracı kaldırılır, oyuncu araca biner.
+func unpark_car(d: Dictionary, xf: Transform3D) -> void:
+	for c in traffic.cars:
+		if is_instance_valid(c) and c.global_position.distance_to(xf.origin) < 7.0:
+			c.queue_free()
+	for c in abandoned:
+		if is_instance_valid(c) and not c.protected and c.global_position.distance_to(xf.origin) < 7.0:
+			c.queue_free()
+	_walker_health = walker.health
+	walker.queue_free()
+	walker = null
+	Sfx.play("door", xf.origin, -4.0, randf_range(0.95, 1.05), 4.0)
+	_spawn_player_car(xf, d.get("renk", START_COLOR), float(d.get("can", 100.0)), bool(d.get("polis", false)), d.get("radyo", null), String(d.get("tur", "sedan")), d.get("mod", {}))
+
+
+func _nearest_enterable() -> Vehicle:
+	if not is_instance_valid(walker):
+		return null
+	var best: Vehicle = null
+	var bd := ENTER_RANGE
+	var probe := walker.global_position + Vector3.UP * 0.9
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Vehicle
+		if v.is_destroyed:
+			continue
+		var d := v.global_position.distance_to(probe)
+		if d < bd:
+			bd = d
+			best = v
+	return best
+
+
+func _try_enter() -> bool:
+	if is_instance_valid(walker) and walker.in_car_anim():
+		return false
+	var car := _nearest_enterable()
+	if car == null:
+		return false
+	if car.ai:
+		stats["calinan"] += 1
+		var was_police := car.is_police
+		traffic.release(car)
+		wanted.release(car)
+		var ai_node := car.ai
+		car.remove_child(ai_node)
+		ai_node.queue_free()
+		car.ai = null
+		car.siren_on = false
+		car.controls_enabled = false  # binene kadar fren
+		car.throttle = 0.0
+		car.set_driver(null)
+		car.set_rider(null)
+		if was_police:
+			wanted.add_heat(2.0, "Polis aracı çaldın!")
+		else:
+			peds.spawn_fleeing(_exit_point(car) + car.global_basis.z * 1.4, car.global_position)
+			if wanted.police_sees_player(60.0):
+				wanted.add_heat(1.0, "Polisin gözü önünde araba çaldın!")
+			else:
+				hud.show_message("Araç senin artık.")
+	var door_pos := _exit_point(car)
+	if instant_doors or not _door_side_free(car, door_pos) or walker.global_position.distance_to(door_pos) > 4.5:
+		Sfx.play("door", car.global_position, -4.0, randf_range(0.95, 1.05), 4.0)
+		_finish_enter(car)
+		return true
+	walker.play_enter(car, door_pos)
+	walker.car_anim_done.connect(_on_enter_anim_done.bind(car), CONNECT_ONE_SHOT)
+	return true
+
+
+func _on_enter_anim_done(_kind: String, ok: bool, car: Vehicle) -> void:
+	if not ok or not is_instance_valid(car) or car.is_destroyed or not is_instance_valid(walker):
+		return
+	car.close_door()
+	_finish_enter(car)
+
+
+func _finish_enter(car: Vehicle) -> void:
+	_walker_health = walker.health
+	walker.queue_free()
+	walker = null
+	_take_control(car)
+
+
+func _enter_prompt() -> String:
+	if is_instance_valid(walker) and walker.in_car_anim():
+		return ""
+	var car := _nearest_enterable()
+	if car == null:
+		return ""
+	if car.ai == null:
+		return "F: Araca bin"
+	if car.is_police:
+		return "F: Polis aracını çal (+2 yıldız)"
+	return "F: Aracı çal"
+
+
+# ---------------------------------------------------------------- oyun akışı
+
+func _on_player_crashed(other: Node, impact: float) -> void:
+	audio.crash(impact)
+	camera.add_shake(clampf(impact / 15.0, 0.0, 1.0))
+	var v := other as Vehicle
+	if v == null:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if v.is_police and v.ai != null and impact > 3.0 and now - _last_police_hit > 4.0:
+		_last_police_hit = now
+		wanted.add_heat(1.0 if wanted.stars == 0 else 0.5, "Polis aracına çarptın!")
+	elif not v.is_police and impact > 5.0 and not (v.has_meta("suspect") and vigilante.active):
+		wanted.add_heat(0.35, "Kaza yapıp kaçıyorsun!")
+
+
+func _on_pedestrian_hit(by: Vehicle, speed: float) -> void:
+	if by == player and is_instance_valid(player):
+		audio.crash(speed * 0.6)
+		camera.add_shake(0.3)
+		wanted.add_heat(0.5, "Yayaya çarptın!")
+
+
+func _on_walker_knocked(_by: Vehicle, speed: float) -> void:
+	audio.crash(speed)
+	camera.add_shake(0.8)
+
+
+func _on_walker_hurt(amount: float) -> void:
+	hud.damage_flash(amount)
+	camera.add_shake(0.25)
+
+
+## Birisi ateş etti (Combat / Arsenal "gunfire_listeners" grubunu çağırır).
+func on_gunfire(pos: Vector3, loud: float) -> void:
+	var t := current_target()
+	var d := pos.distance_to(t.global_position) if is_instance_valid(t) else 100.0
+	peds.panic(pos, 30.0)
+
+
+func _on_stars_changed(n: int) -> void:
+	if n > _last_stars:
+		Sfx.play("star_up", Vector3.INF, -2.0)
+	elif n == 0 and _last_stars > 0 and game_state == "play":
+		Sfx.play("escape")
+	_last_stars = n
+
+
+func _on_money_sound(_money: int, delta: int) -> void:
+	if delta > 0:
+		Sfx.play("money")
+	elif delta < 0:
+		Sfx.play("pay", Vector3.INF, -3.0)
+
+
+func _on_busted() -> void:
+	if game_state != "play":
+		return
+	game_state = "busted"
+	stats["yakalanma"] += 1
+	print("[game] yakalandin")
+	if is_instance_valid(player):
+		player.controls_enabled = false
+	if is_instance_valid(walker):
+		walker.controls_enabled = false
+	missions.fail("Yakalandın.", true)
+	race.fail("Yakalandın.", true)
+	Sfx.play("busted")
+	hud.show_big("YAKALANDIN!", Color(0.35, 0.55, 1.0))
+	var fine := mini(maxi(100, economy.money / 10), economy.money)
+	await get_tree().create_timer(3.5).timeout
+	economy.add(-fine)
+	var lost := arsenal.confiscate()
+	_respawn("Kefalet ödeyip serbest bırakıldın: %s%s" % [Economy.fmt(-fine), "  · Ağır silahlarına el konuldu." if lost else ""])
+
+
+func _on_player_destroyed() -> void:
+	if game_state != "play":
+		return
+	game_state = "wrecked"
+	stats["hurda"] += 1
+	print("[game] arac hurda")
+	missions.fail("Aracın hurdaya döndü.", true)
+	race.fail("Aracın hurdaya döndü.", true)
+	Sfx.play("wasted")
+	hud.show_big("ARAÇ HURDAYA DÖNDÜ", Color(1.0, 0.35, 0.2))
+	var scrap := business.owns(Business.SCRAPYARD)
+	await get_tree().create_timer(3.5).timeout
+	if scrap:
+		economy.add(Business.SCRAP_PAY)
+		_respawn("Yeni bir araçla yeniden başladın. Hurdalığın hurda parası ödedi: %s." % Economy.fmt(Business.SCRAP_PAY))
+	else:
+		_respawn("Yeni bir araçla yeniden başladın.")
+
+
+func _on_walker_died() -> void:
+	if game_state != "play":
+		return
+	game_state = "dead"
+	stats["yaralanma"] += 1
+	print("[game] yaya yaralandi")
+	missions.fail("Ağır yaralandın.", true)
+	race.fail("Ağır yaralandın.", true)
+	Sfx.play("wasted")
+	hud.show_big("AĞIR YARALANDIN", Color(1.0, 0.35, 0.2))
+	var bill := mini(200, economy.money)
+	await get_tree().create_timer(3.5).timeout
+	economy.add(-bill)
+	_respawn("Taburcu oldun. Hastane masrafı: %s" % Economy.fmt(-bill))
+
+
+# ---------------------------------------------------------------- menü, kayıt, istatistik
+
+func _default_stats() -> Dictionary:
+	return {"gorev": 0, "gorev_tur": [0, 0, 0, 0], "kazanc": 0, "calinan": 0,
+		"yakalanma": 0, "yaralanma": 0, "hurda": 0, "km": 0.0, "araclar": [], "taksi": 0, "taksi_kazanc": 0,
+		"yaris": 0, "yaris_birinci": 0, "yaris_kazanc": 0, "isletme_kazanc": 0, "ihracat": 0, "ihracat_kazanc": 0,
+		"modifiye_harcama": 0, "nakil_soygun": 0, "nakil_kazanc": 0, "kanunsuz_seviye": 0, "kanunsuz_kazanc": 0,
+		"drift_rekor": 0, "drift_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0}
+
+
+## Büyük haritadan hedef noktası (dünya x, z). Şehrin dışındaysa sınıra çekilir.
+func set_waypoint(w: Vector2) -> void:
+	var s := city.extent()
+	waypoint = Vector3(clampf(w.x, 0.0, s), City.CURB_H, clampf(w.y, 0.0, s))
+	has_waypoint = true
+	_wp_marker.position = waypoint
+	_wp_marker.visible = true
+	hud._route_t = 0.0
+	Sfx.play("checkpoint", Vector3.INF, -8.0, 1.3)
+
+
+func clear_waypoint() -> void:
+	if not has_waypoint:
+		return
+	has_waypoint = false
+	_wp_marker.visible = false
+	hud._route_t = 0.0
+
+
+## Yeni bir araç türü ilk kez sürülünce kaydeder ve haber verir.
+func _note_vehicle_type(car: Vehicle) -> void:
+	var t := ("police" if car.is_police else car.type)
+	var seen: Array = stats.get("araclar", [])
+	if seen.has(t):
+		return
+	seen.append(t)
+	stats["araclar"] = seen
+	if game_state == "play" and seen.size() > 1:
+		var known := 0
+		for k in Vehicle.TYPE_ORDER:
+			if seen.has(k):
+				known += 1
+		hud.show_message("Yeni araç türü: %s  (%d/%d)" % ["Polis aracı" if car.is_police else car.type_name(), known, Vehicle.TYPE_ORDER.size()])
+
+
+func note_mission_complete(type: int, reward: int) -> void:
+	stats["gorev"] += 1
+	stats["gorev_tur"][type] += 1
+	stats["kazanc"] += reward
+	saves.autosave.call_deferred()  # görev kapandıktan sonra
+
+
+func _set_controls(on: bool) -> void:
+	if is_instance_valid(player):
+		player.controls_enabled = on
+	if is_instance_valid(walker):
+		walker.controls_enabled = on
+
+
+## Ana menü: dünya arkada yaşamaya devam eder, kamera oyuncunun etrafında döner.
+func enter_menu() -> void:
+	game_state = "menu"
+	get_tree().paused = false
+	hud.visible = false
+	_set_controls(false)
+	camera.showcase = true
+	radio.menu_music = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	menu.show_main()
+
+
+func start_play(msg := "") -> void:
+	game_state = "play"
+	get_tree().paused = false
+	hud.visible = true
+	_set_controls(true)
+	camera.showcase = false
+	radio.menu_music = false
+	menu.hide_menu()
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if msg != "":
+		hud.show_message(msg)
+
+
+func new_game() -> void:
+	apply_state({})
+	start_play("Yeni oyun! Haritadaki renkli işaretlere git, görev al ve para kazan. Turuncu işaretler: silahçı.")
+
+
+func continue_game() -> void:
+	var slot := saves.latest()
+	if slot != "" and saves.load_slot(slot):
+		start_play("Kaldığın yerden devam: %s" % SaveSystem.slot_title(slot))
+	else:
+		new_game()
+
+
+func load_game(slot: String) -> bool:
+	if not saves.load_slot(slot):
+		return false
+	start_play("Kayıt yüklendi: %s" % SaveSystem.slot_title(slot))
+	return true
+
+
+func to_main_menu() -> void:
+	get_tree().paused = false
+	saves.autosave()
+	enter_menu()
+
+
+func quit_game() -> void:
+	print("[game] oyundan cikiliyor (durum: %s)" % game_state)
+	get_tree().paused = false
+	if game_state == "play":
+		saves.autosave()
+	get_tree().quit()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		print("[game] pencere kapatma istegi geldi")
+		quit_game()
+
+
+func capture_state() -> Dictionary:
+	var d := {
+		"para": economy.money,
+		"silah_var": arsenal.owned.duplicate(),
+		"silah_sarjor": arsenal.mag.duplicate(),
+		"silah_yedek": arsenal.reserve.duplicate(),
+		"silah_secili": arsenal.current,
+		"saat": daynight.hours,
+		"hava": weather.get_state(),
+		"oynama_suresi": play_time,
+		"istatistik": stats.duplicate(true),
+		"aracta": in_car(),
+		"yaya_can": _walker_health,
+		"garaj": garage.get_state(),
+		"isletme": business.get_state(),
+		"ihracat": exports.get_state(),
+		"kaset": cassettes.get_state(),
+		"rampa": stunts.get_state(),
+	}
+	if in_car():
+		d["arac_konum"] = player.global_transform
+		d["arac_renk"] = player.body_color
+		d["arac_can"] = player.health
+		d["arac_polis"] = player.is_police
+		d["arac_tur"] = player.type
+		d["arac_radyo"] = int(player.get_meta("radio", 0))
+		d["arac_mod"] = player.mods.duplicate()
+	elif is_instance_valid(walker):
+		d["yaya_konum"] = walker.global_position
+		d["yaya_can"] = walker.health
+	return d
+
+
+## Kaydı (ya da boş sözlükle yeni oyunu) dünyaya uygular. Kovalamaca ve görev sıfırlanır.
+func apply_state(d: Dictionary) -> void:
+	game_state = "loading"
+	get_tree().paused = false
+	missions.fail("", true)
+	race.reset()
+	taxi.reset()
+	vigilante.reset()
+	cash_van.reset()
+	snatch.reset()
+	drift.reset()
+	wanted.reset()
+	clear_waypoint()
+	hud.hide_big()
+	for c in abandoned:
+		if is_instance_valid(c):
+			c.queue_free()
+	abandoned.clear()
+	if is_instance_valid(walker):
+		walker.queue_free()
+	walker = null
+	if is_instance_valid(player):
+		player.queue_free()
+	player = null
+	sfx.horn_player.stop()
+
+	economy.money = int(d.get("para", Economy.START_MONEY))
+	economy.money_changed.emit(economy.money, 0)
+	if d.has("silah_var"):
+		arsenal.set_state(d["silah_var"], d.get("silah_sarjor", []), d.get("silah_yedek", []), int(d.get("silah_secili", 0)))
+	else:
+		arsenal.reset_state()
+	daynight.hours = float(d.get("saat", 17.0))
+	weather.load_state(d.get("hava", {"durum": start_weather}))
+	play_time = float(d.get("oynama_suresi", 0.0))
+	stats = _default_stats()
+	var st: Dictionary = d.get("istatistik", {})
+	for k: String in st.keys():
+		stats[k] = st[k]
+	_walker_health = clampf(float(d.get("yaya_can", 100.0)), 10.0, 100.0)
+	garage.set_state(d.get("garaj", []))
+	business.set_state(d.get("isletme", {}))
+	if d.has("ihracat"):
+		exports.set_state(d["ihracat"])
+	else:
+		exports.new_order()
+	cassettes.set_state(d.get("kaset", []))
+	stunts.set_state(d.get("rampa", {}))
+	_last_stars = 0
+	if bool(d.get("aracta", true)):
+		var xf: Transform3D = d.get("arac_konum", _start_transform())
+		var sp := city.safe_point(xf.origin)  # eski kayıt yeni bir binanın içine düşmesin
+		xf.origin = Vector3(sp.x, xf.origin.y, sp.z)
+		var col: Color = d.get("arac_renk", START_COLOR)
+		_spawn_player_car(xf, col, float(d.get("arac_can", 100.0)), bool(d.get("arac_polis", false)), d.get("arac_radyo", null), String(d.get("arac_tur", "sedan")), d.get("arac_mod", {}))
+	else:
+		var pos: Vector3 = city.safe_point(d.get("yaya_konum", _start_transform().origin), true)
+		_spawn_walker(pos + Vector3.UP * 0.2, _walker_health)
+	game_state = "play"
+
+
+func _respawn(text: String) -> void:
+	hud.hide_big()
+	wanted.reset()
+	if is_instance_valid(walker):
+		walker.queue_free()
+	walker = null
+	if is_instance_valid(player):
+		player.queue_free()
+	player = null
+	_walker_health = 100.0
+	_spawn_player_car()
+	game_state = "play"
+	hud.show_message(text)
+
+
+func _physics_process(delta: float) -> void:
+	_reset_cd = maxf(_reset_cd - delta, 0.0)
+	_enter_cd = maxf(_enter_cd - delta, 0.0)
+	var t := current_target()
+	if not is_instance_valid(t):
+		return
+
+	if game_state == "play":
+		play_time += delta
+		if has_waypoint and Vector2(t.global_position.x - waypoint.x, t.global_position.z - waypoint.z).length() < 18.0:
+			clear_waypoint()
+			hud.show_message("Hedef noktasına vardın.")
+			Sfx.play("checkpoint", Vector3.INF, -4.0)
+		if is_instance_valid(player):
+			stats["km"] += absf(player.forward_speed) * delta / 1000.0
+		if _enter_cd <= 0.0 and Input.is_action_just_pressed("interact"):
+			_enter_cd = 0.6
+			if is_instance_valid(player):
+				_exit_car()
+			else:
+				_try_enter()
+			t = current_target()
+		if missions.active and Input.is_action_just_pressed("cancel_mission"):
+			missions.fail("Görevi iptal ettin.")
+		elif race.active and Input.is_action_just_pressed("cancel_mission"):
+			race.fail("Yarıştan çekildin.")
+		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
+			_reset_cd = 2.0
+			player.reset_upright()
+	hud.prompt = _enter_prompt() if game_state == "play" else ""
+	radio.chase_on = wanted.stars > 0 and game_state == "play"
+	_update_horn(delta)
+
+	var nearest := INF
+	for p in wanted.police:
+		if is_instance_valid(p) and p.siren_on:
+			nearest = minf(nearest, p.global_position.distance_to(t.global_position))
+	audio.siren_level = clampf(1.0 - nearest / 170.0, 0.0, 1.0)
+
+	_cleanup_t -= delta
+	if _cleanup_t <= 0.0:
+		_cleanup_t = 2.0
+		var keep: Array[Vehicle] = []
+		for c in abandoned:
+			if not is_instance_valid(c):
+				continue
+			if not c.protected and c.global_position.distance_to(t.global_position) > 250.0:
+				c.queue_free()
+			else:
+				keep.append(c)
+		abandoned = keep
+
+	_run_tests(delta)
+
+
+## H basılıyken korna çalar; önündeki yayalar kenara kaçar.
+func _update_horn(delta: float) -> void:
+	_honk_cd = maxf(_honk_cd - delta, 0.0)
+	var hp := sfx.horn_player
+	var honk := is_instance_valid(player) and game_state == "play" and Input.is_action_pressed("horn")
+	if honk:
+		hp.global_position = player.global_position
+		if not hp.playing:
+			hp.play()
+		if _honk_cd <= 0.0:
+			_honk_cd = 0.6
+			var fwd := -player.global_transform.basis.z
+			for p in peds.peds:
+				if is_instance_valid(p):
+					var to := p.global_position - player.global_position
+					if to.length() < 18.0 and to.dot(fwd) > 0.0:
+						p.flee(player.global_position, 1.5)
+	elif hp.playing:
+		hp.stop()
+
+
+func _run_tests(delta: float) -> void:
+	if _autodrive and is_instance_valid(player):  # 6 sn düz gaz, sonra sağa sert viraj + el freni
+		_test_t += delta
+		player.throttle = 1.0
+		player.steer_input = 1.0 if _test_t > 6.0 and _test_t < 7.5 else 0.0
+		player.handbrake = _test_t > 6.3 and _test_t < 7.0
+		if fmod(_test_t, 1.0) < delta:
+			print("[test] t=%.0f hiz=%d km/sa dik=%.2f can=%d" % [_test_t, roundi(player.forward_speed * 3.6), player.global_transform.basis.y.y, roundi(player.health)])
+	if _foot_test:
+		var prev := _test_t
+		_test_t += delta
+		var crossed := func(x: float) -> bool: return prev < x and _test_t >= x
+		if crossed.call(1.0):
+			_exit_car()
+			print("[test] aractan indi, yaya=%s" % is_instance_valid(walker))
+		if is_instance_valid(walker):
+			walker.auto_input = Vector2(0, -1) if _test_t > 1.2 and _test_t < 1.7 else Vector2.ZERO
+		if _stay_foot:
+			return
+		if crossed.call(2.5):
+			print("[test] kendi aracina bindi=%s" % _try_enter())
+		if crossed.call(4.0):
+			_exit_car()
+		if crossed.call(4.5):
+			for c in traffic.cars:
+				if is_instance_valid(c) and not c.is_destroyed:
+					walker.global_position = c.global_position + c.global_transform.basis.x * 2.2 - Vector3.UP * 0.8
+					break
+		if crossed.call(4.7):
+			print("[test] trafik araci calindi=%s" % _try_enter())
+		if crossed.call(6.0):
+			var downs := 0
+			for p in peds.peds:
+				if is_instance_valid(p) and p.is_down:
+					downs += 1
+			print("[test] yaya sayisi=%d yerde=%d trafik=%d terk=%d" % [peds.peds.size(), downs, traffic.cars.size(), abandoned.size()])
+
+
+func _process(delta: float) -> void:
+	if _autoshot > 0.0:
+		_autoshot -= delta
+		if _autoshot <= 0.0:
+			var img := get_viewport().get_texture().get_image()
+			img.save_png(ProjectSettings.globalize_path("res://autoshot.png"))
+			print("[test] ekran goruntusu kaydedildi")
+			get_tree().quit()

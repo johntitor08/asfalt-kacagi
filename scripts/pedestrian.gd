@@ -1,0 +1,266 @@
+class_name Pedestrian
+extends Humanoid
+## Kaldırımda blok etrafında tur atan yaya. Hızla yaklaşan araçtan kaçar,
+## çarpılınca düşer, kalkınca koşarak uzaklaşır.
+
+const CORNERS := [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]
+
+var city: City
+var wants_despawn := false
+# Taksi yolcusu: kaldırımda durup el sallar (hailing), sonra araca yürür (walk_to).
+var hailing := false
+var hail_face := Vector3.FORWARD
+var walk_to := Vector3.INF
+var arrived := false
+
+var _block := Vector2i.ZERO
+var _corner := 0
+var _step := 1
+var _speed := 1.5
+var _flee_t := 0.0
+var _flee_from := Vector3.ZERO
+var _scan := 0.0
+var _dead_t := 0.0
+var _stuck_t := 0.0
+# Kapkaççı: çaldığı çantayla, kovalayandan (chaser) uzaklaşacak şekilde köşeden köşeye koşar.
+const THIEF_SPEED := 6.0
+var thief_run := false
+var chaser: Node3D
+var _goal := Vector3.INF
+var _prev_goal := Vector3.INF
+
+
+func setup(c: City, block: Vector2i, corner: int, step: int, rng: RandomNumberGenerator) -> void:
+	city = c
+	_block = block
+	_corner = corner
+	_step = step
+	_speed = rng.randf_range(1.2, 1.8)
+	look_seed = rng.randi() | 1  # görünüm HumanModel.randomize_look ile seçilir
+
+
+func corner_pos(k: int) -> Vector3:
+	var r := (City.BLOCK - City.ROAD_W) * 0.5 - 1.8
+	var o: Vector2 = CORNERS[k]
+	return Vector3((_block.x + 0.5) * City.BLOCK + o.x * r, City.CURB_H, (_block.y + 0.5) * City.BLOCK + o.y * r)
+
+
+func flee(from: Vector3, t: float) -> void:
+	if is_destroyed:
+		return
+	_flee_from = from
+	_flee_t = maxf(_flee_t, t)
+
+
+func _on_knocked(v: Vehicle) -> void:
+	if thief_run:
+		_down_t = 7.0
+		return
+	flee(v.global_position, 5.0)
+
+
+func _on_shot(from: Vector3) -> void:
+	if thief_run:
+		surrender()
+		return
+	flee(from, 7.0)
+
+
+## Kapkaççı yakalandı (yere yatırıldı ya da vuruldu): bir süre yerde kalır.
+func surrender(t := 7.0) -> void:
+	if is_down:
+		_down_t = maxf(_down_t, t)
+		return
+	is_down = true
+	_down_t = t
+	velocity = Vector3.ZERO
+	_set_pose(true)
+
+
+func _physics_process(delta: float) -> void:
+	check_vehicle_hits(delta)
+	if update_down(delta):
+		animate(delta, 0.0)
+		if is_destroyed:
+			_dead_t += delta
+			if _dead_t > 25.0:
+				wants_despawn = true
+		return
+
+	if hailing or walk_to != Vector3.INF:
+		_passenger_move(delta)
+		return
+	if thief_run:
+		_thief_move(delta)
+		return
+
+	_scan -= delta
+	if _scan <= 0.0:
+		_scan = 0.25
+		_look_for_threats()
+
+	var dir: Vector3
+	var spd: float
+	if _flee_t > 0.0:
+		_flee_t -= delta
+		dir = global_position - _flee_from
+		dir.y = 0.0
+		dir = dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
+		spd = 6.0
+		if _flee_t <= 0.0:
+			_resnap()
+	else:
+		var to := corner_pos(_corner) - global_position
+		to.y = 0.0
+		if to.length() < 0.7:
+			_corner = posmod(_corner + _step, 4)
+			to = corner_pos(_corner) - global_position
+			to.y = 0.0
+		dir = to.normalized()
+		spd = _speed
+
+	velocity.x = dir.x * spd
+	velocity.z = dir.z * spd
+	if is_on_floor():
+		velocity.y = -0.5
+	else:
+		velocity.y -= GRAVITY * delta
+	move_and_slide()
+	face_dir(dir, delta)
+	animate(delta, spd)
+
+	# Kaldırım kenarına vs. takılırsa yönetici uzaktayken siler.
+	if get_real_velocity().length() < spd * 0.2:
+		_stuck_t += delta
+		if _stuck_t > 6.0:
+			wants_despawn = true
+	else:
+		_stuck_t = 0.0
+
+
+func _passenger_move(delta: float) -> void:
+	var dir := Vector3.ZERO
+	var spd := 0.0
+	if walk_to != Vector3.INF:
+		var to := walk_to - global_position
+		to.y = 0.0
+		arrived = to.length() < 1.3
+		if not arrived:
+			dir = to.normalized()
+			spd = 2.6
+	velocity.x = dir.x * spd
+	velocity.z = dir.z * spd
+	velocity.y = -0.5 if is_on_floor() else velocity.y - GRAVITY * delta
+	move_and_slide()
+	if spd > 0.0:
+		face_dir(dir, delta)
+		animate(delta, spd)
+	else:
+		face_dir(hail_face, delta, 6.0)
+		animate(delta, 0.0)
+		if hailing:  # sağ kol havada sallanır
+			_phase += delta
+			_arm_r.rotation.x = PI * 0.85
+			_arm_r.rotation.z = sin(_phase * 9.0) * 0.35
+
+
+## Taksi yolcusu olmaktan çıkar, sıradan yaya gibi yürümeye devam eder.
+func release_passenger() -> void:
+	hailing = false
+	walk_to = Vector3.INF
+	arrived = false
+	_arm_r.rotation.z = 0.0
+	_resnap()
+
+
+func _thief_move(delta: float) -> void:
+	var me := global_position
+	if _goal == Vector3.INF or Vector2(_goal.x - me.x, _goal.z - me.z).length() < 1.0:
+		_pick_goal()
+	var dir := _goal - me
+	dir.y = 0.0
+	dir = dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
+	velocity.x = dir.x * THIEF_SPEED
+	velocity.z = dir.z * THIEF_SPEED
+	velocity.y = -0.5 if is_on_floor() else velocity.y - GRAVITY * delta
+	move_and_slide()
+	face_dir(dir, delta)
+	animate(delta, THIEF_SPEED)
+	if get_real_velocity().length() < 1.0:
+		_stuck_t += delta
+		if _stuck_t > 0.8:  # bir şeye takıldı: başka köşeye yönel
+			_stuck_t = 0.0
+			_prev_goal = _goal
+			_goal = Vector3.INF
+	else:
+		_stuck_t = 0.0
+
+
+## Bulunduğu köşeden gidilebilecek köşeler: bloğun iki komşu köşesi ve yolun karşısındaki iki köşe.
+## Kovalayandan en uzak olanı seçer (geldiği köşeye dönmez).
+func _pick_goal() -> void:
+	if _goal != Vector3.INF:
+		_prev_goal = _goal
+	_resnap()
+	var here := corner_pos(_corner)
+	var o: Vector2 = CORNERS[_corner]
+	var opts: Array = []
+	var mid := here.distance_to(global_position) > 2.0
+	if mid:
+		# kaldırımın ortasında: yalnızca bulunduğu kenarın iki ucu (blok içinden kestirme yok)
+		var dx := global_position.x - (_block.x + 0.5) * City.BLOCK
+		var dz := global_position.z - (_block.y + 0.5) * City.BLOCK
+		for k in 4:
+			var ck: Vector2 = CORNERS[k]
+			if (absf(dx) > absf(dz) and ck.x == signf(dx)) or (absf(dx) <= absf(dz) and ck.y == signf(dz)):
+				opts.append([corner_pos(k), _block, k])
+	else:
+		for st in [1, -1]:
+			opts.append([corner_pos(posmod(_corner + st, 4)), _block, posmod(_corner + st, 4)])
+	for axis in (0 if mid else 2):  # köşedeyse yolun karşısındaki iki köşe de seçenek
+		var nb := _block + (Vector2i(int(o.x), 0) if axis == 0 else Vector2i(0, int(o.y)))
+		if nb.x < 0 or nb.y < 0 or nb.x >= City.GRID or nb.y >= City.GRID:
+			continue
+		var no := Vector2(-o.x, o.y) if axis == 0 else Vector2(o.x, -o.y)
+		var k := CORNERS.find(no)
+		var r := (City.BLOCK - City.ROAD_W) * 0.5 - 1.8
+		opts.append([Vector3((nb.x + 0.5) * City.BLOCK + no.x * r, City.CURB_H, (nb.y + 0.5) * City.BLOCK + no.y * r), nb, k])
+	var from := chaser.global_position if is_instance_valid(chaser) else global_position
+	var best: Array = opts[0]
+	var bs := -INF
+	for op in opts:
+		var p: Vector3 = op[0]
+		var sc := p.distance_to(from) + randf() * 6.0
+		if _prev_goal != Vector3.INF and p.distance_to(_prev_goal) < 1.0:
+			sc -= 1000.0
+		if sc > bs:
+			bs = sc
+			best = op
+	_goal = best[0]
+	_block = best[1]
+	_corner = best[2]
+
+
+func _look_for_threats() -> void:
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Vehicle
+		var vel := v.linear_velocity
+		if vel.length() < 8.0:
+			continue
+		var to_me := global_position - v.global_position
+		if to_me.length() < 14.0 and to_me.dot(vel) > 0.0:
+			flee(v.global_position, 3.0)
+			return
+
+
+func _resnap() -> void:
+	_block = Vector2i(clampi(floori(global_position.x / City.BLOCK), 0, City.GRID - 1),
+		clampi(floori(global_position.z / City.BLOCK), 0, City.GRID - 1))
+	var best := 0
+	var bd := INF
+	for k in 4:
+		var d := corner_pos(k).distance_to(global_position)
+		if d < bd:
+			bd = d
+			best = k
+	_corner = best

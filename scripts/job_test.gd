@@ -1,0 +1,250 @@
+extends Node
+## --job-test: taksi işi (yolcu çıkması, binmesi, teslim, ücret, seri, aranınca inme, görev engeli)
+## ve garaj (araç koyma, dolu garaj, aranırken kapalı, çıkarma, kayıt/yükleme).
+## --job-shot: ayrıca el sallayan yolcu, garaj paneli ve harita görüntüleri (pencereli).
+
+var game: Game
+var shot_mode := false
+var _fails := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_run.call_deferred()
+
+
+func _check(ok: bool, what: String) -> void:
+	print("[is] %s %s" % ["OK  " if ok else "HATA", what])
+	if not ok:
+		_fails += 1
+
+
+func _wait(t: float) -> void:
+	await get_tree().create_timer(t, true).timeout
+
+
+func _shot(name: String) -> void:
+	if not shot_mode:
+		return
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(ProjectSettings.globalize_path("res://job_shot_%s.png" % name))
+	print("[is] goruntu: %s" % name)
+
+
+func _teleport(car: Vehicle, pos: Vector3, dir: Vector3) -> void:
+	car.global_transform = Transform3D(Basis.looking_at(dir.normalized(), Vector3.UP), pos)
+	car.linear_velocity = Vector3.ZERO
+	car.angular_velocity = Vector3.ZERO
+	car.reset_physics_interpolation()
+
+
+func _start(t: String, pos: Vector3, dir: Vector3) -> void:
+	game.apply_state({"aracta": true, "arac_tur": t, "arac_konum": Transform3D(Basis.looking_at(dir, Vector3.UP), pos)})
+	await _wait(0.6)
+
+
+func _run() -> void:
+	game.daynight.hours = 11.0
+	await _wait(0.5)
+
+	# --- Türkçe yönelme eki
+	var cases := {"Liman": "Liman'a", "Merkez": "Merkez'e", "Eski Çarşı": "Eski Çarşı'ya", "Sanayi": "Sanayi'ye",
+		"Yeşiltepe": "Yeşiltepe'ye", "Kule": "Kule'ye", "Meydan": "Meydan'a", "Deniz Feneri": "Deniz Feneri'ne",
+		"Saat Kulesi": "Saat Kulesi'ne", "Gölet": "Gölet'e"}
+	var bad := []
+	for k: String in cases:
+		if TaxiJob.dative(k) != cases[k]:
+			bad.append("%s->%s" % [k, TaxiJob.dative(k)])
+	_check(bad.is_empty(), "yer adlarina dogru ek geliyor %s" % str(bad))
+
+	await _garage_tests()
+	await _taxi_tests()
+
+	print("[is] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
+	get_tree().quit()
+
+
+# ---------------------------------------------------------------- garaj
+
+func _garage_tests() -> void:
+	var g := game.garage
+	var names := []
+	for i in g.markers.size():
+		names.append(g.name_of(i))
+	print("[is] garajlar: ", names)
+	_check(names.size() == 3 and names[0] == "Merkez garajı" and names[1] == "Liman garajı" and names[2] == "Yeşiltepe garajı", "uc garaj: Merkez, Liman, Yesiltepe")
+
+	var spot: Array = Garage.SPOTS[0]
+	var a := game.city.node_pos(spot[0])
+	var b := game.city.node_pos(spot[1])
+	var dir := (b - a).normalized()
+	var mpos := g.markers[0].global_position
+	# işarete 25 m geriden yavaşça gir
+	await _start("sport", Vector3(mpos.x, 0.6, mpos.z) - dir * 25.0, dir)
+	game.player.body_color = Color(0.1, 0.8, 0.2)
+	var el := 0.0
+	while game.in_car() and el < 20.0:
+		if game.player.forward_speed < 3.0:
+			Input.action_press("accelerate")
+		else:
+			Input.action_release("accelerate")
+		await get_tree().physics_frame
+		el += get_physics_process_delta_time()
+	Input.action_release("accelerate")
+	_check(not game.in_car() and is_instance_valid(game.walker), "araçla garaja girince inildi")
+	_check(g.slots[0][0] != null and g.slots[0][0].tur == "sport", "spor araba 1. yuvaya kondu")
+	await _wait(0.4)
+	# yaya garaj işaretinde: panel
+	game.walker.global_position = Vector3(mpos.x, City.CURB_H + 0.3, mpos.z) + Vector3.UP * 0.2
+	await _wait(0.5)
+	_check(g.open == 0 and game.hud._shop.visible and game.hud._shop.text.contains("Spor araba"), "yayayken garaj paneli aciliyor")
+	await _shot("garaj_panel")
+	# aranırken çıkarılamaz
+	game.wanted.add_heat(1.0, "")
+	await _wait(0.2)
+	Input.action_press("weapon_1")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("weapon_1")
+	await _wait(0.2)
+	_check(not game.in_car(), "aranirken garajdan arac cikmiyor")
+	game.wanted.reset()
+	await _wait(0.3)
+	var gun_before := game.arsenal.current
+	Input.action_press("weapon_1")
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release("weapon_1")
+	await _wait(0.5)
+	_check(game.in_car() and game.player.type == "sport" and game.player.body_color.is_equal_approx(Color(0.1, 0.8, 0.2)), "1'e basinca yesil spor araba cikti, icindeyiz")
+	_check(g.slots[0][0] == null, "yuva bosaldi")
+	_check(game.arsenal.current == gun_before, "garajda 1 tusu silah degistirmedi")
+
+	# dolu garaj
+	g.slots[0][0] = {"tur": "truck", "renk": Color(0.7, 0.1, 0.1), "can": 80.0, "polis": false, "radyo": 2}
+	g.slots[0][1] = {"tur": "van", "renk": Color.WHITE, "can": 100.0, "polis": false, "radyo": 0}
+	_check(not g.store(0) and game.in_car(), "dolu garaja arac konmuyor")
+	# aranırken konmuyor
+	g.slots[0][1] = null
+	game.wanted.add_heat(1.0, "")
+	await _wait(0.1)
+	_check(not g.store(0) and game.in_car(), "aranirken garaja arac konmuyor")
+	game.wanted.reset()
+	await _wait(0.1)
+	_check(g.store(0) and not game.in_car(), "bos yuvaya konuyor")
+
+	# kayıt / yükleme
+	var d := game.capture_state()
+	game.apply_state({})
+	await _wait(0.3)
+	_check(g.used_count(0) == 0, "yeni oyunda garaj bos")
+	game.apply_state(d)
+	await _wait(0.3)
+	_check(g.used_count(0) == 2 and g.slots[0][0].tur == "truck" and int(g.slots[0][0].radyo) == 2, "kayittan garaj icerigi geri geldi")
+	# taşıma test: kamyonu çıkar
+	game.walker.global_position = Vector3(mpos.x, City.CURB_H + 0.5, mpos.z)
+	await _wait(0.4)
+	g.take_out(0, 0)
+	await _wait(0.5)
+	_check(game.in_car() and game.player.type == "truck" and absf(game.player.health - 80.0) < 0.5, "kamyon hasariyla birlikte cikti")
+	g.reset()
+
+
+# ---------------------------------------------------------------- taksi
+
+func _taxi_tests() -> void:
+	var tx := game.taxi
+	var road_z := City.BLOCK * 7.0 + City.LANE
+	await _start("taxi", Vector3(City.BLOCK * 6.5, 0.6, road_z), Vector3.RIGHT)
+	_check(game.player.body_color.is_equal_approx(Vehicle.TAXI_YELLOW), "taksi sari")
+	var el := 0.0
+	while not is_instance_valid(tx.passenger) and el < 6.0:
+		await get_tree().physics_frame
+		el += get_physics_process_delta_time()
+	_check(is_instance_valid(tx.passenger) and tx.passenger.hailing, "taksideyken el sallayan yolcu cikti")
+	if not is_instance_valid(tx.passenger):
+		return
+	_check(tx.active and game.hud._objective.text.begins_with("TAKSİ"), "HUD'da taksi hedefi")
+	var p := tx.passenger
+	var face := p.hail_face
+	var road := p.global_position + face * 4.6
+	var along := Vector3(face.z, 0, -face.x)
+
+	if shot_mode:
+		_teleport(game.player, Vector3(road.x, 0.6, road.z) - along * 22.0, along)
+		game.camera.yaw = atan2(-along.x, -along.z)
+		await _wait(1.2)
+		await _shot("yolcu")
+
+	_teleport(game.player, Vector3(road.x, 0.6, road.z), along)
+	el = 0.0
+	while not tx.carrying and el < 8.0:
+		await get_tree().physics_frame
+		el += get_physics_process_delta_time()
+	_check(tx.carrying, "yanasinca yolcu bindi (%.1f sn)" % el)
+	if not tx.carrying:
+		return
+	print("[is] hedef: %s, %d m, sure %.0f sn, ucret %d" % [tx.dest_name, roundi(tx._dist), tx.time_left, tx.fare()])
+	_check(tx.has_target and tx._dist > 150.0, "yolcunun hedefi uzakta")
+	await _wait(0.5)
+	_check(game.hud.route.size() > 1, "GPS rotasi hedefe cizildi")
+	# görev başlatılamaz
+	game.missions._start_cd = 0.0
+	game.player.global_position = game.missions.givers[0].global_position + Vector3.UP * 0.6
+	await _wait(0.3)
+	_check(not game.missions.active and tx.carrying, "yolcu varken gorev baslamiyor")
+	# hedefe ışınla
+	var money0 := game.economy.money
+	_teleport(game.player, tx.target_pos + Vector3.UP * 0.6, along)
+	await _wait(0.5)
+	_check(not tx.carrying and game.economy.money > money0 and int(game.stats.taksi) == 1, "hedefte yolcu indi, para alindi (+%d)" % (game.economy.money - money0))
+	_check(tx.streak == 1, "seri 1")
+
+	# kenar yollarda bile yolcu şehrin içinde, kaldırımda doğar
+	var outside := 0
+	var edge := City.GRID * City.BLOCK
+	for k in 300:
+		tx.passenger = null
+		tx._spawn_passenger(Vector3(edge * 0.5 if k % 2 == 0 else 20.0, 0, 20.0 if k % 3 == 0 else edge - 20.0))
+		if is_instance_valid(tx.passenger):
+			var pp := tx.passenger.global_position
+			if pp.x < 0.0 or pp.z < 0.0 or pp.x > edge or pp.z > edge:
+				outside += 1
+			tx.passenger.queue_free()
+	tx.passenger = null
+	tx._spawn_cd = 0.0
+	_check(outside == 0, "taksi yolcusu hep sehrin icinde doguyor (300 deneme, disarida %d)" % outside)
+
+	# ikinci yolcu: aranınca iner
+	el = 0.0
+	while not is_instance_valid(tx.passenger) and el < 8.0:
+		await get_tree().physics_frame
+		el += get_physics_process_delta_time()
+	if is_instance_valid(tx.passenger):
+		p = tx.passenger
+		road = p.global_position + p.hail_face * 4.6
+		along = Vector3(p.hail_face.z, 0, -p.hail_face.x)
+		_teleport(game.player, Vector3(road.x, 0.6, road.z), along)
+		el = 0.0
+		while not tx.carrying and el < 8.0:
+			await get_tree().physics_frame
+			el += get_physics_process_delta_time()
+		_check(tx.carrying, "ikinci yolcu bindi")
+		game.wanted.add_heat(1.0, "")
+		await _wait(0.3)
+		_check(not tx.carrying and tx.streak == 0 and int(game.stats.taksi) == 1, "aranmaya baslayinca yolcu indi, seri sifirlandi")
+		game.wanted.reset()
+	else:
+		_check(false, "ikinci yolcu cikti")
+
+	# taksiden başka araca geçince iş kapanır
+	await _start("sedan", Vector3(City.BLOCK * 6.5, 0.6, road_z), Vector3.RIGHT)
+	await _wait(0.5)
+	_check(not tx.active and not is_instance_valid(tx.passenger), "sedanda taksi isi kapali")
+
+	if shot_mode:
+		game.map.open()
+		await _wait(0.6)
+		await _shot("harita")
+		game.map.close()

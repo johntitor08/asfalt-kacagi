@@ -1,0 +1,278 @@
+class_name Sfx
+extends Node
+## Ses efektleri: açılışta kodla üretilir, sonra hazır kayıt gibi çalınır.
+##  Sfx.play("gun_pistol", konum)  -> 3B (uzaklığa ve yöne göre)
+##  Sfx.play("money")              -> 2B (arayüz sesi)
+## Ses kanalları: Music (radyo), SFX (efektler, hafif yankılı), Ambient (şehir ortamı).
+
+static var inst: Sfx
+
+var lib := {}  # ad -> Array[AudioStreamWAV] (birden çok varyasyon olabilir)
+var counts := {}  # ad -> kaç kez çalındı (testler için)
+var horn_player: AudioStreamPlayer3D
+var _p3: Array[AudioStreamPlayer3D] = []
+var _p2: Array[AudioStreamPlayer] = []
+var _n3 := 0
+var _n2 := 0
+var _rng := RandomNumberGenerator.new()
+
+
+static func setup_buses() -> void:
+	if AudioServer.get_bus_index("Music") >= 0:
+		return
+	for bus_name in ["Music", "SFX", "Ambient"]:
+		AudioServer.add_bus()
+		var i := AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, bus_name)
+		AudioServer.set_bus_send(i, "Master")
+	var rev := AudioEffectReverb.new()
+	rev.room_size = 0.55
+	rev.damping = 0.6
+	rev.wet = 0.1
+	rev.dry = 1.0
+	AudioServer.add_bus_effect(AudioServer.get_bus_index("SFX"), rev)
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Music"), -3.0)
+	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Ambient"), -6.0)
+	AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
+
+
+static func play(sound: String, pos := Vector3.INF, db := 0.0, pitch := 1.0, unit := 8.0) -> void:
+	if inst != null:
+		inst._play(sound, pos, db, pitch, unit)
+
+
+func _ready() -> void:
+	inst = self
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_rng.seed = 7071
+	for k in 24:
+		var p := AudioStreamPlayer3D.new()
+		p.bus = "SFX"
+		p.max_distance = 260.0
+		p.attenuation_filter_cutoff_hz = 9000.0
+		add_child(p)
+		_p3.append(p)
+	for k in 8:
+		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
+		add_child(p)
+		_p2.append(p)
+	_build()
+	horn_player = AudioStreamPlayer3D.new()
+	horn_player.bus = "SFX"
+	horn_player.stream = lib["horn"][0]
+	horn_player.unit_size = 14.0
+	add_child(horn_player)
+
+
+func _exit_tree() -> void:
+	if inst == self:
+		inst = null
+
+
+func _play(sound: String, pos: Vector3, db: float, pitch: float, unit: float) -> void:
+	if not lib.has(sound):
+		push_warning("Bilinmeyen ses: " + sound)
+		return
+	counts[sound] = int(counts.get(sound, 0)) + 1
+	var vars: Array = lib[sound]
+	var stream: AudioStreamWAV = vars[_rng.randi() % vars.size()]
+	if pos == Vector3.INF:
+		var p := _p2[_n2]
+		_n2 = (_n2 + 1) % _p2.size()
+		p.stream = stream
+		p.volume_db = db
+		p.pitch_scale = pitch
+		p.play()
+	else:
+		var p := _p3[_n3]
+		_n3 = (_n3 + 1) % _p3.size()
+		p.stream = stream
+		p.volume_db = db
+		p.pitch_scale = pitch
+		p.unit_size = unit
+		p.global_position = pos
+		p.play()
+
+
+func _add(sound: String, b: PackedFloat32Array, peak := 0.9, loop := false) -> void:
+	Synth.normalize(b, peak)
+	if not lib.has(sound):
+		lib[sound] = []
+	lib[sound].append(Synth.to_wav(b, loop))
+
+
+## Kısa yankı kuyruğu (sokak arasında silah sesi gibi).
+func _slap(b: PackedFloat32Array, taps: Array) -> PackedFloat32Array:
+	var tail_len := 0.0
+	for t: Array in taps:
+		tail_len = maxf(tail_len, t[0])
+	var out := Synth.make(float(b.size()) / Synth.SR + tail_len)
+	Synth.mix(out, b, 0, 1.0, false)
+	for t: Array in taps:
+		var c := b.duplicate()
+		Synth.lowpass(c, 2200.0)
+		Synth.mix(out, c, int(float(t[0]) * Synth.SR), t[1], false)
+	return out
+
+
+func _gun(dur: float, crack: float, body: float, low: float, decay: float) -> PackedFloat32Array:
+	var b := Synth.make(dur)
+	var lp := 0.0
+	var ph := 0.0
+	for i in b.size():
+		var t := float(i) / Synth.SR
+		var n := _rng.randf() * 2.0 - 1.0
+		lp += (n - lp) * 0.35
+		ph += (low + 60.0 * exp(-t * 40.0)) / Synth.SR
+		b[i] = n * exp(-t * 400.0) * crack + lp * exp(-t * decay) * body + sin(ph * TAU) * exp(-t * 18.0) * 0.8
+	return _slap(b, [[0.11, 0.35], [0.23, 0.18], [0.41, 0.08]])
+
+
+func _metal(dur: float, freqs: Array, decay: float, noise_amt: float) -> PackedFloat32Array:
+	var b := Synth.make(dur)
+	var lp := 0.0
+	for i in b.size():
+		var t := float(i) / Synth.SR
+		var v := 0.0
+		for f: float in freqs:
+			v += sin(TAU * f * t) * exp(-t * decay * (f / 500.0))
+		var n := _rng.randf() * 2.0 - 1.0
+		lp += (n - lp) * 0.3
+		b[i] = v * 0.3 + lp * exp(-t * decay * 0.6) * noise_amt
+	return b
+
+
+func _seq(notes: Array, voice: Callable, gap: float, tail: float) -> PackedFloat32Array:
+	var b := Synth.make(gap * notes.size() + tail)
+	for k in notes.size():
+		Synth.mix(b, voice.call(Synth.hz(notes[k])), int(k * gap * Synth.SR), 1.0, false)
+	return b
+
+
+func _build() -> void:
+	var r := _rng
+	# silahlar
+	_add("gun_pistol", _gun(0.65, 0.9, 0.9, 85.0, 28.0))
+	_add("gun_pistol", _gun(0.65, 1.0, 0.8, 95.0, 30.0))
+	_add("gun_smg", _gun(0.5, 0.8, 0.7, 110.0, 40.0))
+	_add("gun_smg", _gun(0.5, 0.9, 0.6, 120.0, 42.0))
+	_add("gun_shotgun", _gun(0.9, 1.0, 1.3, 60.0, 12.0))
+	# patlama: koyu gürültü + gümleme
+	var ex := Synth.noise(r, 2.2, 0.93, 2.2)
+	Synth.mix(ex, Synth.noise(r, 0.3, 0.2, 18.0), 0, 0.6, false)
+	Synth.mix(ex, Synth.sine(50.0, 1.5, 3.0, -0.2), 0, 1.2, false)
+	_add("explosion", ex)
+	# çarpışma: metal tınısı + gürültü + gümleme
+	var cr := _metal(0.9, [310.0, 523.0, 797.0, 1130.0, 1610.0], 9.0, 1.2)
+	Synth.mix(cr, Synth.sine(70.0, 0.4, 10.0), 0, 1.0, false)
+	_add("crash", cr)
+	var cr2 := _metal(0.9, [420.0, 610.0, 955.0, 1390.0], 10.0, 1.0)
+	Synth.mix(cr2, Synth.sine(80.0, 0.4, 10.0), 0, 0.9, false)
+	_add("crash", cr2)
+	_add("crash_light", _metal(0.35, [640.0, 1020.0, 1530.0], 16.0, 0.8), 0.6)
+	# ayak sesleri
+	for k in 4:
+		var st := Synth.noise(r, 0.09, 0.55, 55.0)
+		Synth.mix(st, Synth.sine(90.0 + k * 12.0, 0.08, 40.0), 0, 0.6, false)
+		_add("step", st, 0.7)
+	# araç kapısı: tık + tok kapanma
+	var door := Synth.make(0.45)
+	Synth.mix(door, _metal(0.08, [1800.0, 2600.0], 50.0, 0.5), 0, 0.5, false)
+	Synth.mix(door, Synth.noise(r, 0.2, 0.85, 25.0), int(0.18 * Synth.SR), 1.0, false)
+	Synth.mix(door, Synth.sine(75.0, 0.2, 20.0), int(0.18 * Synth.SR), 0.8, false)
+	_add("door", door, 0.7)
+	# silah mekaniği
+	var click := func(f: float) -> PackedFloat32Array: return _metal(0.06, [f, f * 1.5, f * 2.3], 60.0, 0.6)
+	var rl := Synth.make(1.2)
+	Synth.mix(rl, click.call(1600.0), 0, 1.0, false)
+	Synth.mix(rl, click.call(1100.0), int(0.55 * Synth.SR), 1.0, false)
+	Synth.mix(rl, click.call(2000.0), int(1.05 * Synth.SR), 0.9, false)
+	_add("reload", rl, 0.6)
+	_add("dry", click.call(2400.0), 0.45)
+	_add("switch", click.call(1300.0), 0.45)
+	# arayüz
+	var money := Synth.noise(r, 0.12, 0.1, 40.0)
+	Synth.gain(money, 0.4)
+	Synth.mix(money, Synth.bell(1318.5, 0.7, 5.0), int(0.04 * Synth.SR), 0.7, false)
+	Synth.mix(money, Synth.bell(1760.0, 0.8, 4.0), int(0.12 * Synth.SR), 0.7, false)
+	_add("money", money, 0.55)
+	_add("pay", _seq([67, 60], func(f: float) -> PackedFloat32Array: return Synth.square(f, 0.25, 1500.0, 10.0), 0.09, 0.25), 0.4)
+	_add("checkpoint", Synth.bell(1568.0, 0.9, 4.5), 0.55)
+	_add("mission_start", _seq([67, 74], func(f: float) -> PackedFloat32Array: return Synth.bell(f, 0.6, 5.0), 0.13, 0.6), 0.6)
+	var pass_j := _seq([60, 64, 67, 72], func(f: float) -> PackedFloat32Array: return Synth.square(f, 0.5, 2200.0, 5.0), 0.12, 1.1)
+	Synth.mix(pass_j, Synth.pad(MusicGen._hzs([48, 55, 64, 72]), 1.4, 1800.0, 0.05), int(0.36 * Synth.SR), 1.2, false)
+	Synth.mix(pass_j, Synth.bell(2093.0, 1.0, 3.0), int(0.36 * Synth.SR), 0.5, false)
+	_add("mission_pass", pass_j, 0.7)
+	_add("mission_fail", _seq([64, 62, 61, 57], func(f: float) -> PackedFloat32Array: return Synth.saw(f, 0.5, 900.0, 300.0, 3.0), 0.2, 0.8), 0.6)
+	var alert := Synth.make(0.6)
+	for k in 4:
+		Synth.mix(alert, Synth.square(880.0 if k % 2 == 0 else 660.0, 0.13, 2500.0, 6.0), int(k * 0.13 * Synth.SR), 1.0, false)
+	_add("star_up", alert, 0.45)
+	_add("escape", _seq([62, 66, 69, 74], func(f: float) -> PackedFloat32Array: return Synth.bell(f, 0.8, 4.0), 0.1, 0.8), 0.55)
+	var busted := Synth.pad(MusicGen._hzs([38, 45, 50]), 1.8, 900.0, 0.01)
+	Synth.mix(busted, Synth.sine(700.0, 1.2, 1.5, -0.5), int(0.2 * Synth.SR), 0.35, false)
+	Synth.mix(busted, Synth.kick(r, 1.2, 40.0), 0, 1.0, false)
+	_add("busted", busted, 0.8)
+	var wasted := Synth.saw(110.0, 2.2, 600.0, 0.0, 0.9, 0.0, 0.01)
+	Synth.mix(wasted, Synth.sine(220.0, 2.2, 1.0, -0.28), 0, 0.5, false)
+	Synth.mix(wasted, Synth.kick(r, 1.3, 38.0), 0, 1.0, false)
+	_add("wasted", wasted, 0.8)
+	# radyo istasyon değiştirme cızırtısı
+	var tune := Synth.make(0.35)
+	var lp := 0.0
+	for i in tune.size():
+		var t := float(i) / Synth.SR
+		lp += (r.randf() * 2.0 - 1.0 - lp) * (0.05 + 0.6 * t / 0.35)
+		tune[i] = lp * sin(PI * t / 0.35)
+	_add("radio_tune", tune, 0.4)
+	# korna (döngü): iki tonlu kare dalga
+	var horn := Synth.make(0.5)
+	Synth.mix(horn, Synth.square(415.0, 0.5, 1800.0, 0.0), 0, 0.5, false)
+	Synth.mix(horn, Synth.square(523.0, 0.5, 1800.0, 0.0), 0, 0.5, false)
+	_add("horn", horn, 0.6, true)
+	# kuşlar
+	for k in 3:
+		var bird := Synth.make(0.6)
+		var notes := 2 + k
+		for j in notes:
+			var f0 := 2800.0 + 900.0 * k + r.randf_range(-200.0, 200.0)
+			var chirp := Synth.sine(f0, 0.09, 30.0, r.randf_range(-3.0, 3.0))
+			Synth.mix(bird, chirp, int(j * 0.11 * Synth.SR), 1.0, false)
+		_add("bird", bird, 0.35)
+	# martı: tizden pese kayan, hırıltılı "kii-yoo" çığlıkları
+	for k in 3:
+		var calls := 1 + k
+		var gull := Synth.make(0.42 * calls + 0.1)
+		for c in calls:
+			var dur := r.randf_range(0.3, 0.4)
+			var g := Synth.make(dur)
+			var ph := 0.0
+			var f_hi := r.randf_range(1300.0, 1600.0)
+			for i in g.size():
+				var t := float(i) / Synth.SR
+				var u := t / dur
+				var f := lerpf(f_hi, f_hi * 0.55, pow(u, 0.7)) * (1.0 + 0.03 * sin(TAU * 38.0 * t))
+				ph += f / Synth.SR
+				var env := sin(PI * minf(u * 1.4, 1.0)) * (1.0 - u * 0.3)
+				var s := sin(TAU * ph) * 0.6 + sin(TAU * ph * 2.0) * 0.3 + sin(TAU * ph * 3.0) * 0.18
+				g[i] = s * env * (0.75 + 0.25 * (r.randf() * 2.0 - 1.0))
+			Synth.mix(gull, g, int(c * 0.42 * Synth.SR), 1.0, false)
+		Synth.lowpass(gull, 4000.0)
+		_add("gull", gull, 0.4)
+	# gemi düdüğü: derin, iki tonlu, uzun
+	var ship := Synth.make(3.2)
+	Synth.mix(ship, Synth.saw(98.0, 3.2, 700.0, 0.0, 0.25, 0.002, 0.25), 0, 0.6, false)
+	Synth.mix(ship, Synth.saw(146.8, 3.2, 700.0, 0.0, 0.25, 0.002, 0.25), 0, 0.45, false)
+	_add("ship_horn", ship, 0.7)
+	# gök gürültüsü: keskin çatırtı ve uzun, dalgalanan gürleme
+	for k in 2:
+		var th := Synth.noise(r, 4.5, 0.97, 0.7)
+		Synth.lowpass(th, 260.0 + k * 80.0)
+		var crack := Synth.noise(r, 0.5, 0.2, 9.0)
+		Synth.lowpass(crack, 2500.0)
+		Synth.mix(th, crack, 0, 0.5, false)
+		for i in th.size():
+			var t := float(i) / Synth.SR
+			th[i] *= 0.6 + 0.4 * sin(TAU * t * (0.9 + k * 0.3) + sin(TAU * t * 0.35) * 3.0)
+		_add("thunder", th, 0.95)

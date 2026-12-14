@@ -1,0 +1,130 @@
+class_name ChaseCamera
+extends Node3D
+## Araçtayken aracı arkadan izler (fareyle etrafa bakılabilir, 1.5 sn sonra geri hizalanır).
+## Yayayken fare/sağ çubuk ile serbest omuz kamerası. SpringArm sayesinde binalara girmez.
+
+const CAR_PITCH := -0.227  # ~ -13 derece
+
+var target: Node3D
+var yaw := 0.0
+var aim_mode := false   # yayayken sağ tık: omuz üstü yakın nişan kamerası
+var showcase := false   # ana menü: hedefin etrafında yavaşça döner
+var _aim_k := 0.0
+var _pitch := CAR_PITCH
+var _arm: SpringArm3D
+var _cam: Camera3D
+var _shake := 0.0
+var _mouse_idle := 10.0
+
+
+func _ready() -> void:
+	top_level = true
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	_arm = SpringArm3D.new()
+	_arm.spring_length = 7.0
+	_arm.margin = 0.4
+	_arm.collision_mask = 1  # araçları değil, yalnızca binaları dikkate al
+	_arm.rotation.x = CAR_PITCH
+	var sh := SphereShape3D.new()
+	sh.radius = 0.35
+	_arm.shape = sh
+	add_child(_arm)
+	_cam = Camera3D.new()
+	_cam.far = 1500.0
+	_cam.fov = 70.0
+	_cam.current = true
+	_arm.add_child(_cam)
+
+
+func set_target(t: Node3D) -> void:
+	if is_instance_valid(target) and target is CollisionObject3D:
+		_arm.remove_excluded_object((target as CollisionObject3D).get_rid())
+	target = t
+	if t is CollisionObject3D:
+		_arm.add_excluded_object((t as CollisionObject3D).get_rid())
+	if t is Vehicle:
+		var fwd := -t.global_transform.basis.z
+		yaw = atan2(-fwd.x, -fwd.z)
+		_mouse_idle = 10.0
+	else:
+		_pitch = -0.3
+
+
+func add_shake(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var rel := (event as InputEventMouseMotion).relative
+		if showcase:
+			return
+		var sens := (0.6 if aim_mode else 1.0) * Settings.mouse_sens
+		yaw -= rel.x * 0.004 * sens
+		_pitch = clampf(_pitch - rel.y * 0.003 * sens, -1.1, 0.5)
+		_mouse_idle = 0.0
+
+
+func _process(delta: float) -> void:
+	if not is_instance_valid(target):
+		return
+	var rx := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
+	var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
+	if absf(rx) > 0.2 or absf(ry) > 0.2:
+		yaw -= rx * 2.5 * delta
+		_pitch = clampf(_pitch - ry * 1.5 * delta, -1.1, 0.35)
+		_mouse_idle = 0.0
+	_mouse_idle += delta
+
+	var t := target.get_global_transform_interpolated()
+	if showcase:
+		yaw += delta * 0.09
+		_pitch = lerpf(_pitch, -0.3, 1.0 - exp(-delta * 2.0))
+		global_position = t.origin + Vector3.UP * 1.5
+		_cam.fov = lerpf(_cam.fov, 62.0, 1.0 - exp(-delta * 2.0))
+		_arm.spring_length = lerpf(_arm.spring_length, 11.0, 1.0 - exp(-delta * 2.0))
+		_mouse_idle = 0.0
+	elif target is Vehicle:
+		var car := target as Vehicle
+		var fwd := -t.basis.z
+		var desired := atan2(-fwd.x, -fwd.z)
+		if Input.is_action_pressed("look_back"):
+			yaw = desired + PI
+			_pitch = CAR_PITCH
+		elif _mouse_idle > 1.5:
+			yaw = lerp_angle(yaw, desired, 1.0 - exp(-delta * 5.0))
+			_pitch = lerpf(_pitch, CAR_PITCH, 1.0 - exp(-delta * 4.0))
+		# büyük araçlarda (minibüs, kamyon) kamera daha yüksek ve uzak
+		var cs: Vector4 = car.spec.col
+		var size_k := clampf(float(car.spec.len) / 4.4, 1.0, 1.8)
+		global_position = t.origin + Vector3.UP * (1.4 + maxf(cs.y - 1.1, 0.0) * 0.8)
+		var k := clampf(car.linear_velocity.length() / 45.0, 0.0, 1.0)
+		_cam.fov = lerpf(_cam.fov, lerpf(68.0, 86.0, k), 1.0 - exp(-delta * 3.0))
+		_arm.spring_length = lerpf(_arm.spring_length, lerpf(6.5, 8.0, k) * size_k, 1.0 - exp(-delta * 4.0))
+	else:
+		_aim_k = move_toward(_aim_k, 1.0 if aim_mode else 0.0, delta * 6.0)
+		global_position = t.origin + Vector3.UP * lerpf(1.6, 1.55, _aim_k)
+		_cam.fov = lerpf(_cam.fov, lerpf(70.0, 52.0, _aim_k), 1.0 - exp(-delta * 8.0))
+		_arm.spring_length = lerpf(_arm.spring_length, lerpf(4.0, 2.3, _aim_k), 1.0 - exp(-delta * 8.0))
+	rotation = Vector3(0.0, yaw, 0.0)
+	_arm.rotation.x = _pitch
+
+	var shoulder := 0.0 if target is Vehicle else _aim_k * 0.75
+	if _shake > 0.0:
+		_shake = maxf(_shake - delta * 2.0, 0.0)
+		_cam.h_offset = shoulder + randf_range(-1.0, 1.0) * _shake * 0.3
+		_cam.v_offset = randf_range(-1.0, 1.0) * _shake * 0.3
+	else:
+		_cam.h_offset = shoulder
+		_cam.v_offset = 0.0
+
+
+## Ekranın ortasından (nişangâhtan) çıkan ışın: [başlangıç, yön].
+func aim_ray() -> Array[Vector3]:
+	var c := get_viewport().get_visible_rect().size * 0.5
+	return [_cam.project_ray_origin(c), _cam.project_ray_normal(c)]
+
+
+## Hafif geri tepme: kamerayı biraz yukarı kaldırır.
+func kick(amount: float) -> void:
+	_pitch = clampf(_pitch + amount, -1.1, 0.5)

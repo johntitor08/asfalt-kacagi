@@ -1,0 +1,44 @@
+; Engine configuration file.
+; It's best edited using the editor UI and not directly,
+; since the parameters that go here are not all obvious.
+;
+; Format:
+;   [section] ; section goes between []
+;   param=value ; assign values to parameters
+
+config_version=5
+
+[application]
+
+config/name="Asfalt Kaçağı"
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.6", "Forward Plus")
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+
+[physics]
+
+3d/physics_engine="Jolt Physics"
+common/physics_interpolation=true
+
+[shader_globals]
+
+city_night={
+"type": "float",
+"value": 0.0
+}
+city_wet={
+"type": "float",
+"value": 0.0
+}
+city_rain={
+"type": "float",
+"value": 0.0
+}
+
+[rendering]
+
+anti_aliasing/quality/msaa_3d=2

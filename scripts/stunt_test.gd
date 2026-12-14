@@ -1,0 +1,377 @@
+extends Node
+## --stunt-test: atlama rampaları (yerleşim, şeritlerin açık kalması, yarış rotalarının rampasız olması,
+## atlayış, ödül, tekrar, yavaş giriş, hepsinin bonusu, ağır çekim, kayıt), drift puanı (puan, çarpan,
+## paraya çevirme, çarpınca kaybetme, yavaş ve düz gidişin sayılmaması, gerçek el freni drifti) ve
+## kapkaç olayı (başlama, kaçış, yaya yakalama, çanta, iade, saklama, ateşle durdurma, kaçma, engeller).
+## --stunt-shot: ayrıca havadaki araç, drift yazısı ve kapkaç görüntüleri (pencereli).
+
+var game: Game
+var shot_mode := false
+var _fails := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_run.call_deferred()
+
+
+func _check(ok: bool, what: String) -> void:
+	print("[akro] %s %s" % ["OK  " if ok else "HATA", what])
+	if not ok:
+		_fails += 1
+
+
+func _wait(t: float) -> void:
+	await get_tree().create_timer(t, true, false, true).timeout
+
+
+func _shot(name: String) -> void:
+	if not shot_mode:
+		return
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(ProjectSettings.globalize_path("res://stunt_shot_%s.png" % name))
+	print("[akro] goruntu: %s" % name)
+
+
+func _press(action: String) -> void:
+	Input.action_press(action)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	Input.action_release(action)
+	await get_tree().physics_frame
+
+
+func _base() -> Dictionary:
+	return {"para": game.economy.money, "saat": game.daynight.hours, "istatistik": game.stats.duplicate(true),
+		"rampa": game.stunts.get_state()}
+
+
+func _in_car(t: String, xf: Transform3D) -> void:
+	var d := _base()
+	d["aracta"] = true
+	d["arac_tur"] = t
+	d["arac_konum"] = xf
+	game.apply_state(d)
+	await _wait(0.5)
+
+
+func _on_foot(pos: Vector3) -> void:
+	var d := _base()
+	d["aracta"] = false
+	d["yaya_konum"] = pos
+	game.apply_state(d)
+	await _wait(0.5)
+
+
+func _clear_traffic(p: Vector3, r: float) -> void:
+	for c in game.traffic.cars:
+		if is_instance_valid(c) and c.global_position.distance_to(p) < r:
+			c.queue_free()
+
+
+func _run() -> void:
+	game.daynight.hours = 12.0
+	game.snatch.wait = 9999.0
+	game.cash_van.wait_hours = 99.0
+	await _wait(0.5)
+	await _ramp_tests()
+	await _drift_tests()
+	await _snatch_tests()
+	Engine.time_scale = 1.0
+	print("[akro] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
+	get_tree().quit()
+
+
+# ---------------------------------------------------------------- rampalar
+
+func _ramp_tests() -> void:
+	var st := game.stunts
+	var city := game.city
+	_check(st.ramps.size() == StuntJumps.COUNT, "%d rampa yerlesti" % st.ramps.size())
+	var per := {}
+	var on_road := true
+	var markers_ok := true
+	var lanes_ok := StuntJumps.RAMP_W * 0.5 < City.LANE - 1.05
+	for i in st.ramps.size():
+		var xf: Transform3D = st.ramps[i]
+		var dist := city.district_at(xf.origin - xf.basis.z * 20.0)
+		per[dist] = int(per.get(dist, 0)) + 1
+		var proj := city.road_projection(xf.origin)
+		on_road = on_road and Vector2(proj.x - xf.origin.x, proj.z - xf.origin.z).length() < 0.2
+		var seg: Array = st.segments[i]
+		var a: Vector2i = seg[0]
+		var b: Vector2i = seg[1]
+		on_road = on_road and city.is_valid_node(b + (b - a))
+		for m in st._marker_points():
+			if StuntJumps._seg_dist(m, city.node_pos(a), city.node_pos(b + (b - a))) < 30.0:
+				markers_ok = false
+	_check(per.size() == 5 and per.values().all(func(v: int) -> bool: return v == 2), "her mahallede 2 rampa %s" % str(per))
+	_check(on_road, "rampalar yol ortasinda, onlerinde duz devam eden yol var")
+	_check(markers_ok, "rampalar gorev/dukkan isaretlerinden uzak")
+	_check(lanes_ok, "trafik seritleri rampaya degmiyor (rampa yarisi %.1f m, serit %.1f m)" % [StuntJumps.RAMP_W * 0.5, City.LANE])
+	var clean := true
+	for k in 40:
+		var from := Vector2i(randi_range(1, City.GRID - 1), randi_range(1, City.GRID - 1))
+		var to: Vector2i = city.neighbors(from)[0]
+		var r: Array[Vector2i] = game.race._make_route(from, to)
+		for j in range(1, r.size()):
+			if st.blocks(r[j - 1], r[j]):
+				clean = false
+	_check(clean, "sokak yarisi rotalari rampali yollardan gecmiyor")
+	_check(st.blips().size() == StuntJumps.COUNT, "haritada 10 turuncu kare")
+
+	# atlayış
+	game.economy.money = 0
+	var i0 := 0
+	var r0: Transform3D = st.ramps[i0]
+	var fwd := -r0.basis.z
+	await _in_car("sport", Transform3D(r0.basis, r0.origin - fwd * 22.0 + Vector3.UP * 0.7))
+	_clear_traffic(r0.origin, 120.0)
+	var res := await _jump(r0, 31.0, true)
+	_check(res.result == "yeni" and st.done.has(i0) and game.economy.money == StuntJumps.REWARD, "rampadan atlayis sayildi: %.0f m, +%d (%s)" % [st.last_dist, game.economy.money, res.result])
+	_check(res.slow, "havadayken zaman yavasladi")
+	_check(is_equal_approx(Engine.time_scale, 1.0), "inince zaman normale dondu")
+	_check(st.blips().size() == StuntJumps.COUNT - 1 and float(game.stats.get("rampa_rekor", 0.0)) >= StuntJumps.MIN_DIST, "rekor yazildi, rampa haritadan kalkti")
+	# tekrar
+	await _in_car("sport", Transform3D(r0.basis, r0.origin - fwd * 22.0 + Vector3.UP * 0.7))
+	_clear_traffic(r0.origin, 120.0)
+	var m1 := game.economy.money
+	res = await _jump(r0, 31.0, false)
+	_check(res.result == "tekrar" and game.economy.money == m1, "ayni rampa ikinci kez odul vermiyor (%s, %.0f m)" % [res.result, st.last_dist])
+	# yavaş giriş
+	await _in_car("sport", Transform3D(r0.basis, r0.origin - fwd * 12.0 + Vector3.UP * 0.7))
+	st.last_result = ""
+	game.player.linear_velocity = fwd * 8.0
+	await _wait(3.0)
+	_check(st.last_result == "" and st.state == "ground", "yavas giriste atlayis sayilmiyor")
+	# kayıt
+	var state := game.capture_state()
+	st.done.clear()
+	game.apply_state(state)
+	await _wait(0.3)
+	_check(st.done == [i0] and st.best >= StuntJumps.MIN_DIST, "kayit yukleyince tamamlanan rampa ve rekor geri geldi")
+	# son rampa: büyük ödül
+	var last := st.ramps.size() - 1
+	st.done.clear()
+	for k in last:
+		st.done.append(k)
+	var rl: Transform3D = st.ramps[last]
+	var fl := -rl.basis.z
+	game.economy.money = 0
+	await _in_car("sport", Transform3D(rl.basis, rl.origin - fl * 22.0 + Vector3.UP * 0.7))
+	_clear_traffic(rl.origin, 120.0)
+	res = await _jump(rl, 31.0, false)
+	_check(res.result == "yeni" and game.economy.money == StuntJumps.REWARD + StuntJumps.ALL_BONUS, "son rampa: butun rampalar bonusu (+%d)" % game.economy.money)
+	st.set_state({"done": [i0], "best": st.best})
+
+
+## Rampaya speed (m/s) hızla girer; sonucu döndürür.
+func _jump(r: Transform3D, speed: float, shoot: bool) -> Dictionary:
+	var st := game.stunts
+	st.last_result = ""
+	var fwd := -r.basis.z
+	game.player.linear_velocity = fwd * speed
+	Input.action_press("accelerate")
+	var slow := false
+	var shot := false
+	var el := 0.0
+	while st.last_result == "" and el < 9.0:
+		await get_tree().physics_frame
+		el += 1.0 / 60.0
+		slow = slow or Engine.time_scale < 0.9
+		if shoot and shot_mode and not shot and st.state == "air" and st._air > 0.55:
+			shot = true
+			var car := game.player
+			var cam := Camera3D.new()
+			add_child(cam)
+			cam.look_at_from_position(r.origin + r.basis.x * 6.0 - r.basis.z * 40.0 + Vector3.UP * 1.4, car.global_position + r.basis.z * 6.0, Vector3.UP)
+			cam.current = true
+			await _shot("rampa_havada")
+			game.camera._cam.current = true
+			cam.queue_free()
+	Input.action_release("accelerate")
+	return {"result": st.last_result, "slow": slow}
+
+
+# ---------------------------------------------------------------- drift
+
+func _drift_tests() -> void:
+	var dr := game.drift
+	var city := game.city
+	var a := city.node_pos(Vector2i(9, 10))
+	var dir := Vector3(1, 0, 0)
+	var start := a + dir * 15.0 + Vector3(0, 0.7, City.LANE)
+	await _in_car("sport", Transform3D(Basis.looking_at(dir, Vector3.UP), start))
+	_clear_traffic(start, 150.0)
+	game.economy.money = 0
+	# düz gidiş ve yavaş kayma sayılmaz
+	await _force(dir, 0.0, 18.0, 1.0)
+	_check(dr.points == 0.0, "duz gidiste drift puani yok")
+	await _force(dir, 40.0, 5.0, 1.0)
+	_check(dr.points == 0.0, "yavas kaymada drift puani yok")
+	# 3.5 sn kayma: çarpan artar, sonra paraya çevrilir
+	await _in_car("sport", Transform3D(Basis.looking_at(dir, Vector3.UP), start))
+	await _force(dir, 35.0, 15.0, 3.5)
+	_check(dr.mult >= 2 and dr.points > 600.0, "kaydikca puan birikiyor, carpan x%d (%d puan)" % [dr.mult, int(dr.points)])
+	_check(game.hud._drift.text.begins_with("DRIFT"), "ekranda drift yazisi: %s" % game.hud._drift.text)
+	if shot_mode:
+		await _shot("drift")
+	var p := int(dr.points)
+	game.player.linear_velocity = Vector3.ZERO
+	await _wait(Drift.GRACE + 0.4)
+	var want := floori(p / float(Drift.BANK_RATE))
+	_check(dr.points == 0.0 and absi(game.economy.money - want) <= 2 and int(game.stats.get("drift_rekor", 0)) >= p - 50, "kayma bitince puan paraya dondu: %d puan -> $%d" % [dr.last_bank, game.economy.money])
+	# çarpınca kaybolur
+	var m0 := game.economy.money
+	await _in_car("sport", Transform3D(Basis.looking_at(dir, Vector3.UP), start))
+	await _force(dir, 35.0, 15.0, 1.5)
+	var had := dr.points
+	game.player.linear_velocity = Vector3.ZERO
+	game.player.crashed.emit(null, 9.0)
+	_check(had > 0.0 and dr.points == 0.0 and dr.last_lost, "carpinca drift puani gitti (%d)" % int(had))
+	await _wait(Drift.GRACE + 0.3)
+	_check(game.economy.money == m0, "kaybedilen puan para vermedi")
+	# gerçek el freni drifti
+	await _in_car("sport", Transform3D(Basis.looking_at(dir, Vector3.UP), start))
+	game.player.linear_velocity = dir * 20.0
+	Input.action_press("accelerate")
+	await _wait(0.6)
+	Input.action_press("steer_left")
+	Input.action_press("handbrake")
+	var got := false
+	for k in 90:
+		await get_tree().physics_frame
+		got = got or dr.drifting
+	Input.action_release("handbrake")
+	Input.action_release("steer_left")
+	Input.action_release("accelerate")
+	_check(got, "el freniyle donunce drift sayiliyor (%.0f derece)" % dr.angle)
+	dr.reset()
+
+
+## Aracı bir süre zorla yana kaydırır: burun dir yönünde, hız deg derece sapık.
+func _force(dir: Vector3, deg: float, speed: float, secs: float) -> void:
+	var car := game.player
+	var v := dir * speed
+	var nose := Basis.looking_at(dir.rotated(Vector3.UP, deg_to_rad(deg)), Vector3.UP)
+	var el := 0.0
+	while el < secs:
+		car.global_transform.basis = nose
+		car.linear_velocity = Vector3(v.x, car.linear_velocity.y, v.z)
+		car.angular_velocity = Vector3.ZERO
+		await get_tree().physics_frame
+		el += 1.0 / 60.0
+
+
+# ---------------------------------------------------------------- kapkaç
+
+func _snatch_tests() -> void:
+	var sn := game.snatch
+	var city := game.city
+	var spot := city.node_pos(Vector2i(2, 3)) + Vector3(9.0, City.CURB_H + 0.2, 9.0)
+	await _on_foot(spot)
+	game.economy.money = 0
+	var ok := await _start_event()
+	_check(ok, "kapkac basladi (yayalar arasindan kurban secildi)")
+	if not ok:
+		return
+	var th := sn.thief
+	var vi := sn.victim
+	_check(th.thief_run and th.has_meta("thief") and th.get_node_or_null("canta") != null, "hirsiz elinde cantayla kosuyor")
+	_check(vi.hailing and not game.peds.peds.has(vi), "kurban yerinde el salliyor, yayalar silmiyor")
+	await _wait(0.1)
+	_check(sn.blips().size() == 1 and game.hud._objective.visible and game.hud._objective.text.contains("KAPKAÇ"), "haritada isaret ve hedef satiri")
+	var p0 := th.global_position
+	var d0 := th.global_position.distance_to(game.walker.global_position)
+	await _wait(3.0)
+	var moved := th.global_position.distance_to(p0)
+	_check(moved > 12.0 and th.global_position.distance_to(game.walker.global_position) > d0, "hirsiz kaciyor (%.0f m kostu)" % moved)
+	if shot_mode:
+		var cam := Camera3D.new()
+		add_child(cam)
+		var tv := th.get_real_velocity()
+		tv.y = 0.0
+		var side := tv.normalized().cross(Vector3.UP) if tv.length() > 0.5 else Vector3.RIGHT
+		cam.look_at_from_position(th.global_position + tv.normalized() * 4.0 + side * 3.0 + Vector3.UP * 1.8, th.global_position + Vector3.UP * 1.0, Vector3.UP)
+		cam.current = true
+		await _shot("kapkac")
+		game.camera._cam.current = true
+		cam.queue_free()
+	# yaya yetiş (yanına varınca hırsız yere yatar, çanta ayağının dibine düşer)
+	var tp := th.global_position
+	game.walker.global_position = tp + (game.walker.global_position - tp).normalized() * 1.2 + Vector3.UP * 0.2
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	_check(sn.state in ["bag", "carry"] and th.is_down and th.thief_run == false and game.peds.peds.has(th), "yaya yetisince hirsiz yere yatti, canta dustu (%s)" % sn.state)
+	if sn.state == "idle":
+		return
+	_check(game.wanted.stars == 0, "aranma yok")
+	if sn.state == "bag":
+		game.walker.global_position = sn.bag.global_position + Vector3(0.3, 0.3, 0)
+	await _wait(0.2)
+	_check(sn.state == "carry" and sn.objective.contains("sahibine"), "canta alindi, sahibine gotur")
+	game.walker.global_position = vi.global_position + Vector3(1.2, 0.2, 0)
+	await _wait(0.2)
+	_check(sn.state == "idle" and sn.last_end == "iade" and game.economy.money == Snatch.REWARD and int(game.stats.get("kapkac_iade", 0)) == 1, "sahibine verince +%d" % game.economy.money)
+	_check(sn.wait >= Snatch.WAIT_MIN and not vi.hailing and game.peds.peds.has(vi), "kurban yoluna devam ediyor, sonraki olay birkac dakika sonra")
+
+	# ateşle durdur ve çantayı sakla
+	game.economy.money = 0
+	await _on_foot(spot)
+	ok = await _start_event()
+	if ok:
+		th = sn.thief
+		await _wait(2.5)
+		var kind := Combat.apply({"collider": th, "position": th.global_position}, 10.0, game.walker.global_position)
+		await _wait(0.2)
+		_check(kind == "thief" and sn.state == "bag" and game.wanted.stars == 0, "hirsizi vurmak durduruyor, aranma getirmiyor (%s)" % kind)
+		if sn.state == "bag":
+			game.walker.global_position = sn.bag.global_position + Vector3(0.3, 0.3, 0)
+		await _wait(0.2)
+		var cash := sn.cash
+		await _press("vigilante")
+		await _wait(0.2)
+		_check(sn.last_end == "sakla" and game.economy.money == cash and game.wanted.stars == 1, "G: canta saklandi, +%d ve 1 yildiz" % cash)
+		_check(not game.vigilante.active and int(game.stats.get("kapkac_sakla", 0)) == 1, "G kanunsuz gorevini baslatmadi")
+	game.wanted.reset()
+
+	# kaçar
+	await _on_foot(spot)
+	ok = await _start_event()
+	if ok:
+		game.walker.global_position = sn.thief.global_position + Vector3(0, 0.3, 200.0)
+		await _wait(0.2)
+		_check(sn.state == "idle" and sn.last_end == "kacti", "uzak kalinca hirsiz kacti")
+	# aranırken ve gece başlamaz
+	game.wanted._set_stars(1)
+	sn.wait = 0.0
+	await _wait(0.5)
+	_check(sn.state == "idle", "aranirken kapkac olmuyor")
+	game.wanted.reset()
+	game.daynight.hours = 2.0
+	sn.wait = 0.0
+	await _wait(0.5)
+	_check(sn.state == "idle", "gece kapkac olmuyor")
+	game.daynight.hours = 12.0
+	# kayıt yüklemek olayı siler
+	ok = await _start_event()
+	if ok:
+		var t2 := sn.thief
+		game.apply_state(game.capture_state())
+		await _wait(0.2)
+		_check(sn.state == "idle" and (not is_instance_valid(t2) or not t2.thief_run), "kayit yukleyince olay sifirlandi")
+	var stx := game.menu.stats_text()
+	_check(stx.contains("Drift rekoru") and stx.contains("Atlama rampası: 1/10") and stx.contains("Kapkaç: 1 çanta sahibine, 1 kendine"), "istatistiklerde drift, rampa ve kapkac var")
+	sn.wait = 9999.0
+
+
+func _start_event() -> bool:
+	var sn := game.snatch
+	for k in 40:
+		if sn.state == "chase":
+			return true
+		if sn.state == "idle" and sn.start():
+			return true
+		await _wait(0.25)
+	return false

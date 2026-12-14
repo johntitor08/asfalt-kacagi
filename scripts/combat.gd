@@ -1,0 +1,136 @@
+class_name Combat
+extends RefCounted
+## Atış yardımcıları: mermi ışını, isabetin kime gittiği ve görsel efektler
+## (mermi izi, namlu alevi, isabet kıvılcımı / kan). Hem oyuncu hem polis kullanır.
+
+const MASK := 1 | 2 | 4  # dünya, araçlar, insanlar
+
+static var _tracer_mat: StandardMaterial3D
+static var _blood_mat: StandardMaterial3D
+
+
+## from -> to arası ışın. Dönüş: {pos, normal, collider} ya da boş (ıska).
+static func ray(world: World3D, from: Vector3, to: Vector3, exclude: Array[RID]) -> Dictionary:
+	var q := PhysicsRayQueryParameters3D.create(from, to)
+	q.collision_mask = MASK
+	q.exclude = exclude
+	return world.direct_space_state.intersect_ray(q)
+
+
+## İsabeti uygular ve neye denk geldiğini söyler:
+## "ped", "cop", "player", "car", "police_car", "world".
+static func apply(hit: Dictionary, dmg: float, from: Vector3) -> String:
+	var c: Object = hit.get("collider")
+	if c is PoliceOfficer:
+		(c as Humanoid).take_hit(dmg, from)
+		return "cop"
+	if c is OnFoot:
+		(c as Humanoid).take_hit(dmg, from)
+		return "player"
+	if c is Pedestrian and (c as Pedestrian).thief_run:  # kapkaççı: durdurmak suç değil, öldürmek suç
+		(c as Humanoid).take_hit(dmg, from)
+		return "ped" if (c as Humanoid).is_destroyed else "thief"
+	if c is Humanoid:
+		(c as Humanoid).take_hit(dmg, from)
+		return "ped"
+	if c is Vehicle:
+		var v := c as Vehicle
+		v.take_damage(dmg * 0.35)
+		return "police_car" if v.is_police else "car"
+	return "world"
+
+
+## Yapay zekâ atışı (polis): isabet şansına göre hedefe ya da yanına ateş eder.
+static func npc_shot(shooter: Node3D, from: Vector3, target: Node3D, chance: float, dmg: float, exclude: Array[RID]) -> void:
+	var aim := target.global_position + Vector3.UP * (1.1 if target is Humanoid else 0.8)
+	if randf() > chance:
+		aim += Vector3(randf_range(-1, 1), randf_range(-0.2, 1.0), randf_range(-1, 1)).normalized() * randf_range(1.0, 2.5)
+	var end := from + (aim - from).normalized() * 70.0
+	var hit := ray(shooter.get_world_3d(), from, end, exclude)
+	var fx := shooter.get_tree().current_scene
+	var stop: Vector3 = end
+	if not hit.is_empty():
+		stop = hit["position"]
+		impact(fx, stop, apply(hit, dmg, from))
+	tracer(fx, from, stop)
+	muzzle_flash(fx, from)
+	Sfx.play("gun_pistol", from, 0.0, randf_range(0.88, 1.08), 14.0)
+	shooter.get_tree().call_group("gunfire_listeners", "on_gunfire", from, 0.55)
+
+
+static func _unshaded(c: Color) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.albedo_color = c
+	return m
+
+
+static func tracer(parent: Node, from: Vector3, to: Vector3) -> void:
+	if _tracer_mat == null:
+		_tracer_mat = _unshaded(Color(1.0, 0.85, 0.5, 0.9))
+	var len := from.distance_to(to)
+	if len < 0.3:
+		return
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.035, 0.035, len)
+	bm.material = _tracer_mat
+	mi.mesh = bm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	var up := Vector3.UP if absf((to - from).normalized().y) < 0.95 else Vector3.RIGHT
+	mi.global_transform = Transform3D(Basis.looking_at(to - from, up), (from + to) * 0.5)
+	var tw := mi.create_tween()
+	tw.tween_property(mi, "scale", Vector3(0.2, 0.2, 1.0), 0.07)
+	tw.tween_callback(mi.queue_free)
+
+
+static func muzzle_flash(parent: Node, pos: Vector3) -> void:
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.75, 0.35)
+	l.light_energy = 4.0
+	l.omni_range = 7.0
+	l.shadow_enabled = false
+	parent.add_child(l)
+	l.global_position = pos
+	var tw := l.create_tween()
+	tw.tween_property(l, "light_energy", 0.0, 0.06)
+	tw.tween_callback(l.queue_free)
+	puff(parent, pos, Color(1.0, 0.8, 0.4, 0.9), 0.22, 0.05)
+
+
+static func impact(parent: Node, pos: Vector3, kind: String) -> void:
+	if kind in ["ped", "cop", "player"]:
+		puff(parent, pos, Color(0.7, 0.02, 0.02, 0.9), 0.35, 0.25, false)
+	else:
+		puff(parent, pos, Color(1.0, 0.85, 0.5, 0.9), 0.16, 0.12)
+
+
+static func puff(parent: Node, pos: Vector3, c: Color, size: float, life: float, glow := true) -> void:
+	var mi := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = size
+	sm.height = size * 2.0
+	sm.radial_segments = 8
+	sm.rings = 4
+	var m: StandardMaterial3D
+	if glow:
+		m = _unshaded(c)
+	else:
+		if _blood_mat == null:
+			_blood_mat = StandardMaterial3D.new()
+			_blood_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_blood_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m = _blood_mat.duplicate()
+		m.albedo_color = c
+	sm.material = m
+	mi.mesh = sm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	mi.global_position = pos
+	var tw := mi.create_tween().set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3.ONE * 2.2, life)
+	tw.tween_property(m, "albedo_color:a", 0.0, life)
+	tw.chain().tween_callback(mi.queue_free)

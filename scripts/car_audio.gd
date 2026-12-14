@@ -1,0 +1,71 @@
+class_name CarAudio
+extends AudioStreamPlayer
+## Ses dosyası kullanmadan, kodla üretilen motor sesi + siren. Çarpışma sesi Sfx'ten çalınır.
+
+var car: Vehicle
+var siren_level := 0.0
+
+var _pb: AudioStreamGeneratorPlayback
+var _rate := 22050.0
+var _phase := 0.0
+var _phase2 := 0.0
+var _lp := 0.0
+var _freq := 40.0
+var _load := 0.0
+var _siren_phase := 0.0
+var _siren_lfo := 0.0
+var _gain := 1.0
+
+
+func _ready() -> void:
+	var gen := AudioStreamGenerator.new()
+	gen.mix_rate = _rate
+	gen.buffer_length = 0.1
+	stream = gen
+	volume_db = -6.0
+	play()
+	_pb = get_stream_playback() as AudioStreamGeneratorPlayback
+
+
+## Çarpışma sesi (Sfx kütüphanesinden, şiddete göre).
+func crash(impact: float) -> void:
+	var k := clampf(impact / 18.0, 0.0, 1.0)
+	if k < 0.05:
+		return
+	Sfx.play("crash" if impact > 7.0 else "crash_light", Vector3.INF, linear_to_db(0.35 + 0.65 * k), randf_range(0.9, 1.1))
+
+
+func _process(delta: float) -> void:
+	if _pb == null:
+		return
+	var target_f := 35.0
+	var target_load := 0.0
+	if is_instance_valid(car) and not car.is_destroyed:
+		var v := absf(car.forward_speed)
+		var gear_len := 11.0 * clampf(car.max_speed / 47.0, 0.7, 1.3)
+		var g := floorf(v / gear_len)
+		var frac := (v - g * gear_len) / gear_len
+		var rpm := 0.2 + frac * 0.8 if g == 0.0 else 0.45 + frac * 0.55
+		target_f = (38.0 + rpm * 95.0) * car.engine_pitch
+		target_load = absf(car.throttle)
+	_freq = lerpf(_freq, target_f, 1.0 - exp(-delta * 10.0))
+	_load = lerpf(_load, target_load, 1.0 - exp(-delta * 8.0))
+
+	var engine_on := is_instance_valid(car) and not car.is_destroyed
+	_gain = lerpf(_gain, 1.0 if engine_on else 0.0, 1.0 - exp(-delta * 6.0))
+	var inc := _freq / _rate
+	var amp := (0.5 + _load * 0.5) * _gain
+	var siren_amp := siren_level * 0.22
+	for i in _pb.get_frames_available():
+		_phase = fmod(_phase + inc, 1.0)
+		_phase2 = fmod(_phase2 + inc * 0.5, 1.0)
+		var raw := (_phase * 2.0 - 1.0) * 0.6 + (1.0 if _phase2 < 0.5 else -1.0) * 0.4
+		_lp += (raw - _lp) * 0.18
+		var s := _lp * 0.35 * amp
+		if siren_amp > 0.001:
+			_siren_lfo += 1.0 / _rate
+			var sf := 650.0 + 450.0 * (0.5 + 0.5 * sin(_siren_lfo * TAU * 0.35))
+			_siren_phase = fmod(_siren_phase + sf / _rate, 1.0)
+			s += sin(_siren_phase * TAU) * siren_amp
+		s = clampf(s, -1.0, 1.0)
+		_pb.push_frame(Vector2(s, s))

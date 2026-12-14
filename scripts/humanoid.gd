@@ -1,0 +1,230 @@
+class_name Humanoid
+extends CharacterBody3D
+## İnsan: görüntüsü HumanModel (eklemli uzuvlar, yüz, saç); yürüme animasyonu,
+## araç çarpınca yere düşme ve kalkma, araca binip inerken oturma pozuna geçiş.
+## Oyuncu yayası (OnFoot) ve kaldırım yayaları (Pedestrian) bundan türer.
+## Fizik katmanı 3 (değer 4): araçlar insanlara fiziksel olarak takılmaz;
+## çarpma, aracın kutusuyla mesafe kontrolü yapılarak algılanır.
+
+signal knocked(by: Vehicle, speed: float)
+signal hurt(amount: float)
+signal died
+
+const GRAVITY := 20.0
+
+var shirt_color := Color(0.2, 0.4, 0.8)
+var pants_color := Color(0.15, 0.15, 0.2)
+var skin_color := Color(0.85, 0.65, 0.5)
+var health := 100.0
+var is_destroyed := false
+var is_down := false
+var aiming := false       # sağ kol ileri uzanır (silah doğrultma)
+var look_seed := 0        # 0 değilse görünüm (saç, renkler, boy) bu tohumla rastgele seçilir
+var seat_k := 0.0         # 0 ayakta, 1 araçta oturur (binme/inme animasyonu)
+
+var _visual: HumanModel
+var _leg_l: Node3D
+var _leg_r: Node3D
+var _arm_l: Node3D
+var _arm_r: Node3D
+var _phase := 0.0
+var _down_t := 0.0
+var _hit_cd := 0.0
+var _pose_tween: Tween
+var _gun: GunModel
+var _gun_kind := -1
+var _step_s := 0.0
+
+
+func _ready() -> void:
+	add_to_group("humans")
+	collision_layer = 4
+	collision_mask = 1 | 2
+	floor_snap_length = 0.3
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.32
+	cap.height = 1.8
+	cs.shape = cap
+	cs.position = Vector3(0, 0.9, 0)
+	add_child(cs)
+	_build_visual()
+
+
+func _mat(c: Color) -> StandardMaterial3D:
+	return HumanModel.mat(c)
+
+
+func _box(parent: Node3D, size: Vector3, pos: Vector3, col: Color) -> void:
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = size
+	bm.material = _mat(col)
+	mi.mesh = bm
+	mi.position = pos
+	parent.add_child(mi)
+
+
+## Alt sınıflar görünümü kurulmadan önce değiştirebilir (saç, kasket...).
+func _customize_look(_m: HumanModel) -> void:
+	pass
+
+
+func _build_visual() -> void:
+	_visual = HumanModel.new()
+	if look_seed != 0:
+		var r := RandomNumberGenerator.new()
+		r.seed = look_seed
+		_visual.randomize_look(r)
+	else:
+		_visual.shirt_color = shirt_color
+		_visual.pants_color = pants_color
+		_visual.skin_color = skin_color
+	_customize_look(_visual)
+	shirt_color = _visual.shirt_color
+	pants_color = _visual.pants_color
+	skin_color = _visual.skin_color
+	_visual.build_model()
+	add_child(_visual)
+	_leg_l = _visual.leg_l
+	_leg_r = _visual.leg_r
+	_arm_l = _visual.arm_l
+	_arm_r = _visual.arm_r
+
+
+## Eldeki silah: -1 silahsız, 0 tabanca, 1 hafif makineli, 2 pompalı (GunModel). Model sağ ele
+## konur; kollar silahı taşıma ya da doğrultma pozuna geçer (HumanModel.hold).
+func set_weapon(kind: int) -> void:
+	if kind == _gun_kind and (kind < 0 or is_instance_valid(_gun)):
+		return
+	_gun_kind = kind
+	if is_instance_valid(_gun):
+		_gun.free()
+	_gun = null
+	_visual.hold = 0
+	_visual.gun = null
+	if kind < 0:
+		return
+	_gun = GunModel.make(kind)
+	_gun.visible = false  # ilk hizalamaya kadar
+	_visual.hand_r.add_child(_gun)  # elle birlikte hareket eder; yönünü HumanModel ayarlar
+	_visual.gun = _gun
+	_visual.hold = 2 if _gun.two_handed else 1
+
+
+## Namlunun dünya konumu: eldeki silahın namlu ağzı; silah görünmüyorsa göğüs hizasında, bakılan yönde.
+func muzzle_pos() -> Vector3:
+	if is_instance_valid(_gun) and _gun.visible and aiming:
+		return _gun.muzzle.global_position
+	var fwd := -_visual.global_transform.basis.z
+	var hgt := 0.85 if _visual.is_kenney() else 1.45  # hazır karakterin eli daha aşağıda
+	return global_position + Vector3.UP * hgt + fwd * 0.75 + _visual.global_transform.basis.x * 0.3
+
+
+func facing() -> Vector3:
+	return -_visual.global_transform.basis.z
+
+
+func animate(delta: float, speed: float) -> void:
+	_phase += delta * speed * 2.4
+	_visual.walk_pose(_phase, speed, aiming and not is_down)
+	_visual.seat_pose(seat_k)
+	var s := sin(_phase)
+	if speed > 0.8 and signf(s) != signf(_step_s):
+		_on_step(speed)
+	_step_s = s
+
+
+func face_dir(dir: Vector3, delta: float, rate := 12.0) -> void:
+	if Vector2(dir.x, dir.z).length() < 0.1:
+		return
+	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-delta * rate))
+
+
+## Hızla gelen bir aracın kutusunun içine girdiysek yere düş.
+func check_vehicle_hits(delta: float) -> void:
+	_hit_cd -= delta
+	if is_down or _hit_cd > 0.0:
+		return
+	var probe := global_position + Vector3.UP * 0.9
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Vehicle
+		var vel := v.linear_velocity
+		if vel.length() < 4.0 or v.global_position.distance_squared_to(probe) > 16.0:
+			continue
+		var local := v.global_transform.affine_inverse() * probe
+		if absf(local.x) < 1.35 and absf(local.z) < 2.6 and absf(local.y) < 1.8:
+			knock_down(v, vel)
+			return
+
+
+func knock_down(v: Vehicle, vel: Vector3) -> void:
+	is_down = true
+	_down_t = 2.5
+	_hit_cd = 3.0
+	velocity = vel * 0.7 + Vector3.UP * (3.0 + vel.length() * 0.15)
+	health -= vel.length() * 3.0
+	v.apply_central_impulse(-vel.normalized() * 300.0)
+	_set_pose(true)
+	_on_knocked(v)
+	knocked.emit(v, vel.length())
+	if health <= 0.0 and not is_destroyed:
+		health = 0.0
+		is_destroyed = true
+		died.emit()
+
+
+## Mermi isabeti. Can biterse yere yığılır ve kalkmaz.
+func take_hit(amount: float, from: Vector3) -> void:
+	if is_destroyed:
+		return
+	health -= amount
+	hurt.emit(amount)
+	_on_shot(from)
+	if health <= 0.0:
+		health = 0.0
+		is_destroyed = true
+		is_down = true
+		var away := global_position - from
+		away.y = 0.0
+		velocity = away.normalized() * 2.0 + Vector3.UP * 1.5
+		_set_pose(true)
+		died.emit()
+
+
+## Alt sınıflar için kancalar.
+func _on_knocked(_v: Vehicle) -> void:
+	pass
+
+
+func _on_shot(_from: Vector3) -> void:
+	pass
+
+
+func _on_step(_speed: float) -> void:
+	pass
+
+
+func _set_pose(lying: bool) -> void:
+	if _pose_tween:
+		_pose_tween.kill()
+	_pose_tween = create_tween().set_parallel(true)
+	_pose_tween.tween_property(_visual, "rotation:x", -PI * 0.5 if lying else 0.0, 0.3)
+	_pose_tween.tween_property(_visual, "position:y", 0.15 if lying else 0.0, 0.3)
+
+
+## Yerdeyken fiziği işler. true dönerse karakter yerde demektir (normal hareketi atla).
+func update_down(delta: float) -> bool:
+	if not is_down:
+		return false
+	velocity.y -= GRAVITY * delta
+	if is_on_floor():
+		velocity.x = move_toward(velocity.x, 0.0, 12.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, 12.0 * delta)
+	move_and_slide()
+	if not is_destroyed:
+		_down_t -= delta
+		if _down_t <= 0.0:
+			is_down = false
+			_set_pose(false)
+	return true

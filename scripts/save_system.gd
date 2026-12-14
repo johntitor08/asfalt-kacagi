@@ -1,0 +1,171 @@
+class_name SaveSystem
+extends Node
+## Kayıt yuvaları: "oto" (otomatik kayıt) + 3 elle kayıt yuvası. Her yuva ayrı bir dosya.
+## Oyun durumunu Game.capture_state() verir, Game.apply_state() geri yükler.
+## Otomatik kayıt: görev bitince, 2 dakikada bir, ana menüye dönerken ve çıkarken.
+## Aranırken ya da görev sürerken kayıt yapılamaz (yüklenince kovalamaca/görev yarıda kalmasın).
+
+const VERSION := 1
+const SLOTS := ["oto", "1", "2", "3"]
+const AUTOSAVE_EVERY := 120.0
+
+var game: Game
+var prefix := "user://kayit_"
+var enabled := true
+var _auto_t := 0.0
+
+
+func path(slot: String) -> String:
+	return "%s%s.cfg" % [prefix, slot]
+
+
+static func slot_title(slot: String) -> String:
+	return "Otomatik kayıt" if slot == "oto" else "Yuva %s" % slot
+
+
+func exists(slot: String) -> bool:
+	return FileAccess.file_exists(path(slot))
+
+
+## Yuva özeti: {zaman, tarih, para, sure, gorev, aracta}. Boşsa {}.
+func info(slot: String) -> Dictionary:
+	var cf := ConfigFile.new()
+	if cf.load(path(slot)) != OK:
+		return {}
+	var stats: Dictionary = cf.get_value("oyun", "istatistik", {})
+	return {
+		"zaman": float(cf.get_value("oyun", "zaman", 0.0)),
+		"tarih": String(cf.get_value("oyun", "tarih", "")),
+		"para": int(cf.get_value("oyun", "para", 0)),
+		"sure": float(cf.get_value("oyun", "oynama_suresi", 0.0)),
+		"gorev": int(stats.get("gorev", 0)),
+		"aracta": bool(cf.get_value("oyun", "aracta", true)),
+	}
+
+
+## En son kaydedilen yuva ("" yoksa).
+func latest() -> String:
+	var best := ""
+	var bt := -1.0
+	for s: String in SLOTS:
+		var inf := info(s)
+		if not inf.is_empty() and float(inf.zaman) > bt:
+			bt = inf.zaman
+			best = s
+	return best
+
+
+static func fmt_time(secs: float) -> String:
+	var m := int(secs / 60.0)
+	if m < 60:
+		return "%d dk" % m
+	return "%d sa %d dk" % [m / 60, m % 60]
+
+
+## Yuva düğmesinde görünen tek satır.
+func describe(slot: String) -> String:
+	var inf := info(slot)
+	if inf.is_empty():
+		return "%s   —   boş" % slot_title(slot)
+	var date := String(inf.tarih).replace("T", " ")
+	if date.length() >= 16:
+		date = "%s.%s %s" % [date.substr(8, 2), date.substr(5, 2), date.substr(11, 5)]
+	return "%s   ·   %s   ·   %s   ·   %d görev   ·   %s" % [slot_title(slot), Economy.fmt(inf.para), fmt_time(inf.sure), inf.gorev, date]
+
+
+## Kayıt neden yapılamaz? ("" = yapılabilir)
+func block_reason() -> String:
+	if game.game_state != "play":
+		return "Şu an kayıt yapılamaz."
+	if game.wanted.stars > 0:
+		return "Aranırken kayıt yapılamaz. Önce polisi atlat."
+	if game.missions.active:
+		return "Görev sürerken kayıt yapılamaz."
+	return ""
+
+
+func save(slot: String) -> bool:
+	if not enabled or block_reason() != "":
+		return false
+	var cf := ConfigFile.new()
+	var d := game.capture_state()
+	for k: String in d.keys():
+		cf.set_value("oyun", k, d[k])
+	cf.set_value("oyun", "surum", VERSION)
+	cf.set_value("oyun", "zaman", Time.get_unix_time_from_system())
+	cf.set_value("oyun", "tarih", Time.get_datetime_string_from_system(false, false))
+	var ok := cf.save(path(slot)) == OK
+	print("[kayit] %s -> %s" % [slot, "tamam" if ok else "HATA"])
+	_auto_t = 0.0
+	return ok
+
+
+func load_slot(slot: String) -> bool:
+	var cf := ConfigFile.new()
+	if cf.load(path(slot)) != OK or not cf.has_section("oyun"):
+		return false
+	var d := {}
+	for k in cf.get_section_keys("oyun"):
+		d[k] = cf.get_value("oyun", k)
+	game.apply_state(d)
+	print("[kayit] yuklendi: %s" % slot)
+	_auto_t = 0.0
+	return true
+
+
+func delete_slot(slot: String) -> void:
+	if exists(slot):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path(slot)))
+
+
+## Önceki sürümün tek dosyalık kaydını (para, silahlar, müzik sesi) otomatik kayda taşır.
+## Eski dosya kayit_tasindi.cfg adıyla saklanır.
+func migrate_old(old_path := "user://kayit.cfg") -> void:
+	if not FileAccess.file_exists(old_path):
+		return
+	var old := ConfigFile.new()
+	if old.load(old_path) != OK:
+		return
+	if old.has_section_key("ayar", "muzik") and Settings.inst:
+		Settings.inst.set_value("music", float(old.get_value("ayar", "muzik", 0.7)))
+	if not exists("oto") and (old.has_section("oyun") or old.has_section("silah")):
+		var d := game.capture_state()
+		d["para"] = int(old.get_value("oyun", "para", d["para"]))
+		if old.has_section("silah"):
+			var own := []
+			var mg := []
+			var rs := []
+			for i in Arsenal.W.size():
+				own.append(bool(old.get_value("silah", "var_%d" % i, i == 0)))
+				mg.append(int(old.get_value("silah", "sarjor_%d" % i, 0)))
+				rs.append(int(old.get_value("silah", "yedek_%d" % i, 0)))
+			d["silah_var"] = own
+			d["silah_sarjor"] = mg
+			d["silah_yedek"] = rs
+			d["silah_secili"] = int(old.get_value("silah", "secili", 0))
+		var cf := ConfigFile.new()
+		for k: String in d.keys():
+			cf.set_value("oyun", k, d[k])
+		cf.set_value("oyun", "surum", VERSION)
+		cf.set_value("oyun", "zaman", Time.get_unix_time_from_system())
+		cf.set_value("oyun", "tarih", Time.get_datetime_string_from_system(false, false))
+		cf.save(path("oto"))
+		print("[kayit] eski kayit otomatik kayda tasindi")
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(old_path), ProjectSettings.globalize_path(old_path.replace(".cfg", "_tasindi.cfg")))
+
+
+## Koşullar uygunsa sessizce otomatik kaydeder.
+func autosave() -> bool:
+	if save("oto"):
+		game.hud.show_radio("Oyun otomatik kaydedildi")
+		return true
+	return false
+
+
+func _process(delta: float) -> void:
+	if game == null or game.game_state != "play" or get_tree().paused:
+		return
+	_auto_t += delta
+	if _auto_t >= AUTOSAVE_EVERY:
+		_auto_t = AUTOSAVE_EVERY - 15.0  # uygun değilse 15 sn sonra yeniden dene
+		autosave()

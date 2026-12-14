@@ -1,0 +1,209 @@
+extends Node
+## --menu-test: ana menü, yeni oyun, kaydet/yükle, kayıt engelleri, duraklatma, ayarlar,
+## otomatik kayıt, devam et ve eski kaydın taşınması. Test kendi dosyalarını kullanır
+## (user://test_kayit_*.cfg, user://test_ayarlar.cfg) ve sonunda siler.
+## --menu-shot: ayrıca menü ekranlarının görüntülerini kaydeder (pencereli çalıştırın).
+
+var game: Game
+var shot_mode := false
+var _fails := 0
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_cleanup()
+	_run.call_deferred()
+
+
+func _check(ok: bool, what: String) -> void:
+	print("[mtest] %s %s" % ["OK  " if ok else "HATA", what])
+	if not ok:
+		_fails += 1
+
+
+func _wait(t: float) -> void:
+	await get_tree().create_timer(t, true).timeout
+
+
+func _shot(name: String) -> void:
+	if not shot_mode:
+		return
+	await RenderingServer.frame_post_draw
+	var img := get_viewport().get_texture().get_image()
+	img.save_png(ProjectSettings.globalize_path("res://menu_shot_%s.png" % name))
+	print("[mtest] goruntu: %s" % name)
+
+
+func _buttons() -> Array[String]:
+	var out: Array[String] = []
+	for c in game.menu._box.get_children():
+		if c is Button:
+			out.append((c as Button).text)
+	return out
+
+
+func _cleanup() -> void:
+	for s: String in SaveSystem.SLOTS:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_kayit_%s.cfg" % s))
+	for f in ["user://test_ayarlar.cfg", "user://test_eski.cfg", "user://test_eski_tasindi.cfg"]:
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+
+
+func _run() -> void:
+	await _wait(1.0)
+	# --- ana menü, kayıt yokken
+	_check(game.game_state == "menu" and game.menu.mode == "main", "oyun ana menuyle aciliyor")
+	_check(not game.hud.visible and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "menude HUD gizli, fare serbest")
+	var b := _buttons()
+	print("[mtest] ana menu: ", b)
+	_check(not b.has("Devam et") and b.has("Yeni oyun"), "kayit yokken 'Devam et' yok")
+	await _wait(2.5)
+	await _shot("ana_menu")
+
+	# --- yeni oyun
+	game.new_game()
+	await _wait(0.5)
+	_check(game.game_state == "play" and game.hud.visible and not game.menu.visible, "yeni oyun basladi")
+	_check(game.economy.money == Economy.START_MONEY and game.in_car(), "yeni oyun: $500, aracta")
+
+	# --- durumu değiştir ve kaydet (araçta)
+	game.economy.money = 4321
+	game.arsenal.give_all()
+	game.daynight.hours = 22.5
+	game.player.health = 61.0
+	game.stats["calinan"] = 3
+	game.play_time = 754.0
+	game.player.set_meta("radio", 2)
+	await _wait(0.5)
+	var car_pos := game.player.global_position
+	_check(game.saves.save("1"), "yuva 1'e kaydedildi (aracta)")
+	print("[mtest] yuva 1: ", game.saves.describe("1"))
+
+	# --- kayıt engelleri
+	game.wanted.add_heat(4.0, "")
+	await _wait(0.1)
+	_check(not game.saves.save("2") and game.saves.block_reason().begins_with("Aranırken"), "aranirken kayit engellendi")
+	game.wanted.clear("")
+	await _wait(0.1)
+	game.missions.start(0)
+	await _wait(0.1)
+	_check(not game.saves.save("2") and game.saves.block_reason().begins_with("Görev"), "gorev surerken kayit engellendi")
+	game.missions.fail("", true)
+	await _wait(0.1)
+
+	# --- yaya olarak kaydet
+	game.player.linear_velocity = Vector3.ZERO
+	game._exit_car()
+	await _wait(1.2)
+	_check(is_instance_valid(game.walker), "aractan inildi")
+	var walk_pos := game.walker.global_position
+	game.walker.health = 47.0
+	_check(game.saves.save("2"), "yuva 2'ye kaydedildi (yaya)")
+
+	# --- yeni oyun her şeyi sıfırlar
+	game.new_game()
+	await _wait(0.5)
+	_check(game.economy.money == 500 and not game.arsenal.owned[1] and game.stats.calinan == 0 and game.abandoned.is_empty(), "yeni oyun durumu sifirladi")
+
+	# --- yuva 1 yükle
+	_check(game.load_game("1"), "yuva 1 yuklendi")
+	await _wait(0.6)
+	var dp := game.player.global_position.distance_to(car_pos) if game.in_car() else 999.0
+	_check(game.in_car() and dp < 2.0, "arac kayitli yerde (fark %.2f m)" % dp)
+	_check(game.economy.money == 4321 and game.arsenal.owned[1] and game.arsenal.owned[2], "para ve silahlar geri geldi")
+	_check(absf(game.daynight.hours - 22.5) < 0.1 and absf(game.player.health - 61.0) < 0.5, "saat ve arac hasari geri geldi")
+	_check(int(game.player.get_meta("radio", -1)) == 2 and game.radio.station == 2, "aracin radyo istasyonu geri geldi")
+	_check(game.stats.calinan == 3 and absf(game.play_time - 754.0) < 2.0, "istatistik ve oynama suresi geri geldi")
+
+	# --- yuva 2 yükle (yaya)
+	_check(game.load_game("2"), "yuva 2 yuklendi")
+	await _wait(0.6)
+	var dw := game.walker.global_position.distance_to(walk_pos) if is_instance_valid(game.walker) else 999.0
+	_check(not game.in_car() and dw < 1.5, "yaya kayitli yerde (fark %.2f m)" % dw)
+	_check(is_instance_valid(game.walker) and absf(game.walker.health - 47.0) < 0.5, "yaya cani geri geldi")
+	_check(not game.radio.in_car, "yayayken radyo kapali")
+
+	# --- duraklatma menüsü
+	var ev := InputEventAction.new()
+	ev.action = "quit"
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await _wait(0.2)
+	_check(get_tree().paused and game.menu.mode == "pause", "Esc duraklatma menusunu acti")
+	print("[mtest] duraklatma: ", _buttons())
+	_check(_buttons().has("Kaydet") and _buttons().has("Ana menü"), "duraklatmada kaydet ve ana menu var")
+	await _shot("duraklatma")
+	game.menu._open("save")
+	await _wait(0.2)
+	print("[mtest] kaydet ekrani: ", _buttons())
+	_check(not _buttons().has(SaveSystem.slot_title("oto")) and _buttons().size() == 4, "kaydet ekraninda 3 yuva + geri")
+	await _shot("kaydet")
+	game.menu._open("settings")
+	await _wait(0.2)
+	await _shot("ayarlar")
+	var row := game.menu._box.get_child(4) as HBoxContainer  # fare hassasiyeti
+	var sl := row.get_child(1) as HSlider
+	sl.value = 1.5
+	_check(absf(Settings.mouse_sens - 1.5) < 0.01, "fare hassasiyeti kaydiriciyla degisti")
+	var row2 := game.menu._box.get_child(1) as HBoxContainer  # müzik
+	(row2.get_child(1) as HSlider).value = 0.4
+	var music_db := AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music"))
+	_check(absf(music_db - (linear_to_db(0.4) - 2.0)) < 0.1, "muzik kaydiricisi Music kanalini degistirdi (%.1f dB)" % music_db)
+	var cf := ConfigFile.new()
+	_check(cf.load("user://test_ayarlar.cfg") == OK and absf(float(cf.get_value("ayar", "mouse", 0.0)) - 1.5) < 0.01, "ayarlar dosyaya yazildi")
+	Input.parse_input_event(ev)  # Esc: ayarlardan kök ekrana
+	await _wait(0.2)
+	_check(game.menu.screen == "root" and get_tree().paused, "Esc ayarlardan geri dondu")
+	Input.parse_input_event(ev)  # Esc: oyuna dön
+	await _wait(0.2)
+	_check(not get_tree().paused and game.menu.mode == "" and game.game_state == "play", "Esc oyuna dondurdu")
+
+	# --- görev tamamlanınca istatistik + otomatik kayıt
+	_check(not game.saves.exists("oto"), "henuz otomatik kayit yok")
+	game.note_mission_complete(1, 900)
+	await _wait(0.3)
+	_check(game.saves.exists("oto") and game.stats.gorev == 1 and game.stats.kazanc == 900, "gorev sonrasi istatistik ve otomatik kayit")
+
+	# --- ana menüye dön, devam et
+	game.economy.money = 999
+	game.to_main_menu()
+	await _wait(0.5)
+	_check(game.game_state == "menu" and game.saves.info("oto").para == 999, "ana menuye donerken otomatik kaydedildi")
+	_check(_buttons().has("Devam et"), "kayit varken 'Devam et' gorunuyor")
+	print("[mtest] yan panel: ", game.menu._side.text.replace("\n", " | "))
+	game.menu._open("load")
+	await _wait(0.3)
+	print("[mtest] yukle ekrani: ", _buttons())
+	await _shot("yukle")
+	game.menu._open("root")
+	game.economy.money = 1
+	game.continue_game()
+	await _wait(0.5)
+	_check(game.game_state == "play" and game.economy.money == 999, "devam et en son kaydi yukledi")
+
+	# --- eski tek dosyalık kaydın taşınması
+	game.saves.delete_slot("oto")
+	var old := ConfigFile.new()
+	old.set_value("oyun", "para", 777)
+	old.set_value("silah", "var_1", true)
+	old.set_value("silah", "sarjor_1", 30)
+	old.set_value("silah", "yedek_1", 60)
+	old.set_value("silah", "secili", 1)
+	old.set_value("ayar", "muzik", 0.3)
+	old.save("user://test_eski.cfg")
+	game.saves.migrate_old("user://test_eski.cfg")
+	var inf := game.saves.info("oto")
+	_check(not inf.is_empty() and inf.para == 777, "eski kayit otomatik kayda tasindi")
+	_check(absf(float(Settings.inst.get_value("music")) - 0.3) < 0.01, "eski muzik sesi ayarlara tasindi")
+	_check(not FileAccess.file_exists("user://test_eski.cfg") and FileAccess.file_exists("user://test_eski_tasindi.cfg"), "eski dosya yeniden adlandirildi")
+	_check(game.load_game("oto") and game.arsenal.owned[1] and game.arsenal.mag[1] == 30, "tasinan kayit yuklendi (makineli var)")
+
+	# --- istatistik metni
+	game.menu.show_pause()
+	await _wait(0.1)
+	print("[mtest] istatistik: ", game.menu._side.text.replace("\n", " | "))
+	game.menu.resume()
+
+	print("[mtest] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
+	_cleanup()
+	get_tree().quit()
