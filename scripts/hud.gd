@@ -306,6 +306,8 @@ func _process(delta: float) -> void:
 				job = game.race
 			elif game.vigilante.active:
 				job = game.vigilante
+			elif game.bounty.active:
+				job = game.bounty
 			elif game.snatch.active:
 				job = game.snatch
 			elif game.taxi.active:
@@ -346,6 +348,8 @@ func _process(delta: float) -> void:
 		blips.append_array(game.vigilante.blips())
 		blips.append_array(game.snatch.blips())
 		blips.append_array(game.stunts.blips())
+		blips.append_array(game.cameras.blips())
+		blips.append_array(game.bounty.blips())
 		var me: Node3D = game.player if is_instance_valid(game.player) else game.walker
 		if is_instance_valid(me):
 			blips.append_array(game.cassettes.near_blips(me.global_position))

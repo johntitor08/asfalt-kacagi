@@ -155,6 +155,9 @@ func _check_givers() -> void:
 		if game.wanted.stars > 0:
 			_hint("Aranırken yarışa katılamazsın. Önce polisi atlat.")
 			return
+		if game.bounty.active:
+			_hint("Önce ödül avını bitir.")
+			return
 		if game.economy.money < FEE:
 			_hint("Katılım ücreti %s. Paran yetmiyor." % Economy.fmt(FEE))
 			return

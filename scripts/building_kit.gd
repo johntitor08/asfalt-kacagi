@@ -22,7 +22,7 @@ const OFFICE_LOBBY := 5.0  # lobi katı yüksekliği; üstüne 3.6 m'lik katlar,
 const OFFICE_FLOOR := 3.6
 const SIGNS := ["tabela_kahve", "tabela_yikama", "tabela_hurda", "tabela_soguk", "tabela_kulup", "tabela_ihracat", "tabela_atolye"]
 const SIGN_BOARD := Vector3(0.0, 3.25, -1.6)  # tabela tablasının merkezi; yüzleri x = ±0.08, yazı alanı 2.3 x 1.1
-const STREET_PROPS := ["lamba_modern", "lamba_klasik", "san_duvar", "rihtim", "dalgakiran", "kaset", "para_cantasi", "rampa"]
+const STREET_PROPS := ["lamba_modern", "lamba_klasik", "san_duvar", "rihtim", "dalgakiran", "kaset", "para_cantasi", "rampa", "hiz_kamerasi"]
 const TREE_DIR := "res://assets/models/agaclar/"
 const TREE_COUNT := 5
 const TREE_HEIGHT := 8.0

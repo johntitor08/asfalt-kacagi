@@ -137,6 +137,9 @@ func _check_givers(t: Node3D) -> void:
 		if game.wanted.stars > 0:
 			_hint("Aranırken görev alamazsın. Önce polisi atlat.")
 			return
+		if game.bounty.active:
+			_hint("Önce ödül avını bitir.")
+			return
 		if game.taxi.carrying:
 			_hint("Araçta yolcun var. Önce onu bırak.")
 			return

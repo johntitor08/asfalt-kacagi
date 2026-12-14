@@ -268,6 +268,7 @@ func _settle_check(car: Vehicle, delta: float) -> void:
 		return
 	var record := dist > best
 	best = maxf(best, dist)
+	game.stats["rampa_atlayis"] = int(game.stats.get("rampa_atlayis", 0)) + 1
 	game.stats["rampa_rekor"] = maxf(float(game.stats.get("rampa_rekor", 0.0)), dist)
 	var info := "%d m · %.1f sn havada · %.1f m yükseklik" % [roundi(dist), _air, _peak - _t0.y]
 	if not done.has(_ramp):

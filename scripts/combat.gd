@@ -18,9 +18,12 @@ static func ray(world: World3D, from: Vector3, to: Vector3, exclude: Array[RID])
 
 
 ## İsabeti uygular ve neye denk geldiğini söyler:
-## "ped", "cop", "player", "car", "police_car", "world".
+## "ped", "cop", "player", "gang" (ödül avı korumaları ve kaçak: suç sayılmaz), "car", "police_car", "world".
 static func apply(hit: Dictionary, dmg: float, from: Vector3) -> String:
 	var c: Object = hit.get("collider")
+	if c is Gangster or (c is Pedestrian and (c as Node).has_meta("bounty")):
+		(c as Humanoid).take_hit(dmg, from)
+		return "gang"
 	if c is PoliceOfficer:
 		(c as Humanoid).take_hit(dmg, from)
 		return "cop"
@@ -102,7 +105,7 @@ static func muzzle_flash(parent: Node, pos: Vector3) -> void:
 
 
 static func impact(parent: Node, pos: Vector3, kind: String) -> void:
-	if kind in ["ped", "cop", "player"]:
+	if kind in ["ped", "cop", "player", "gang", "thief"]:
 		puff(parent, pos, Color(0.7, 0.02, 0.02, 0.9), 0.35, 0.25, false)
 	else:
 		puff(parent, pos, Color(1.0, 0.85, 0.5, 0.9), 0.16, 0.12)

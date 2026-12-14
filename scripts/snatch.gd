@@ -45,7 +45,7 @@ func _me() -> Node3D:
 func _blocked() -> bool:
 	var h := game.daynight.hours
 	return h < HOURS.x or h > HOURS.y or game.wanted.stars > 0 or game.missions.active or game.race.active \
-		or game.vigilante.active or game.taxi.carrying or (game.cash_van and game.cash_van.state == "stopped")
+		or game.vigilante.active or game.bounty.active or game.taxi.carrying or (game.cash_van and game.cash_van.state == "stopped")
 
 
 func _physics_process(delta: float) -> void:

@@ -2,7 +2,7 @@
 # eşyaları, depo kepengi, Sanayi fabrikaları, Liman ambarı, konteyner, vinç, deniz feneri ve yük gemisi,
 # Merkez ofislerinin kat parçaları, kule tepesi ve meydan havuzu, çarşı tezgâhı ve saat kulesi,
 # Yeşiltepe'nin çitleri, bahçe girişi, göleti, kameriyesi ve park bankı; sokak lambaları, Sanayi duvarı,
-# rıhtım kenarı, dalgakıran, kayıp kaset, işletme / ihracat / atölye tabelaları, para çantası ve atlama rampası).
+# rıhtım kenarı, dalgakıran, kayıp kaset, işletme / ihracat / atölye tabelaları, para çantası, atlama rampası ve hız kamerası).
 # Çalıştırma (proje klasöründen):
 #   blender -b --factory-startup --python tools/blender/binalar.py -- [--onizleme KLASOR] [--sadece ev_1,cs_2]
 # Çıktı: assets/models/binalar/<ad>.glb ve binalar.json (her modelin anma ölçüleri: en, derinlik,
@@ -2372,6 +2372,34 @@ def rampa(m):
     return p, None
 
 
+def hiz_kamerasi(m):
+    """Hız kamerası (kök direğin dibinde, kaldırımda): beton kaide, gri direk, üstte +Z'ye (gelen trafiğe)
+    bakan sarı-siyah şeritli kamera kutusu, mercek ve flaş paneli (LIGHT); direkte mavi "radar" levhası."""
+    p = Part()
+    p.block(-0.3, 0.0, -0.3, 0.3, 0.18, 0.3, "Beton")
+    p.cyl((0, 0.18, 0), 0.09, 3.3, "Metal", seg=8, r2=0.075)
+    p.block(-0.16, 3.45, -0.2, 0.16, 3.52, 0.2, "Koyu")
+    # kamera kutusu
+    p.block(-0.27, 3.52, -0.42, 0.27, 4.08, 0.42, "MetalAcik")
+    p.block(-0.3, 4.08, -0.48, 0.3, 4.13, 0.48, "Koyu")  # güneşlik
+    for sx in (-1, 1):
+        x = sx * 0.275
+        for k in range(4):
+            z0 = -0.4 + k * 0.2
+            p.block(x - 0.005, 3.56, z0, x + 0.005, 4.04, z0 + 0.1, "Sari")
+    p.block(-0.24, 3.55, 0.42, 0.24, 4.05, 0.44, "Koyu")  # ön yüz
+    p.cyl((-0.08, 3.8, 0.44), 0.1, 0.06, "Metal", seg=12, axis="z")
+    p.cyl((-0.08, 3.8, 0.5), 0.065, 0.012, "Is", seg=12, axis="z")
+    p.block(0.06, 3.62, 0.44, 0.2, 3.98, 0.47, "LIGHT")  # flaş
+    # radar levhası
+    p.block(-0.2, 2.3, 0.09, 0.2, 2.82, 0.12, "Cerceve")
+    p.block(-0.17, 2.33, 0.12, 0.17, 2.79, 0.13, "TabelaMavi")
+    p.cyl((0, 2.56, 0.13), 0.09, 0.01, "Cerceve", seg=12, axis="z")
+    p.cyl((0, 2.56, 0.14), 0.05, 0.01, "Koyu", seg=10, axis="z")
+    m.update(w=0.6, d=0.96, h=4.13)
+    return p, None
+
+
 MODELS = {
     "ev_1": ev_1, "ev_2": ev_2, "ev_3": ev_3, "ev_4": ev_4,
     "cs_1": cs_1, "cs_2": cs_2, "cs_3": cs_3, "cs_4": cs_4,
@@ -2388,7 +2416,7 @@ MODELS = {
     "dalgakiran": dalgakiran, "kaset": kaset, "tabela_kahve": tabela_kahve, "tabela_yikama": tabela_yikama,
     "tabela_hurda": tabela_hurda, "tabela_soguk": tabela_soguk, "tabela_kulup": tabela_kulup,
     "tabela_ihracat": tabela_ihracat, "tabela_atolye": tabela_atolye, "para_cantasi": para_cantasi,
-    "rampa": rampa,
+    "rampa": rampa, "hiz_kamerasi": hiz_kamerasi,
 }
 for _st in ("A", "B", "C"):
     for _w in (20, 40):

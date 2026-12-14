@@ -18,6 +18,7 @@ var _box: VBoxContainer
 var _status: Label
 var _side: Label
 var _foot: Label
+var _daily: Label
 var _confirm: Button
 
 
@@ -59,8 +60,10 @@ func _ready() -> void:
 	_status = _label(22, Color(1.0, 0.8, 0.45))
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	_place(_status, Vector2(0, 1), Rect2(90, -130, 900, 60))
-	_side = _label(22, Color(0.92, 0.92, 0.95))
-	_place(_side, Vector2(1, 0), Rect2(-620, 236, 560, 600))
+	_side = _label(20, Color(0.92, 0.92, 0.95))
+	_place(_side, Vector2(1, 0), Rect2(-620, 230, 580, 640))
+	_daily = _label(18, Color(0.62, 0.9, 1.0))
+	_place(_daily, Vector2(1, 0), Rect2(-620, 58, 580, 160))
 	_foot = _label(18, Color(1, 1, 1, 0.55))
 	_foot.text = "Yön tuşları / fare: seç    Enter: onayla    Esc: geri"
 	_place(_foot, Vector2(0, 1), Rect2(90, -56, 1000, 30))
@@ -231,6 +234,7 @@ func _open(scr: String) -> void:
 	_clear()
 	_status.text = ""
 	_side.text = ""
+	_daily.text = ""
 	match scr:
 		"root":
 			if mode == "main":
@@ -268,6 +272,7 @@ func _pause_root() -> void:
 	_button("Ana menü", game.to_main_menu, "Ana menüye dönmek için tekrar bas")
 	_button("Oyundan çık", game.quit_game, "Çıkmak için tekrar bas")
 	_side.text = stats_text()
+	_daily.text = game.daily.menu_text()
 	var r := game.saves.block_reason()
 	if r != "":
 		_status.text = r + "  (Kaydedilmemiş ilerleme menüye dönünce ya da çıkınca kaybolur.)"
@@ -276,14 +281,16 @@ func _pause_root() -> void:
 func stats_text() -> String:
 	var s := game.stats
 	var tur: Array = s.get("gorev_tur", [0, 0, 0, 0])
-	return "İSTATİSTİKLER\n\nOynama süresi: %s\nTamamlanan görev: %d\n    kurye %d · hırsızlık %d · soygun %d · zamana karşı %d\nGörevlerden kazanç: %s\nTaksi seferi: %d   ·   taksiden kazanç: %s\nSokak yarışı: %d   ·   birincilik: %d   ·   kazanç: %s\nİşletme: %d/%d   ·   saatlik gelir: %s   ·   toplam: %s\nİhraç edilen araç: %d   ·   kazanç: %s\nBugünün ihracat listesi: %s\nKayıp kaset: %d/%d   ·   modifiyeye harcanan: %s\nPara nakil: %d soygun, %s   ·   kanunsuz: seviye %d, %s\nDrift rekoru: %s puan   ·   driftten kazanç: %s\nAtlama rampası: %d/%d   ·   en uzun atlayış: %d m\nKapkaç: %d çanta sahibine, %d kendine   ·   kazanç: %s\nÇalınan araç: %d   ·   sürülen türler: %d/%d   ·   yol: %.1f km\nYakalanma: %d   ·   hastanelik: %d   ·   hurdaya dönen araç: %d" % [
+	return "İSTATİSTİKLER\n\nOynama süresi: %s\nTamamlanan görev: %d\n    kurye %d · hırsızlık %d · soygun %d · zamana karşı %d\nGörevlerden kazanç: %s\nTaksi seferi: %d   ·   taksiden kazanç: %s\nSokak yarışı: %d   ·   birincilik: %d   ·   kazanç: %s\nİşletme: %d/%d   ·   saatlik gelir: %s   ·   toplam: %s\nİhraç edilen araç: %d   ·   kazanç: %s\nBugünün ihracat listesi: %s\nKayıp kaset: %d/%d   ·   modifiyeye harcanan: %s\nPara nakil: %d soygun, %s   ·   kanunsuz: seviye %d, %s\nDrift rekoru: %s puan   ·   driftten kazanç: %s\nAtlama rampası: %d/%d   ·   en uzun atlayış: %d m\nKapkaç: %d çanta sahibine, %d kendine   ·   kazanç: %s\nHız kamerası: %d/%d   ·   en yüksek ölçüm: %d km/sa\nÖdül avı: %d kaçak   ·   kazanç: %s   ·   günlük görev: %d\nÇalınan araç: %d   ·   sürülen türler: %d/%d   ·   yol: %.1f km\nYakalanma: %d   ·   hastanelik: %d   ·   hurdaya dönen araç: %d" % [
 		SaveSystem.fmt_time(game.play_time), int(s.gorev), int(tur[0]), int(tur[1]), int(tur[2]), int(tur[3]),
 		Economy.fmt(int(s.kazanc)), int(s.get("taksi", 0)), Economy.fmt(int(s.get("taksi_kazanc", 0))), int(s.get("yaris", 0)), int(s.get("yaris_birinci", 0)), Economy.fmt(int(s.get("yaris_kazanc", 0))),
 		game.business.owned_count(), Business.LIST.size(), Economy.fmt(game.business.hourly_total(game.daynight.hours)), Economy.fmt(int(s.get("isletme_kazanc", 0))),
 		int(s.get("ihracat", 0)), Economy.fmt(int(s.get("ihracat_kazanc", 0))), game.exports.order_text(), game.cassettes.count(), Cassettes.COUNT, Economy.fmt(int(s.get("modifiye_harcama", 0))),
 		int(s.get("nakil_soygun", 0)), Economy.fmt(int(s.get("nakil_kazanc", 0))), int(s.get("kanunsuz_seviye", 0)), Economy.fmt(int(s.get("kanunsuz_kazanc", 0))),
 		Economy.fmt(int(s.get("drift_rekor", 0))).substr(1), Economy.fmt(int(s.get("drift_kazanc", 0))), game.stunts.count(), StuntJumps.COUNT, roundi(float(s.get("rampa_rekor", 0.0))),
-		int(s.get("kapkac_iade", 0)), int(s.get("kapkac_sakla", 0)), Economy.fmt(int(s.get("kapkac_kazanc", 0))), int(s.calinan), _types_driven(), Vehicle.TYPE_ORDER.size(), float(s.km), int(s.yakalanma), int(s.yaralanma), int(s.hurda)]
+		int(s.get("kapkac_iade", 0)), int(s.get("kapkac_sakla", 0)), Economy.fmt(int(s.get("kapkac_kazanc", 0))),
+		game.cameras.count(), SpeedCameras.COUNT, int(s.get("kamera_rekor", 0)),
+		int(s.get("odul_avi", 0)), Economy.fmt(int(s.get("odul_kazanc", 0))), int(s.get("gunluk", 0)), int(s.calinan), _types_driven(), Vehicle.TYPE_ORDER.size(), float(s.km), int(s.yakalanma), int(s.yaralanma), int(s.hurda)]
 
 
 func _types_driven() -> int:

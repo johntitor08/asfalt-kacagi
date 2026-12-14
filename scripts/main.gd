@@ -14,6 +14,7 @@ extends Node3D
 ##   --biz-test / --biz-shot : işletmeler, Liman ihracatı ve kayıp kasetler testi / ekran görüntüleri
 ##   --side-test / --side-shot : modifiye atölyesi, para nakil aracı ve kanunsuz görevleri testi / ekran görüntüleri
 ##   --stunt-test / --stunt-shot : atlama rampaları, drift puanı ve kapkaç olayı testi / ekran görüntüleri
+##   --hunt-test / --hunt-shot : hız kameraları, günlük görevler ve ödül avı testi / ekran görüntüleri
 ##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
 ##   --door-test / --door-shot : insan ve araç modelleri, araçtan inme/binme animasyonu
 ##   --model-test / --model-shot : hazır model paketi (araç gövdesi, tekerlek, boya, insan animasyonları)
@@ -73,6 +74,9 @@ var vigilante: Vigilante
 var stunts: StuntJumps
 var drift: Drift
 var snatch: Snatch
+var bounty: Bounty
+var cameras: SpeedCameras
+var daily: DailyChallenges
 var sfx: Sfx
 var radio: Radio
 var ambience: Ambience
@@ -90,6 +94,7 @@ var play_time := 0.0
 var stats := {}
 var rng := RandomNumberGenerator.new()
 var _last_stars := 0
+var _peak_stars := 0
 var _honk_cd := 0.0
 var _sun: DirectionalLight3D
 var _env: Environment
@@ -258,6 +263,17 @@ func _ready() -> void:
 	snatch = Snatch.new()
 	snatch.game = self
 	add_child(snatch)
+	bounty = Bounty.new()
+	bounty.game = self
+	bounty.city = city
+	add_child(bounty)
+	cameras = SpeedCameras.new()
+	cameras.game = self
+	cameras.city = city
+	add_child(cameras)
+	daily = DailyChallenges.new()
+	daily.game = self
+	add_child(daily)
 	hud.economy = economy
 	hud.missions = missions
 	hud.arsenal = arsenal
@@ -358,6 +374,11 @@ func _ready() -> void:
 		stt.set("game", self)
 		stt.set("shot_mode", args.has("--stunt-shot"))
 		add_child(stt)
+	if args.has("--hunt-test") or args.has("--hunt-shot"):
+		var ht: Node = load("res://scripts/hunt_test.gd").new()
+		ht.set("game", self)
+		ht.set("shot_mode", args.has("--hunt-shot"))
+		add_child(ht)
 	if args.has("--map-test") or args.has("--map-shot"):
 		var mpt: Node = load("res://scripts/map_test.gd").new()
 		mpt.set("game", self)
@@ -867,6 +888,9 @@ func _on_stars_changed(n: int) -> void:
 		Sfx.play("star_up", Vector3.INF, -2.0)
 	elif n == 0 and _last_stars > 0 and game_state == "play":
 		Sfx.play("escape")
+		if _peak_stars >= 2:
+			stats["kacis"] = int(stats.get("kacis", 0)) + 1
+	_peak_stars = 0 if n == 0 else maxi(_peak_stars, n)
 	_last_stars = n
 
 
@@ -889,6 +913,7 @@ func _on_busted() -> void:
 		walker.controls_enabled = false
 	missions.fail("Yakalandın.", true)
 	race.fail("Yakalandın.", true)
+	bounty.fail("")
 	Sfx.play("busted")
 	hud.show_big("YAKALANDIN!", Color(0.35, 0.55, 1.0))
 	var fine := mini(maxi(100, economy.money / 10), economy.money)
@@ -906,6 +931,7 @@ func _on_player_destroyed() -> void:
 	print("[game] arac hurda")
 	missions.fail("Aracın hurdaya döndü.", true)
 	race.fail("Aracın hurdaya döndü.", true)
+	bounty.fail("")
 	Sfx.play("wasted")
 	hud.show_big("ARAÇ HURDAYA DÖNDÜ", Color(1.0, 0.35, 0.2))
 	var scrap := business.owns(Business.SCRAPYARD)
@@ -925,6 +951,7 @@ func _on_walker_died() -> void:
 	print("[game] yaya yaralandi")
 	missions.fail("Ağır yaralandın.", true)
 	race.fail("Ağır yaralandın.", true)
+	bounty.fail("")
 	Sfx.play("wasted")
 	hud.show_big("AĞIR YARALANDIN", Color(1.0, 0.35, 0.2))
 	var bill := mini(200, economy.money)
@@ -940,7 +967,9 @@ func _default_stats() -> Dictionary:
 		"yakalanma": 0, "yaralanma": 0, "hurda": 0, "km": 0.0, "araclar": [], "taksi": 0, "taksi_kazanc": 0,
 		"yaris": 0, "yaris_birinci": 0, "yaris_kazanc": 0, "isletme_kazanc": 0, "ihracat": 0, "ihracat_kazanc": 0,
 		"modifiye_harcama": 0, "nakil_soygun": 0, "nakil_kazanc": 0, "kanunsuz_seviye": 0, "kanunsuz_kazanc": 0,
-		"drift_rekor": 0, "drift_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0}
+		"drift_rekor": 0, "drift_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
+		"drift_puan": 0, "rampa_atlayis": 0, "kamera_gecis": 0, "kamera_rekor": 0, "kacis": 0, "odul_avi": 0, "odul_kazanc": 0,
+		"gunluk": 0}
 
 
 ## Büyük haritadan hedef noktası (dünya x, z). Şehrin dışındaysa sınıra çekilir.
@@ -1075,6 +1104,9 @@ func capture_state() -> Dictionary:
 		"ihracat": exports.get_state(),
 		"kaset": cassettes.get_state(),
 		"rampa": stunts.get_state(),
+		"kamera": cameras.get_state(),
+		"odul": bounty.get_state(),
+		"gunluk": daily.get_state(),
 	}
 	if in_car():
 		d["arac_konum"] = player.global_transform
@@ -1101,6 +1133,7 @@ func apply_state(d: Dictionary) -> void:
 	cash_van.reset()
 	snatch.reset()
 	drift.reset()
+	bounty.reset()
 	wanted.reset()
 	clear_waypoint()
 	hud.hide_big()
@@ -1138,7 +1171,11 @@ func apply_state(d: Dictionary) -> void:
 		exports.new_order()
 	cassettes.set_state(d.get("kaset", []))
 	stunts.set_state(d.get("rampa", {}))
+	cameras.set_state(d.get("kamera", {}))
+	bounty.set_state(d.get("odul", {}))
+	daily.set_state(d.get("gunluk", {}))
 	_last_stars = 0
+	_peak_stars = 0
 	if bool(d.get("aracta", true)):
 		var xf: Transform3D = d.get("arac_konum", _start_transform())
 		var sp := city.safe_point(xf.origin)  # eski kayıt yeni bir binanın içine düşmesin

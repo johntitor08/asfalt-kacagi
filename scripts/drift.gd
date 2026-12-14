@@ -101,5 +101,6 @@ func _bank() -> void:
 	game.economy.add(money)
 	game.stats["drift_rekor"] = maxi(int(game.stats.get("drift_rekor", 0)), p)
 	game.stats["drift_kazanc"] = int(game.stats.get("drift_kazanc", 0)) + money
+	game.stats["drift_puan"] = int(game.stats.get("drift_puan", 0)) + p
 	game.hud.show_message("Drift: %s puan → +%s" % [Economy.fmt(p).substr(1), Economy.fmt(money)])
 	print("[drift] %d puan, +%d" % [p, money])
