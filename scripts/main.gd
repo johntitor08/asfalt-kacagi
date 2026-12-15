@@ -15,6 +15,7 @@ extends Node3D
 ##   --side-test / --side-shot : modifiye atölyesi, para nakil aracı ve kanunsuz görevleri testi / ekran görüntüleri
 ##   --stunt-test / --stunt-shot : atlama rampaları, drift puanı ve kapkaç olayı testi / ekran görüntüleri
 ##   --hunt-test / --hunt-shot : hız kameraları, günlük görevler ve ödül avı testi / ekran görüntüleri
+##   --road-test / --road-shot : polis barikatı, çivili şerit, gece kaçakçılığı ve fotoğraf avı testi / ekran görüntüleri
 ##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
 ##   --door-test / --door-shot : insan ve araç modelleri, araçtan inme/binme animasyonu
 ##   --model-test / --model-shot : hazır model paketi (araç gövdesi, tekerlek, boya, insan animasyonları)
@@ -77,6 +78,9 @@ var snatch: Snatch
 var bounty: Bounty
 var cameras: SpeedCameras
 var daily: DailyChallenges
+var roadblocks: Roadblocks
+var smuggling: Smuggling
+var photos: PhotoHunt
 var sfx: Sfx
 var radio: Radio
 var ambience: Ambience
@@ -274,6 +278,18 @@ func _ready() -> void:
 	daily = DailyChallenges.new()
 	daily.game = self
 	add_child(daily)
+	roadblocks = Roadblocks.new()
+	roadblocks.game = self
+	roadblocks.city = city
+	add_child(roadblocks)
+	smuggling = Smuggling.new()
+	smuggling.game = self
+	smuggling.city = city
+	add_child(smuggling)
+	photos = PhotoHunt.new()
+	photos.game = self
+	photos.city = city
+	add_child(photos)
 	hud.economy = economy
 	hud.missions = missions
 	hud.arsenal = arsenal
@@ -379,6 +395,11 @@ func _ready() -> void:
 		ht.set("game", self)
 		ht.set("shot_mode", args.has("--hunt-shot"))
 		add_child(ht)
+	if args.has("--road-test") or args.has("--road-shot"):
+		var rdt: Node = load("res://scripts/road_test.gd").new()
+		rdt.set("game", self)
+		rdt.set("shot_mode", args.has("--road-shot"))
+		add_child(rdt)
 	if args.has("--map-test") or args.has("--map-shot"):
 		var mpt: Node = load("res://scripts/map_test.gd").new()
 		mpt.set("game", self)
@@ -418,7 +439,7 @@ func _setup_input() -> void:
 	_bind("cancel_mission", [KEY_BACKSPACE])
 	_bind("reload", [KEY_R])
 	_bind("next_weapon", [KEY_Q])
-	for k in 4:
+	for k in 5:  # 5: atölyede patlamaz lastik
 		_bind("weapon_%d" % (k + 1), [KEY_1 + k])
 	_bind_mouse("fire", MOUSE_BUTTON_LEFT)
 	_bind_mouse("aim", MOUSE_BUTTON_RIGHT)
@@ -437,6 +458,8 @@ func _setup_input() -> void:
 	_bind("quit", [KEY_ESCAPE])
 	_bind("map", [KEY_M])
 	_bind("vigilante", [KEY_G])
+	_bind("photo", [KEY_K])
+	_bind_button("photo", JOY_BUTTON_RIGHT_STICK)
 	_bind_button("vigilante", JOY_BUTTON_DPAD_LEFT)
 	_bind_button("map", JOY_BUTTON_BACK)
 	_bind_axis("accelerate", JOY_AXIS_TRIGGER_RIGHT, 1.0)
@@ -759,6 +782,7 @@ func unpark_car(d: Dictionary, xf: Transform3D) -> void:
 	walker = null
 	Sfx.play("door", xf.origin, -4.0, randf_range(0.95, 1.05), 4.0)
 	_spawn_player_car(xf, d.get("renk", START_COLOR), float(d.get("can", 100.0)), bool(d.get("polis", false)), d.get("radyo", null), String(d.get("tur", "sedan")), d.get("mod", {}))
+	player.flat_mask = int(d.get("lastik", 0))
 
 
 func _nearest_enterable() -> Vehicle:
@@ -914,6 +938,7 @@ func _on_busted() -> void:
 	missions.fail("Yakalandın.", true)
 	race.fail("Yakalandın.", true)
 	bounty.fail("")
+	smuggling.fail("")
 	Sfx.play("busted")
 	hud.show_big("YAKALANDIN!", Color(0.35, 0.55, 1.0))
 	var fine := mini(maxi(100, economy.money / 10), economy.money)
@@ -932,6 +957,7 @@ func _on_player_destroyed() -> void:
 	missions.fail("Aracın hurdaya döndü.", true)
 	race.fail("Aracın hurdaya döndü.", true)
 	bounty.fail("")
+	smuggling.fail("")
 	Sfx.play("wasted")
 	hud.show_big("ARAÇ HURDAYA DÖNDÜ", Color(1.0, 0.35, 0.2))
 	var scrap := business.owns(Business.SCRAPYARD)
@@ -952,6 +978,7 @@ func _on_walker_died() -> void:
 	missions.fail("Ağır yaralandın.", true)
 	race.fail("Ağır yaralandın.", true)
 	bounty.fail("")
+	smuggling.fail("")
 	Sfx.play("wasted")
 	hud.show_big("AĞIR YARALANDIN", Color(1.0, 0.35, 0.2))
 	var bill := mini(200, economy.money)
@@ -969,7 +996,7 @@ func _default_stats() -> Dictionary:
 		"modifiye_harcama": 0, "nakil_soygun": 0, "nakil_kazanc": 0, "kanunsuz_seviye": 0, "kanunsuz_kazanc": 0,
 		"drift_rekor": 0, "drift_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
 		"drift_puan": 0, "rampa_atlayis": 0, "kamera_gecis": 0, "kamera_rekor": 0, "kacis": 0, "odul_avi": 0, "odul_kazanc": 0,
-		"gunluk": 0}
+		"gunluk": 0, "lastik_patlak": 0, "barikat_gecis": 0, "kacak": 0, "kacak_kazanc": 0, "foto": 0, "foto_cekim": 0}
 
 
 ## Büyük haritadan hedef noktası (dünya x, z). Şehrin dışındaysa sınıra çekilir.
@@ -1107,6 +1134,7 @@ func capture_state() -> Dictionary:
 		"kamera": cameras.get_state(),
 		"odul": bounty.get_state(),
 		"gunluk": daily.get_state(),
+		"foto": photos.get_state(),
 	}
 	if in_car():
 		d["arac_konum"] = player.global_transform
@@ -1116,6 +1144,7 @@ func capture_state() -> Dictionary:
 		d["arac_tur"] = player.type
 		d["arac_radyo"] = int(player.get_meta("radio", 0))
 		d["arac_mod"] = player.mods.duplicate()
+		d["arac_lastik"] = player.flat_mask
 	elif is_instance_valid(walker):
 		d["yaya_konum"] = walker.global_position
 		d["yaya_can"] = walker.health
@@ -1134,6 +1163,8 @@ func apply_state(d: Dictionary) -> void:
 	snatch.reset()
 	drift.reset()
 	bounty.reset()
+	smuggling.reset()
+	roadblocks.reset()
 	wanted.reset()
 	clear_waypoint()
 	hud.hide_big()
@@ -1174,6 +1205,7 @@ func apply_state(d: Dictionary) -> void:
 	cameras.set_state(d.get("kamera", {}))
 	bounty.set_state(d.get("odul", {}))
 	daily.set_state(d.get("gunluk", {}))
+	photos.set_state(d.get("foto", []))
 	_last_stars = 0
 	_peak_stars = 0
 	if bool(d.get("aracta", true)):
@@ -1182,6 +1214,7 @@ func apply_state(d: Dictionary) -> void:
 		xf.origin = Vector3(sp.x, xf.origin.y, sp.z)
 		var col: Color = d.get("arac_renk", START_COLOR)
 		_spawn_player_car(xf, col, float(d.get("arac_can", 100.0)), bool(d.get("arac_polis", false)), d.get("arac_radyo", null), String(d.get("arac_tur", "sedan")), d.get("arac_mod", {}))
+		player.flat_mask = int(d.get("arac_lastik", 0))
 	else:
 		var pos: Vector3 = city.safe_point(d.get("yaya_konum", _start_transform().origin), true)
 		_spawn_walker(pos + Vector3.UP * 0.2, _walker_health)
@@ -1190,6 +1223,7 @@ func apply_state(d: Dictionary) -> void:
 
 func _respawn(text: String) -> void:
 	hud.hide_big()
+	roadblocks.reset()
 	wanted.reset()
 	if is_instance_valid(walker):
 		walker.queue_free()

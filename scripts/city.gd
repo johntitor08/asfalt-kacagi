@@ -64,6 +64,7 @@ var lamp_mat: StandardMaterial3D
 var map_rects: Array = []      # [Rect2 (x,z dünya), renk]: büyük haritada ve mini haritada binalar
 var map_water: Array = []      # [Rect2] gölet vb. su alanları
 var landmarks: Array = []      # [Vector3, ad]
+var photo_spots: Array = []    # fotoğraf avı: [bakılacak nokta, ad, isabet payı (m), en uzak çekim (m)]
 var district_centers: Array[Vector2] = []  # her mahallenin harita üzerindeki yazı yeri (dünya x,z)
 var chimneys := PackedVector3Array()
 var _cells := {}  # blok -> o bloktaki map_rects (mini harita için hızlı sorgu)
@@ -462,6 +463,7 @@ func _make_sea() -> void:
 	# demirli gemi (rıhtıma yanaşmış)
 	var sx := SEA_X + 13.0
 	var sz := 4.6 * BLOCK
+	photo_spots.append([Vector3(sx, 14.0, sz + 60.0), "Konteyner gemisi", 30.0, 230.0])
 	if _kit_on:  # konteyner gemisi modeli: lacivert gövde, turuncu baca; güverte y = 5.7
 		_kit("liman_gemi", Vector3(sx, 0.0, sz), 0.0, Vector3.ONE, Color(0.13, 0.2, 0.34), Color(0.9, 0.38, 0.1), 0.0)
 		_col_box(body, Vector3(sx, 1.2, sz), Vector3(22.0, 9.0, 150.0))
@@ -505,6 +507,7 @@ func _make_sea() -> void:
 	map_rects.append([Rect2(SEA_X, lz - 3.0, 90.0, 6.0), Color(0.55, 0.53, 0.5)])
 	map_rects.append([Rect2(lx - 6.0, lz - 6.0, 12.0, 12.0), Color(0.9, 0.9, 0.88)])
 	landmarks.append([Vector3(lx, 0, lz), "Deniz Feneri"])
+	photo_spots.append([Vector3(lx, 20.0, lz), "Deniz Feneri", 8.0, 230.0])
 
 
 func _make_bounds() -> void:
@@ -704,6 +707,7 @@ func _tower(g: Vector3, inner: float, body: StaticBody3D) -> void:
 	_inst(_glow_mesh, Transform3D(Basis.from_scale(Vector3(0.7, 0.7, 0.7)), g + Vector3(8.2, 159.0, 8.2)), Color.WHITE, 0.0)
 	_inst(_glow_mesh, Transform3D(Basis.from_scale(Vector3(0.7, 0.7, 0.7)), g + Vector3(-8.2, 159.0, -8.2)), Color.WHITE, 0.0)
 	landmarks.append([g, "Kule"])
+	photo_spots.append([g + Vector3.UP * 120.0, "Kule", 40.0, 330.0])
 
 
 func _plaza(b: Vector2i, g: Vector3, inner: float, body: StaticBody3D) -> void:
@@ -733,6 +737,7 @@ func _plaza(b: Vector2i, g: Vector3, inner: float, body: StaticBody3D) -> void:
 	map_rects.append([Rect2(g.x - inner * 0.5, g.z - inner * 0.5, inner, inner), Color(0.66, 0.62, 0.55)])
 	map_water.append(Rect2(g.x - 7.0, g.z - 7.0, 14.0, 14.0))
 	landmarks.append([g, "Meydan"])
+	photo_spots.append([g + Vector3.UP * 2.5, "Meydan havuzu", 10.0, 120.0])
 
 
 func _spray(p: Vector3) -> void:
@@ -862,6 +867,7 @@ func _clock_square(g: Vector3, inner: float, body: StaticBody3D) -> void:
 	_tree(g + Vector3(-6.0, 0, 15.0), body)
 	map_rects.append([Rect2(tc.x - 3.5, tc.z - 3.5, 7.0, 7.0), stone.darkened(0.2)])
 	landmarks.append([tc, "Saat Kulesi"])
+	photo_spots.append([tc + Vector3.UP * 18.0, "Saat Kulesi", 6.0, 170.0])
 
 
 ## Blender modelleri yoksa kutulardan saat kulesi.
@@ -942,6 +948,8 @@ func _crane(g: Vector3, inner: float, body: StaticBody3D) -> void:
 	var col := Color(0.9, 0.45, 0.1) if rng.randf() < 0.5 else Color(0.15, 0.35, 0.65)
 	var x1 := g.x + inner * 0.5 - 16.0
 	var x2 := g.x + inner * 0.5 - 2.0
+	if not photo_spots.any(func(p: Array) -> bool: return p[1] == "Liman vinci"):
+		photo_spots.append([Vector3((x1 + x2) * 0.5, g.y + 30.0, g.z), "Liman vinci", 14.0, 220.0])
 	var z1 := g.z - 9.0
 	var z2 := g.z + 9.0
 	if _kit_on:  # rıhtım vinci modeli (bom x1 - 22'den denize, SEA_X + 52'ye uzanır)
@@ -1015,6 +1023,8 @@ func _sanayi(_b: Vector2i, g: Vector3, inner: float, body: StaticBody3D) -> void
 		_col_cyl(body, Vector3(cx, g.y, cz), r, h)
 		_smoke(Vector3(cx, g.y + h, cz))
 		chimneys.append(Vector3(cx, g.y + h, cz))
+		if not photo_spots.any(func(p: Array) -> bool: return p[1] == "Fabrika bacası"):
+			photo_spots.append([Vector3(cx, g.y + h - 8.0, cz), "Fabrika bacası", 5.0, 200.0])
 		map_rects.append([Rect2(cx - r, cz - r, r * 2.0, r * 2.0), Color(0.6, 0.2, 0.15)])
 	for k in rng.randi_range(1, 3):
 		var tr := minf(fw * 0.3, 5.5)
@@ -1094,6 +1104,8 @@ func _sanayi_kit(g: Vector3, inner: float, body: StaticBody3D) -> void:
 		var top := g.y + h + 0.6 * h / bs.y
 		_smoke(Vector3(cx, top, cz))
 		chimneys.append(Vector3(cx, top, cz))
+		if not photo_spots.any(func(p: Array) -> bool: return p[1] == "Fabrika bacası"):
+			photo_spots.append([Vector3(cx, top - 8.0, cz), "Fabrika bacası", 5.0, 200.0])
 		map_rects.append([Rect2(cx - 1.8, cz - 1.8, 3.6, 3.6), Color(0.6, 0.2, 0.15)])
 	# tanklar
 	var ts := BuildingKit.size("fab_tank")
@@ -1295,6 +1307,7 @@ func _pond(b: Vector2i, g: Vector3, inner: float, body: StaticBody3D) -> void:
 		var a := k * TAU / 4.0 + 0.4
 		_bench(g + Vector3(cos(a), 0, sin(a)) * 17.0, -a + PI * 0.5)
 	landmarks.append([g, "Gölet"])
+	photo_spots.append([g + Vector3.UP * 0.5, "Gölet", 16.0, 120.0])
 
 
 # ---------------------------------------------------------------- gece ışıkları

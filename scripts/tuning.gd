@@ -1,8 +1,9 @@
 class_name Tuning
 extends Node3D
 ## Modifiye atölyesi (Sanayi): araçla işaretin içinde yavaşça durunca panel açılır; 1-4 ile
-## aracın motorunu, frenini, zırhını yükseltir ya da nitro taktırırsın. Yükseltmeler araçla
-## birlikte garaja ve kayda yazılır. Nitro araçtayken Shift ile yanar, tüp boşalınca kendiliğinden dolar.
+## aracın motorunu, frenini, zırhını yükseltir ya da nitro taktırırsın; 5 ile patlamaz lastik (polisin
+## çivili şeridinde patlamaz, patlak lastikleri de değiştirir). Yükseltmeler araçla birlikte garaja ve
+## kayda yazılır. Nitro araçtayken Shift ile yanar, tüp boşalınca kendiliğinden dolar.
 
 const COLOR := Color(0.55, 0.68, 0.85)
 const SPOT := [Vector2i(10, 12), Vector2i(11, 12)]
@@ -11,7 +12,9 @@ const PARTS := [
 	{"key": "fren", "ad": "Fren", "fiyat": [500, 1000, 1800], "etki": "fren gücü +%%%d"},
 	{"key": "zirh", "ad": "Zırh", "fiyat": [900, 1800, 3200], "etki": "gelen hasar -%%%d"},
 	{"key": "nitro", "ad": "Nitro", "fiyat": [2500], "etki": "Shift: 3 sn itiş"},
+	{"key": "lastik", "ad": "Lastik", "fiyat": [2000], "etki": "patlamaz: çivili şeritten etkilenmez"},
 ]
+const SWITCHES := ["nitro", "lastik"]  # tek seviyeli (takılı / değil) parçalar
 const OPEN_RANGE := 5.5
 const OPEN_SPEED := 4.0
 
@@ -35,10 +38,10 @@ func _ready() -> void:
 		add_child(sign)
 
 
-## Parçanın şu anki seviyesi (nitro 0 / 1).
+## Parçanın şu anki seviyesi (nitro ve lastik 0 / 1).
 static func level_of(mods: Dictionary, k: String) -> int:
-	if k == "nitro":
-		return 1 if bool(mods.get("nitro", false)) else 0
+	if SWITCHES.has(k):
+		return 1 if bool(mods.get(k, false)) else 0
 	return clampi(int(mods.get(k, 0)), 0, 3)
 
 
@@ -62,6 +65,8 @@ static func short_text(mods: Dictionary) -> String:
 			t += " %s%d" % [String(PARTS[i].ad).substr(0, 1), lv]
 	if level_of(mods, "nitro") > 0:
 		t += " N"
+	if level_of(mods, "lastik") > 0:
+		t += " L"
 	return "  ·" + t if t != "" else ""
 
 
@@ -113,6 +118,9 @@ func buy(i: int) -> bool:
 	if k == "nitro":
 		car.mods["nitro"] = true
 		car.nitro = 1.0
+	elif k == "lastik":
+		car.mods["lastik"] = true
+		car.repair_tires()
 	else:
 		car.mods[k] = level_of(car.mods, k) + 1
 	car.tune(false)
@@ -120,6 +128,8 @@ func buy(i: int) -> bool:
 	var lv := level_of(car.mods, k)
 	if k == "nitro":
 		game.hud.show_message("Nitro takıldı (%s). Gaza basarken Shift'i basılı tut; tüp 20 saniyede dolar." % Economy.fmt(p))
+	elif k == "lastik":
+		game.hud.show_message("Patlamaz lastik takıldı (%s). Polisin çivili şeridinden artık korkma." % Economy.fmt(p))
 	else:
 		game.hud.show_message("%s %d. seviyeye çıktı (%s)." % [part.ad, lv, Economy.fmt(p)])
 	Sfx.play("pay", Vector3.INF, -4.0)
@@ -136,7 +146,7 @@ func _effect(i: int, lv: int) -> String:
 			return String(PARTS[1].etki) % roundi((Vehicle.MOD_BRAKE[lv] - 1.0) * 100.0)
 		2:
 			return String(PARTS[2].etki) % roundi((1.0 - Vehicle.MOD_ARMOR[lv]) * 100.0)
-	return String(PARTS[3].etki)
+	return String(PARTS[i].etki)
 
 
 func panel_text() -> String:
@@ -152,9 +162,11 @@ func panel_text() -> String:
 		var mx := max_level(i)
 		var bar := "■".repeat(lv) + "□".repeat(mx - lv)
 		var p := price(car.mods, i)
-		var next := "en üst seviye" if p < 0 else ("%s  →  %s" % [Economy.fmt(p), _effect(i, lv + 1 if k != "nitro" else 1)])
+		var next := "en üst seviye" if p < 0 else ("%s  →  %s" % [Economy.fmt(p), _effect(i, 1 if SWITCHES.has(k) else lv + 1)])
 		if k == "nitro" and lv > 0:
 			next = "takılı  ·  Shift ile yanar"
+		elif k == "lastik" and lv > 0:
+			next = "takılı  ·  çivili şeritte patlamaz"
 		lines += "\n%d   %-6s %s   %s" % [i + 1, String(PARTS[i].ad), bar, next]
 	lines += "\n\nYükseltmeler araçla birlikte garaja ve kayda yazılır."
 	return lines

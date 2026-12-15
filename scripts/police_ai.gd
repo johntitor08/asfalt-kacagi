@@ -2,6 +2,7 @@ class_name PoliceAI
 extends TrafficAI
 ## Devriyede trafik gibi sürer. Kovalamacada oyuncuyu görüyorsa doğrudan önünü keser,
 ## göremiyorsa yol ızgarası üzerinden kavşak kavşak oyuncuya doğru yol bulur.
+## holding: barikatta ya da kontrol noktasında yolun karşısında park etmiş bekler (Roadblocks).
 
 const NO_ROUTE := Vector2i(-1, -1)
 
@@ -14,6 +15,8 @@ var crew := 2                  # araçtaki memur sayısı
 var dismounted := false        # memurlar dışarıda, araç bekliyor
 var officers: Array[PoliceOfficer] = []
 var spawn_officer: Callable    # func(pos: Vector3, car: Vehicle) -> PoliceOfficer
+var holding := false           # barikat / kontrol noktası: yerinden kıpırdamaz
+var _hold_min := INF
 
 var _shoot_cd := 1.5
 
@@ -34,6 +37,8 @@ func is_active() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	if not is_instance_valid(player):
+		player = null  # oyuncunun eski aracı / yaya hâli silindi
 	_update_perception(delta)
 	if TargetUtil.is_dead(player):
 		chasing = false
@@ -48,6 +53,9 @@ func _physics_process(delta: float) -> void:
 		car.siren_on = false
 		car.throttle = 0.0
 		car.handbrake = true
+		return
+	if holding:
+		_hold()
 		return
 	car.siren_on = chasing
 	if chasing:
@@ -64,6 +72,27 @@ func _physics_process(delta: float) -> void:
 				Combat.npc_shot(car, car.global_position + Vector3.UP * 1.3 + side * 0.9, player, chance, 9.0, [car.get_rid()])
 	else:
 		_drive_lane(delta, cruise_speed * Weather.ai_speed())
+
+
+## Barikatta bekler: oyuncu yanından geçip uzaklaşınca, geri dönünce ya da araca dayanınca kovalamacaya
+## katılır; oyuncu barikatın önünde durursa memurlar iner. Kontrol noktasında (kovalamaca yokken) bekler.
+func _hold() -> void:
+	car.throttle = 0.0
+	car.steer_input = 0.0
+	car.handbrake = true
+	car.siren_on = true
+	if not chasing:
+		return
+	if _should_dismount():
+		holding = false
+		_dismount()
+		return
+	_hold_min = minf(_hold_min, dist_to_player)
+	var passed := _hold_min < 45.0 and dist_to_player > _hold_min + 20.0
+	var ram := dist_to_player < 7.0 and TargetUtil.velocity(player).length() > 5.0
+	if passed or ram:
+		holding = false
+		car.handbrake = false
 
 
 func _should_dismount() -> bool:
@@ -123,6 +152,7 @@ func _wait_for_crew() -> void:
 
 func resume_patrol() -> void:
 	chasing = false
+	holding = false
 	if dismounted:
 		return  # memurlar dönünce kendiliğinden devriyeye geçer
 	_route = NO_ROUTE

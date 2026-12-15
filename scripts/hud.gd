@@ -308,6 +308,8 @@ func _process(delta: float) -> void:
 				job = game.vigilante
 			elif game.bounty.active:
 				job = game.bounty
+			elif game.smuggling.active:
+				job = game.smuggling
 			elif game.snatch.active:
 				job = game.snatch
 			elif game.taxi.active:
@@ -350,6 +352,9 @@ func _process(delta: float) -> void:
 		blips.append_array(game.stunts.blips())
 		blips.append_array(game.cameras.blips())
 		blips.append_array(game.bounty.blips())
+		blips.append_array(game.smuggling.blips())
+		blips.append_array(game.roadblocks.blips())
+		blips.append_array(game.photos.blips())
 		var me: Node3D = game.player if is_instance_valid(game.player) else game.walker
 		if is_instance_valid(me):
 			blips.append_array(game.cassettes.near_blips(me.global_position))
@@ -376,6 +381,8 @@ func _process(delta: float) -> void:
 		_speed.text = "%d km/sa" % roundi(absf(vehicle.forward_speed) * 3.6)
 		hp = vehicle.health
 		_health_lbl.text = "POLİS ARACI" if vehicle.is_police else String(vehicle.spec.upper)
+		if vehicle.flat_mask != 0:
+			_health_lbl.text += "  ·  LASTİK PATLAK"
 	elif is_instance_valid(walker):
 		hp = walker.health
 		_health_lbl.text = "CAN"

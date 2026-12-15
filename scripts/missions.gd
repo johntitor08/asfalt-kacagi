@@ -140,6 +140,9 @@ func _check_givers(t: Node3D) -> void:
 		if game.bounty.active:
 			_hint("Önce ödül avını bitir.")
 			return
+		if game.smuggling.active:
+			_hint("Önce kaçak malı teslim et.")
+			return
 		if game.taxi.carrying:
 			_hint("Araçta yolcun var. Önce onu bırak.")
 			return

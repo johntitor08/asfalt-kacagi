@@ -270,14 +270,17 @@ class MapView extends Control:
 			[StuntJumps.COLOR, "Atlama rampası"],
 			[SpeedCameras.COLOR, "Hız kamerası"],
 			[Bounty.COLOR, "Ödül avı: büro / kaçak"],
+			[Smuggling.COLOR, "Kaçak mal (gece) / alıcı"],
+			[Roadblocks.CHECK_COLOR, "Barikat / kontrol noktası"],
+			[PhotoHunt.COLOR, "Fotoğraf: çekilmemiş yer"],
 			[Color(1.0, 1.0, 0.55), "Taksi yolcusu / hedefi"],
 			[Color(0.3, 0.5, 1.0), "Polis"],
 		]
 		for it in items:
-			draw_rect(Rect2(px, y - 13, 14, 14), it[0])
-			draw_rect(Rect2(px, y - 13, 14, 14), Color(0, 0, 0, 0.8), false, 1.5)
-			draw_string(font, Vector2(px + 26, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.92, 0.92, 0.92))
-			y += 21.0
+			draw_rect(Rect2(px, y - 12, 12, 12), it[0])
+			draw_rect(Rect2(px, y - 12, 12, 12), Color(0, 0, 0, 0.8), false, 1.5)
+			draw_string(font, Vector2(px + 24, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.92, 0.92, 0.92))
+			y += 18.5
 		y += 16.0
 		draw_string(font, Vector2(px, y), "MAHALLELER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))
 		y += 30.0

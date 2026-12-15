@@ -100,6 +100,7 @@ func store(i: int) -> bool:
 	slots[i][k] = {
 		"tur": car.type, "renk": car.body_color, "can": car.health,
 		"polis": car.is_police, "radyo": int(car.get_meta("radio", 0)), "mod": car.mods.duplicate(),
+		"lastik": car.flat_mask,
 	}
 	game.park_player_car()
 	game.hud.show_message("Araç %sna kondu (%d/%d). Kayda yazıldı; yayayken gelip 1-2 ile çıkarabilirsin." % [name_of(i), used_count(i), SLOTS])
@@ -133,7 +134,7 @@ func slot_text(d: Variant) -> String:
 		return "boş"
 	var t := "Polis aracı" if bool(d.polis) else String(Vehicle.TYPES.get(d.tur, Vehicle.TYPES.sedan).name)
 	var dmg := roundi(100.0 - float(d.can))
-	return t + Tuning.short_text(d.get("mod", {})) + ("   (hasar %%%d)" % dmg if dmg > 0 else "")
+	return t + Tuning.short_text(d.get("mod", {})) + ("   (hasar %%%d)" % dmg if dmg > 0 else "") + ("   (lastik patlak)" if int(d.get("lastik", 0)) != 0 else "")
 
 
 func panel_text() -> String:

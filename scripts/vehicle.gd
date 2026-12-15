@@ -52,6 +52,15 @@ const NITRO_BURN := 3.0     # dolu tüp kaç saniye yeter
 const NITRO_REFILL := 20.0  # boş tüp kaç saniyede dolar
 const NITRO_PUSH := 1.9     # nitro açıkken motor gücü çarpanı
 var armor := 1.0
+## Patlak lastikler: bit i = i. teker (0-1 ön, çift indeks sol). Çivili şerit patlatır, Boya & tamir değiştirir.
+## Patlak teker yere yakın durur, yolu az tutar ve sürtünür; azami hız düşer. "lastik" modu (patlamaz
+## lastik) takılı araçta lastik patlamaz.
+var flat_mask := 0
+const FLAT_REST := 0.3      # patlak tekerin süspansiyon boyu (sağlam: REST)
+const FLAT_GRIP := 0.5      # patlak tekerin yol tutuşu çarpanı
+const FLAT_DRAG := 120.0    # patlak tekerin yuvarlanma direnci (N / (m/sn))
+const FLAT_TOP := 0.13      # patlak teker başına azami hız kaybı
+var _sparks: CPUParticles3D
 var nitro := 1.0           # tüp (0..1)
 var nitro_on := false      # oyuncu basılı tutuyor (PlayerController)
 var nitro_active := false  # bu karede gerçekten yanıyor
@@ -152,6 +161,57 @@ func mod_level(k: String) -> int:
 
 func has_nitro() -> bool:
 	return bool(mods.get("nitro", false))
+
+
+func run_flat() -> bool:
+	return bool(mods.get("lastik", false))
+
+
+func flat_count() -> int:
+	var n := 0
+	for i in wheel_pos.size():
+		if flat_mask & (1 << i):
+			n += 1
+	return n
+
+
+## Verilen tekerleri patlatır (patlamaz lastikte hiçbirini). Yeni patlayan tekerlerin maskesini döndürür.
+func puncture(mask: int) -> int:
+	if run_flat() or is_destroyed:
+		return 0
+	mask &= (1 << wheel_pos.size()) - 1
+	var fresh := mask & ~flat_mask
+	if fresh == 0:
+		return 0
+	flat_mask |= fresh
+	if _sparks == null:
+		_sparks = CPUParticles3D.new()
+		_sparks.amount = 24
+		_sparks.lifetime = 0.35
+		_sparks.local_coords = false
+		_sparks.direction = Vector3(0, 0.6, 1)
+		_sparks.spread = 35.0
+		_sparks.initial_velocity_min = 2.5
+		_sparks.initial_velocity_max = 6.0
+		_sparks.gravity = Vector3(0, -9.8, 0)
+		_sparks.scale_amount_min = 0.025
+		_sparks.scale_amount_max = 0.05
+		var m := SphereMesh.new()
+		m.radius = 1.0
+		m.height = 2.0
+		m.radial_segments = 4
+		m.rings = 2
+		m.material = _glow(Color(1.0, 0.7, 0.25), 6.0)
+		_sparks.mesh = m
+		_sparks.emitting = false
+		add_child(_sparks)
+	return fresh
+
+
+func repair_tires() -> void:
+	flat_mask = 0
+	if _sparks:
+		_sparks.emitting = false
 
 
 func type_name() -> String:
@@ -443,6 +503,8 @@ func _physics_process(delta: float) -> void:
 	elif has_nitro():
 		nitro = minf(nitro + delta / NITRO_REFILL, 1.0)
 	var top := max_speed * (1.25 if nitro_active else 1.0)
+	if flat_mask != 0:
+		top *= maxf(1.0 - FLAT_TOP * flat_count(), 0.4)
 	var power := clampf((1.0 - absf(forward_speed) / top) * power_curve, 0.0, 1.0)
 	if nitro_active:
 		drive *= NITRO_PUSH
@@ -461,13 +523,15 @@ func _physics_process(delta: float) -> void:
 		ray.force_raycast_update()
 		var origin := ray.global_position
 		var offset := origin - global_position
-		var dist := REST
+		var flat := flat_mask & (1 << i) != 0
+		var rest := FLAT_REST if flat else REST
+		var dist := rest
 		var front := i < 2
 		if ray.is_colliding():
 			grounded_wheels += 1
 			dist = maxf(origin.distance_to(ray.get_collision_point()) - wheel_r, 0.0)
 			var vel := linear_velocity + angular_velocity.cross(offset)
-			var spring := maxf((REST - dist) * spring_k - up.dot(vel) * damp, 0.0)
+			var spring := maxf((rest - dist) * spring_k - up.dot(vel) * damp, 0.0)
 			apply_force(up * spring, offset)
 
 			var wf := fwd
@@ -481,6 +545,8 @@ func _physics_process(delta: float) -> void:
 			var rear_lock := hb and not front
 			if rear_lock:
 				mu = 0.45 * Weather.grip_mult()
+			if flat:
+				mu *= FLAT_GRIP
 			var limit := minf(spring, mpw * 9.8 * 2.5) * mu
 			var f_lat := clampf(-lat_v * mpw * GRIP_RATE, -limit, limit)
 			var f_lon := drive * engine_force / nw * power
@@ -488,11 +554,11 @@ func _physics_process(delta: float) -> void:
 			if brk > 0.0:
 				var bf := _brake * brake_mult / nw * brk * (1.0 - 0.3 * Weather.wet)
 				f_lon -= clampf(lon_v * mpw * 10.0, -bf, bf)
-			f_lon -= lon_v * 8.0
+			f_lon -= lon_v * (8.0 + (FLAT_DRAG if flat else 0.0))
 			# Kuvveti ağırlık merkezi yüksekliğinde uygula: virajda takla atmasın.
 			apply_force(wr * f_lat + wf * f_lon, offset - up * 0.2)
 		var w := _wheels[i]
-		w.position.y = mount.y - dist
+		w.position.y = mount.y - dist - (0.08 if flat else 0.0)  # patlak lastik yere gömük görünür
 		if front:
 			w.rotation.y = _steer
 
@@ -513,6 +579,15 @@ func _physics_process(delta: float) -> void:
 		reset_upright()
 
 	_smoke.emitting = health < 35.0
+	if _sparks:
+		var fw := -1
+		for i in nw:
+			if flat_mask & (1 << i):
+				fw = i
+				break
+		_sparks.emitting = fw >= 0 and spd > 6.0 and grounded_wheels > 0 and not is_destroyed
+		if fw >= 0:
+			_sparks.position = wheel_pos[fw] + Vector3(0, -FLAT_REST - wheel_r + 0.25, 0)
 	_prev_vel = linear_velocity
 
 
@@ -712,6 +787,7 @@ func repair_and_paint(c: Color) -> void:
 	if is_destroyed:
 		return
 	health = 100.0
+	repair_tires()
 	body_color = c
 	_body_mat.albedo_color = c
 	ModelSet.set_paint(_paint, c)
