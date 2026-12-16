@@ -4,6 +4,8 @@ Godot 4.6 ile yapılmış, sürüş ve polis kovalamacası odaklı açık dünya
 Şehrin yerleşimi ve sesler kodla üretiliyor. Araç, silah, bina, sokak eşyası ve tabela modelleri Blender'da betiklerle yapıldı (`tools/blender`); ağaçlar hazır bir low-poly paketten çevrildi; karakter modelleri Kenney'in ücretsiz (CC0) "Mini Characters" paketinden geliyor (`assets/kenney`). Ayarlardan kodla çizilen modellere de geçilebilir.
 
 ## Çalıştırma
+Tarayıcıda oyna: https://johntitor08.github.io/asfalt-kacagi/ (dosyaları `gh-pages` dalında)
+
 Tarayıcıda oyna ya da Windows sürümünü indir: https://johntitortheprog.itch.io/asfalt-kacagi
 
 Kaynaktan çalıştırmak için Godot 4.6 ile `project.godot` dosyasını açıp F5'e bas.
