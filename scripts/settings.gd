@@ -75,6 +75,8 @@ func load_file() -> void:
 		return
 	for k: String in DEFAULTS.keys():
 		values[k] = cf.get_value("ayar", k, DEFAULTS[k])
+	if WebPort.on():
+		values["fullscreen"] = false  # tarayıcı tam ekrana yalnızca tıklamayla geçer
 
 
 func save_file() -> void:

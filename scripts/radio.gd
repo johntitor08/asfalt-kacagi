@@ -64,6 +64,11 @@ func ready_count() -> int:
 # ---------------------------------------------------------------- arka planda besteleme
 
 func _start_render() -> void:
+	if WebPort.bank() != null:  # web: parçalar pakette hazır
+		for fn: String in WebPort.bank().music.keys():
+			_done[fn] = WebPort.bank().music[fn]
+		_task = -2
+		return
 	var order: Array[String] = []
 	if station >= 0:
 		order.append(STATIONS[station].fn)

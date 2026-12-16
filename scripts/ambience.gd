@@ -5,6 +5,7 @@ extends Node
 ## (gece de) ve ara sıra uzaktan gemi düdüğü.
 
 var target: Node3D
+var loops := {}  # ad -> döngü (web'de ses bankasından gelir)
 var city: City
 var _ship_t := 20.0
 var _city: AudioStreamPlayer
@@ -16,9 +17,15 @@ var _rng := RandomNumberGenerator.new()
 
 func _ready() -> void:
 	_rng.seed = 5150
-	_city = _loop_player(_make_city())
-	_crickets = _loop_player(_make_crickets())
-	_rain = _loop_player(_make_rain())
+	if WebPort.bank() != null:
+		loops = WebPort.bank().ambient
+	else:
+		loops["sehir"] = _make_city()
+		loops["cirtlak"] = _make_crickets()
+		loops["yagmur"] = _make_rain()
+	_city = _loop_player(loops["sehir"])
+	_crickets = _loop_player(loops["cirtlak"])
+	_rain = _loop_player(loops["yagmur"])
 
 
 ## Yağmur: geniş bantlı hışırtı ve rastgele damla tıkırtıları.

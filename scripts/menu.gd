@@ -22,6 +22,9 @@ var _daily: Label
 var _confirm: Button
 
 
+var _was_locked := false  # web: fare tarayıcıda kilitli miydi
+
+
 func _ready() -> void:
 	layer = 20
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -259,7 +262,8 @@ func _main_root() -> void:
 	_button("Yeni oyun", game.new_game)
 	_button("Kayıt yükle", _open.bind("load"))
 	_button("Ayarlar", _open.bind("settings"))
-	_button("Çıkış", game.quit_game)
+	if not WebPort.on():
+		_button("Çıkış", game.quit_game)
 
 
 func _pause_root() -> void:
@@ -270,7 +274,8 @@ func _pause_root() -> void:
 	_button("Kayıt yükle", _open.bind("load"))
 	_button("Ayarlar", _open.bind("settings"))
 	_button("Ana menü", game.to_main_menu, "Ana menüye dönmek için tekrar bas")
-	_button("Oyundan çık", game.quit_game, "Çıkmak için tekrar bas")
+	if not WebPort.on():
+		_button("Oyundan çık", game.quit_game, "Çıkmak için tekrar bas")
 	_side.text = stats_text()
 	_daily.text = game.daily.menu_text()
 	var r := game.saves.block_reason()
@@ -397,6 +402,17 @@ func _toggle(text: String, key: String) -> void:
 
 
 # ---------------------------------------------------------------- girdi
+
+## Web: fare kilitliyken Esc'yi tarayıcı yutar ve yalnızca kilidi bırakır; bunu duraklatma sayarız.
+func _process(_delta: float) -> void:
+	if not WebPort.on():
+		return
+	var locked := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if _was_locked and not locked and mode == "" and game.game_state == "play" and not game.map.visible:
+		show_pause()
+		game.saves.autosave()  # sekme kapanırsa ilerleme kalsın
+	_was_locked = locked
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	var esc := event.is_action_pressed("quit") or event.is_action_pressed("pause")

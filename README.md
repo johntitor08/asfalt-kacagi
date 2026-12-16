@@ -4,9 +4,14 @@ Godot 4.6 ile yapılmış, sürüş ve polis kovalamacası odaklı açık dünya
 Şehrin yerleşimi ve sesler kodla üretiliyor. Araç, silah, bina, sokak eşyası ve tabela modelleri Blender'da betiklerle yapıldı (`tools/blender`); ağaçlar hazır bir low-poly paketten çevrildi; karakter modelleri Kenney'in ücretsiz (CC0) "Mini Characters" paketinden geliyor (`assets/kenney`). Ayarlardan kodla çizilen modellere de geçilebilir.
 
 ## Çalıştırma
-Windows için hazır sürüm itch.io'da: https://johntitortheprog.itch.io/asfalt-kacagi
+Tarayıcıda oyna ya da Windows sürümünü indir: https://johntitortheprog.itch.io/asfalt-kacagi
 
 Kaynaktan çalıştırmak için Godot 4.6 ile `project.godot` dosyasını açıp F5'e bas.
+
+### Web sürümü
+Tarayıcıda klavye ve fare (ya da gamepad) ile oynanır; telefon desteklenmez. Esc fareyi serbest bırakır ve oyunu duraklatır, P de duraklatır. Kayıtlar tarayıcıda tutulur: site verilerini silersen kaybolurlar. Kare hızı düşükse oyun önce kenar yumuşatmayı ve uzak gölgeleri, sonra bütün gölgeleri kendiliğinden kapatır.
+
+Derlemek için "Web" dışa aktarma ayarını kullan (Godot 4.6.3 web şablonları, iş parçacıksız): `godot --headless --path . --export-release "Web" build/web/index.html`. Tarayıcıda ses üretimi oyunu dondurduğu için bütün sesler önceden üretilip `assets/ses_web/banka.res` dosyasına yazılır; ses kodunu değiştirince `godot --headless --path . -- --ses-bankasi` ile yenile. Masaüstü sürümü sesleri eskisi gibi açılışta üretir.
 
 ## Kontroller
 | Tuş | İşlev |
@@ -199,6 +204,7 @@ Gamepad: RT gaz, LT fren, sol çubuk direksiyon/yürüme, sağ çubuk kamera, A 
 - `scripts/gun_model.gd`: eldeki silahların modelleri (Blender glb dosyalarını yükler, yoksa kodla çizer) ve namlu ağzı
 - `tools/blender/silahlar.py`: silah modellerini üreten Blender betiği (çıktı: `assets/models/silahlar/*.glb`)
 - `scripts/arsenal.gd`, `combat.gd`, `police_officer.gd`: oyuncunun silahları ve silahçı, atış/isabet/efektler, araçtan inip ateş eden polis memuru
+- `scripts/web_port.gd`, `web_quality.gd`, `sound_bank.gd`: web sürümü (arayüz ölçeği, ses bankasının üretimi ve okunması, otomatik görüntü kalitesi)
 - `scripts/day_night.gd`: oyun saati, güneş/ay, gökyüzü, gece ışıkları (`city_night` global shader parametresi)
 - `scripts/target_util.gd`: polisin hedefi araç da olabilir yaya da; ortak yardımcılar
 - `scripts/hud.gd`, `chase_camera.gd`, `car_audio.gd`: arayüz, kamera, kodla üretilen ses

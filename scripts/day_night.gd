@@ -105,6 +105,9 @@ func _apply() -> void:
 		env.fog_light_color = fog_col.lerp(Color(0.6, 0.63, 0.67) * lerpf(0.12, 1.0, day), maxf(cl * 0.6, fg))
 		env.fog_density = 0.0022 + Weather.rain * 0.005 + fg * fg * 0.02
 		env.fog_sky_affect = 0.25 + 0.7 * maxf(fg, Weather.rain * 0.5)
+		if WebPort.compat():  # web çizim motoru gündüzü daha parlak, geceyi daha karanlık gösterir
+			env.tonemap_exposure = lerpf(1.6, 0.95, day)
+			env.ambient_light_energy *= lerpf(1.5, 1.0, day)
 
 
 func _place_lamp_lights() -> void:

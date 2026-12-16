@@ -119,6 +119,7 @@ var _test_t := 0.0
 
 func _ready() -> void:
 	rng.randomize()
+	WebPort.setup_window(get_window())
 	get_tree().set_auto_accept_quit(false)  # pencere kapanırken önce otomatik kayıt
 	var args := OS.get_cmdline_user_args()
 	var menu_test := args.has("--menu-test") or args.has("--menu-shot")
@@ -145,6 +146,11 @@ func _ready() -> void:
 	ModelSet.kenney = bool(settings.get_value("ready_models"))
 	if test_mode:  # testler kullanıcının ayarından bağımsız: kapı testi kodla çizilen modellerle
 		ModelSet.kenney = not (args.has("--classic-models") or args.has("--door-test") or args.has("--door-shot"))
+
+	if WebPort.on():
+		var wq := WebQuality.new()
+		wq.sun = _sun
+		add_child(wq)
 
 	city = City.new()
 	add_child(city)
@@ -405,6 +411,9 @@ func _ready() -> void:
 		mpt.set("game", self)
 		mpt.set("shot_mode", args.has("--map-shot"))
 		add_child(mpt)
+	if args.has("--ses-bankasi"):  # web sürümünün seslerini üretip dosyaya yazar
+		WebPort.bake(sfx, ambience)
+		get_tree().quit()
 	if args.has("--audio-test"):
 		var at: Node = load("res://scripts/audio_test.gd").new()
 		at.set("game", self)

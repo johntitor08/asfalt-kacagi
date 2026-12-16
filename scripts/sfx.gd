@@ -151,6 +151,9 @@ func _seq(notes: Array, voice: Callable, gap: float, tail: float) -> PackedFloat
 
 
 func _build() -> void:
+	if WebPort.bank() != null:
+		lib = WebPort.bank().sfx
+		return
 	var r := _rng
 	# silahlar
 	_add("gun_pistol", _gun(0.65, 0.9, 0.9, 85.0, 28.0))

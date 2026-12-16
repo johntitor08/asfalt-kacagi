@@ -15,9 +15,19 @@ var _load := 0.0
 var _siren_phase := 0.0
 var _siren_lfo := 0.0
 var _gain := 1.0
+var _siren: AudioStreamPlayer  # yalnızca web: hazır siren döngüsü
 
 
 func _ready() -> void:
+	if WebPort.bank() != null:  # tarayıcıda canlı üretim takılır: hazır döngülerin perdesi ve sesi değişir
+		stream = WebPort.bank().engine["motor"]
+		volume_linear = 0.0
+		play()
+		_siren = AudioStreamPlayer.new()
+		_siren.stream = WebPort.bank().engine["siren"]
+		_siren.volume_linear = 0.0
+		add_child(_siren)
+		return
 	var gen := AudioStreamGenerator.new()
 	gen.mix_rate = _rate
 	gen.buffer_length = 0.1
@@ -36,7 +46,7 @@ func crash(impact: float) -> void:
 
 
 func _process(delta: float) -> void:
-	if _pb == null:
+	if _pb == null and _siren == null:
 		return
 	var target_f := 35.0
 	var target_load := 0.0
@@ -56,6 +66,15 @@ func _process(delta: float) -> void:
 	var inc := _freq / _rate
 	var amp := (0.5 + _load * 0.5) * _gain
 	var siren_amp := siren_level * 0.22
+	if _siren != null:
+		pitch_scale = maxf(_freq / WebPort.ENGINE_HZ, 0.05)
+		volume_linear = 0.35 * amp * 0.5  # masaüstündeki -6 dB
+		_siren.volume_linear = siren_amp * 0.5
+		if siren_amp > 0.001 and not _siren.playing:
+			_siren.play()
+		elif siren_amp <= 0.001 and _siren.playing:
+			_siren.stop()
+		return
 	for i in _pb.get_frames_available():
 		_phase = fmod(_phase + inc, 1.0)
 		_phase2 = fmod(_phase2 + inc * 0.5, 1.0)
