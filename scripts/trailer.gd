@@ -1,0 +1,639 @@
+class_name Trailer
+extends Node3D
+## Fragman çekimi (--fragman=N). Her sahne ayrı çalıştırılır ve Godot'un film kipiyle kaydedilir:
+## (kayıt boyutu proje ayarından gelir: çekerken override.cfg içinde [display] 1920x1080 verilir)
+##   godot --path . --resolution 1920x1080 --fixed-fps 60 --write-movie cikti.avi -- --fragman=3
+## Sahne başlayınca "[fragman] basla K" yazar (K: videodaki kare). Kurgu: tools/blender/fragman.py
+## Takip ve konvoy sahnelerinde araçlar çizilmiş yollarda kinematik yürür (Vehicle.remote);
+## rampa, yarış ve çatışma sahneleri oyunun kendi fiziği ve yapay zekâsıdır.
+
+const ORANGE := Color(1.0, 0.5, 0.15)
+const RED := Color(0.85, 0.1, 0.08)
+const FPS := 60
+const PAD := 10                  # sahnenin başına ve sonuna kurgu payı (kare)
+const BAR := 4.0 * 60.0 / 102.0  # synthwave ölçüsü (sn)
+const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
+## Sahne süreleri (sn): fragman.py aynı sırayı kullanır.
+const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0]
+
+var game: Game
+var shot := 1
+var stills := false
+
+var cam: Camera3D
+var _tick := Callable()
+var _t := 0.0
+var _live := false
+var _frames := 0
+var _cover: ColorRect
+var _ui: CanvasLayer
+var _actors: Array[Vehicle] = []
+var _fog := 0.6                  # sis çarpanı
+var _k := 1.0                    # yazıların ekran ölçeği (tasarım: 1080 satır)
+
+
+static func shot_from(args: PackedStringArray) -> int:
+	for a in args:
+		if a.begins_with("--fragman="):
+			return a.substr(10).to_int()
+	return -1
+
+
+func _ready() -> void:
+	process_physics_priority = -10
+	_ui = CanvasLayer.new()
+	_ui.layer = 50
+	add_child(_ui)
+	_cover = ColorRect.new()
+	_cover.color = Color.BLACK
+	_cover.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ui.add_child(_cover)
+	cam = Camera3D.new()
+	cam.near = 0.1
+	cam.far = 2500.0
+	add_child(cam)
+	_run.call_deferred()
+
+
+func _wait(t: float) -> void:
+	await get_tree().create_timer(t, true, false, true).timeout
+
+
+func _run() -> void:
+	if shot == 0:
+		_write_music()
+		return
+	get_viewport().set_disable_input(true)  # pencereye düşen bir tuş (P/Esc) çekimi duraklatmasın
+	seed(shot * 7919)
+	game.rng.seed = shot * 104729
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Music"), true)  # müzik kurguda eklenir
+	get_viewport().msaa_3d = Viewport.MSAA_8X
+	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	get_window().content_scale_size = Vector2i(1280, 720)
+	_k = 720.0 / 1080.0
+	game.hud.visible = false
+	game.hud._help.visible = false
+	game.hud._prompt.visible = false
+	for n: Node in game.find_children("*", "", true, false):
+		if n is WorldMarker:  # görev ve dükkân işaretleri kadraja girmesin
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+			(n as WorldMarker).visible = false
+	game.weather.set_state("acik", true, 99.0)
+	for n: Node in game.city.find_children("*", "GeometryInstance3D", true, false):
+		(n as GeometryInstance3D).visibility_range_end = 0.0  # uzak ayrıntılar da görünsün
+	await _wait(0.5)
+	cam.make_current()
+	await call("_shot_%d" % shot)
+	_begin()
+
+
+func _begin() -> void:
+	for v in _actors:
+		v.reset_physics_interpolation()
+	_t = 0.0
+	_live = true
+	if _tick.is_valid():
+		_tick.call(0.0)
+	cam.reset_physics_interpolation()
+	for v in _actors:
+		v.reset_physics_interpolation()
+	_cover.visible = false
+	_frames = 0
+	print("[fragman] basla %d" % Engine.get_process_frames())
+
+
+func _physics_process(delta: float) -> void:
+	if _live and _tick.is_valid():
+		_t += delta
+		_tick.call(_t)
+
+
+func _process(_delta: float) -> void:
+	game._env.fog_density *= _fog  # DayNightCycle her karede yeniden yazar
+	if not _live:
+		return
+	_frames += 1
+	var total := int(float(LENGTHS[shot]) * FPS) + PAD * 2
+	if stills:
+		for k in 4:
+			if _frames == int(total * [0.06, 0.35, 0.65, 0.94][k]):
+				_still(k)
+	if _frames >= total + (30 if stills else 0):
+		_live = false
+		print("[fragman] bitti %d kare" % _frames)
+		Engine.time_scale = 1.0
+		get_tree().quit()
+
+
+func _still(k: int) -> void:
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://fragman_shot_%d_%d.png" % [shot, k]))
+
+
+func _write_music() -> void:
+	var dir := ProjectSettings.globalize_path("res://build/fragman/")
+	DirAccess.make_dir_recursive_absolute(dir)
+	Synth.to_wav(MusicGen.synthwave()).save_to_wav(dir + "synthwave.wav")
+	Synth.to_wav(MusicGen.chase()).save_to_wav(dir + "chase.wav")
+	print("[fragman] muzikler yazildi")
+	get_tree().quit()
+
+
+# ---------------------------------------------------------------- yardımcılar
+
+func _time(h: float) -> void:
+	game.daynight.hours = h
+
+
+func _look(from: Vector3, to: Vector3, fov := 55.0) -> void:
+	cam.fov = fov
+	cam.global_transform = Transform3D(Basis.looking_at(to - from, Vector3.UP), from)
+
+
+static func _ease(u: float) -> float:
+	return smoothstep(0.0, 1.0, u)
+
+
+## Oyuncunun yerini değiştirir: trafik ve yayalar onun çevresinde doğar.
+func _stage(pos: Vector3, vtype := "sport", color := RED) -> Vehicle:
+	if is_instance_valid(game.player):
+		game.player.queue_free()
+		game.player = null
+	if is_instance_valid(game.walker):
+		game.walker.queue_free()
+		game.walker = null
+	game._spawn_player_car(Transform3D(Basis.IDENTITY, pos + Vector3.UP * 0.6), color, 100.0, false, -1, vtype)
+	for ch in game.player.get_children():
+		if ch is PlayerController:
+			ch.queue_free()
+	return game.player
+
+
+func _car(vtype: String, color: Color, police := false) -> Vehicle:
+	var v := Vehicle.new()
+	v.remote = true
+	v.is_police = police
+	v.configure(vtype)
+	v.body_color = color
+	v.position = Vector3(0, -50, 0)
+	game.add_child(v)
+	_actors.append(v)
+	return v
+
+
+func _script(v: Vehicle) -> void:
+	v.remote = true
+	v.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	v.freeze = true
+	v.set_solid(false)
+	_actors.append(v)
+
+
+static func _ride(v: Vehicle) -> float:
+	return 0.2 + Vehicle.REST - ModelSet.REST_SINK + v.wheel_r
+
+
+## Aracı fn(t) yolunda yürütür. slip: burnun gidiş yönünden kaçması (drift, rad). flags: NetState bayrakları.
+func _drive(v: Vehicle, fn: Callable, t: float, flags := 0, slip := 0.0) -> void:
+	var p: Vector3 = fn.call(t)
+	var a: Vector3 = fn.call(t - 0.04)
+	var b: Vector3 = fn.call(t + 0.04)
+	var vel := (b - a) / 0.08
+	var acc := (b - 2.0 * p + a) / 0.0016
+	var flat := Vector3(vel.x, 0, vel.z)
+	if flat.length() < 0.5:
+		flat = -v.global_basis.z
+	var dir := flat.normalized()
+	var right := dir.cross(Vector3.UP)
+	var lat := acc.dot(right)
+	var sp := maxf(flat.length(), 3.0)
+	var basis := Basis.looking_at(dir, Vector3.UP) * Basis(Vector3.UP, slip)
+	basis = basis * Basis(Vector3.BACK, clampf(lat * 0.006, -0.07, 0.07)) * Basis(Vector3.RIGHT, clampf(acc.dot(dir) * 0.004, -0.04, 0.04))
+	var steer := clampf(-atan(2.8 * lat / (sp * sp)) / float(v.spec.steer) - slip * 1.2, -1.0, 1.0)
+	v.global_transform = Transform3D(basis, p + Vector3.UP * _ride(v))
+	v.throttle = 0.8
+	v.apply_net({"flags": flags, "vel": vel, "health": 100.0, "steer": steer})
+
+
+## Verilen doğru parçasının çevresindeki trafiği kaldırır.
+func _clear(a: Vector3, b: Vector3, half := 6.0) -> void:
+	for n in get_tree().get_nodes_in_group("vehicles"):
+		var v := n as Vehicle
+		if _actors.has(v) or v == game.player or v.protected:
+			continue
+		var q := Geometry3D.get_closest_point_to_segment(v.global_position, a, b)
+		if q.distance_to(v.global_position) < half:
+			v.global_position = Vector3(0, -80, 0)
+			v.queue_free()
+
+
+func _no_traffic() -> void:
+	game.traffic.set_physics_process(false)
+
+
+func _title(text: String, at := 0.35, out := 99.0, font_size := 84) -> void:
+	var box := Control.new()
+	_ui.add_child(box)
+	var font := FontVariation.new()
+	font.base_font = ThemeDB.fallback_font
+	font.variation_embolden = 0.9
+	font.spacing_glyph = 4
+	var l := Label.new()
+	l.text = text
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", roundi(font_size * _k))
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.6))
+	l.add_theme_constant_override("shadow_offset_x", 3)
+	l.add_theme_constant_override("shadow_offset_y", 4)
+	l.add_theme_constant_override("shadow_outline_size", 18)
+	var h := get_viewport().get_visible_rect().size.y
+	l.position = Vector2(136 * _k, h - 220.0 * _k)
+	box.add_child(l)
+	var bar := ColorRect.new()
+	bar.color = ORANGE
+	bar.position = Vector2(104 * _k, h - 208.0 * _k)
+	bar.size = Vector2(10 * _k, 0)
+	box.add_child(bar)
+	box.modulate.a = 0.0
+	var tw := box.create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_interval(at + PAD / 60.0)
+	tw.tween_property(box, "modulate:a", 1.0, 0.18)
+	tw.parallel().tween_property(bar, "size:y", font_size * 1.1 * _k, 0.35)
+	tw.parallel().tween_property(l, "position:x", 136.0 * _k, 0.4).from(96.0 * _k)
+	if out < 90.0:
+		tw.tween_interval(out)
+		tw.tween_property(box, "modulate:a", 0.0, 0.25)
+
+
+func _landmark(what: String) -> Vector3:
+	for l: Array in game.city.landmarks + game.city.photo_spots:
+		if l[1] == what:
+			return l[0]
+	return Vector3.ZERO
+
+
+# ---------------------------------------------------------------- sahneler
+
+## Gün batımında Kule.
+func _shot_1() -> void:
+	_time(17.28)
+	_fog = 0.42
+	var k := _landmark("Kule")
+	_stage(game.city.lane_point(Vector2i(7, 8), Vector2i(7, 7), 30.0))
+	await _wait(2.0)
+	_title("KOCA BİR ŞEHİR", 1.3)
+	_tick = func(t: float) -> void:
+		var u := t / 5.0
+		_look(k + Vector3(-205.0 + 70.0 * u, 66.0 + 14.0 * u, 215.0 - 55.0 * u), k + Vector3(0, 62, 0), 50.0)
+
+
+## Alçak yan takip.
+func _shot_2() -> void:
+	_time(17.3)
+	var z := 6 * City.BLOCK + City.LANE
+	var a := Vector3(5 * City.BLOCK + 20.0, 0, z)
+	var car := _stage(a)
+	await _wait(2.5)
+	_script(car)
+	_clear(a - Vector3(40, 0, 0), a + Vector3(260, 0, 0), 2.6)
+	_clear(a - Vector3(30, 0, City.LANE * 2), a + Vector3(75, 0, -City.LANE * 2), 2.6)
+	var fn := func(t: float) -> Vector3: return a + Vector3(26.0 * t, 0, 0.35 * sin(t * 1.3))
+	_title("DİREKSİYON SENDE", 0.5)
+	_tick = func(t: float) -> void:
+		_drive(car, fn, t)
+		var p: Vector3 = fn.call(t)
+		var u := _ease(t / 5.0)
+		_look(p + Vector3(lerpf(6.5, -5.5, u), lerpf(0.75, 1.5, u), lerpf(-3.9, -4.6, u)), p + Vector3(lerpf(0.4, 1.2, u), 0.75, 0.0), lerpf(58.0, 66.0, u))
+
+
+## Eski Çarşı.
+func _shot_3() -> void:
+	_time(10.0)
+	var k := _landmark("Saat Kulesi")
+	k.y = 0.0
+	_stage(game.city.lane_point(Vector2i(2, 3), Vector2i(3, 3), 10.0), "hatch", Color(0.95, 0.8, 0.3))
+	await _wait(3.0)
+	_title("BEŞ MAHALLE", 0.15)
+	_tick = func(t: float) -> void:
+		_look(k + Vector3(26.0 - t * 2.0, 2.0 + t * 2.2, 30.0), k + Vector3(0, 9.0 + t * 1.0, 0), 62.0)
+
+
+## Liman.
+func _shot_4() -> void:
+	_time(16.6)
+	_fog = 0.3
+	var s := _landmark("Konteyner gemisi")
+	_stage(game.city.lane_point(Vector2i(16, 4), Vector2i(16, 5), 30.0), "truck", Color(0.9, 0.5, 0.1))
+	await _wait(2.0)
+	_tick = func(t: float) -> void:
+		_look(Vector3(s.x + 92.0 - t * 6.0, 13.0 + t * 2.0, s.z + 40.0 - t * 5.0), Vector3(s.x - 30.0, 16.0, s.z - 75.0), 58.0)
+
+
+## Gece, yağmur, ıslak asfalt.
+func _shot_5() -> void:
+	_time(21.6)
+	game.weather.set_state("yagmur", true, 99.0)
+	var x := 6 * City.BLOCK + City.LANE
+	var a := Vector3(x, 0, 10 * City.BLOCK - 10.0)
+	var car := _stage(a)
+	await _wait(3.0)
+	_script(car)
+	_clear(a + Vector3(0, 0, 30), a - Vector3(0, 0, 200), 2.6)
+	var fn := func(t: float) -> Vector3: return a + Vector3(0.5 * sin(t * 1.1), 0, -22.0 * t)
+	_title("GÜNDÜZ, GECE, YAĞMUR", 0.4)
+	_tick = func(t: float) -> void:
+		_drive(car, fn, t, NetState.BRAKE if t > 3.9 else 0)
+		var p: Vector3 = fn.call(t)
+		var u := _ease(t / 5.0)
+		_look(p + Vector3(lerpf(-2.6, 1.0, u), lerpf(0.9, 2.1, u), lerpf(5.6, 7.6, u)), p + Vector3(0, 0.9, -6.0), 64.0)
+
+
+func _chasers(n: int) -> Array[Vehicle]:
+	var out: Array[Vehicle] = []
+	for i in n:
+		out.append(_car("sedan", Color(0.07, 0.09, 0.2), true))
+	return out
+
+
+## Kovalamaca: önden geriye bakan kamera.
+func _shot_6() -> void:
+	_time(23.3)
+	var z := 7 * City.BLOCK
+	var a := Vector3(3 * City.BLOCK + 10.0, 0, z)
+	var car := _stage(a)
+	var cops := _chasers(4)
+	await _wait(2.5)
+	_script(car)
+	_no_traffic()
+	_clear(a - Vector3(60, 0, 0), a + Vector3(220, 0, 0), 6.5)
+	var fn := func(t: float) -> Vector3: return a + Vector3(31.0 * t, 0, 2.4 * sin(t * 1.7))
+	_title("POLİS PEŞİNDE", 0.15)
+	_tick = func(t: float) -> void:
+		_drive(car, fn, t)
+		for i in cops.size():
+			var lag := 0.27 + i * 0.2
+			var off := [0.8, -2.6, 2.9, -0.6][i] as float
+			var cf := func(q: float) -> Vector3:
+				return fn.call(q - lag) + Vector3(minf(q, 3.5) * (0.9 - i * 0.12), 0, off + 0.7 * sin(q * 2.3 + i * 2.0))
+			_drive(cops[i], cf, t, NetState.SIREN | NetState.POLICE)
+		var p: Vector3 = fn.call(t)
+		var u := _ease(t / 3.5)
+		_look(Vector3(p.x + lerpf(6.2, 7.6, u), lerpf(0.8, 1.9, u), z + lerpf(-2.8, 2.6, u)), Vector3(p.x - 5.0, 1.0, lerpf(z, p.z, 0.6)), 62.0)
+
+
+## Kavşakta drift, tepeden helikopter gözüyle.
+func _shot_7() -> void:
+	_time(22.8)
+	var n := game.city.node_pos(Vector2i(9, 7))
+	var car := _stage(n + Vector3(-60, 0, 3.4))
+	var cops := _chasers(3)
+	await _wait(2.5)
+	_script(car)
+	_no_traffic()
+	_clear(n - Vector3(100, 0, 0), n + Vector3(40, 0, 0), 7.0)
+	_clear(n - Vector3(0, 0, 100), n + Vector3(0, 0, 40), 7.0)
+	# doğudan gelip kuzeye dönen yol: düz, yay (R), düz
+	var r := 11.0
+	var c := n + Vector3(-r + 3.4, 0, -r + 3.4)  # yayın merkezi
+	var path := func(s: float) -> Vector3:  # s: yay başından itibaren metre
+		var arc := r * PI * 0.5
+		if s < 0.0:
+			return c + Vector3(s, 0, r)
+		if s < arc:
+			var w := s / r
+			return c + Vector3(sin(w), 0, cos(w)) * r
+		return c + Vector3(r, 0, -(s - arc))
+	var sp := 19.0
+	var t0 := 1.15
+	_tick = func(t: float) -> void:
+		var s := (t - t0) * sp
+		var k := clampf(s / 7.0 + 0.5, 0.0, 1.0) * clampf((34.0 - s) / 16.0, 0.0, 1.0)
+		_drive(car, func(q: float) -> Vector3: return path.call((q - t0) * sp), t, 0, 0.62 * _ease(k))
+		for i in cops.size():
+			var d := 12.0 + i * 8.5
+			var kk := clampf((s - d) / 7.0 + 0.4, 0.0, 1.0) * clampf((26.0 - s + d) / 14.0, 0.0, 1.0)
+			_drive(cops[i], func(q: float) -> Vector3: return path.call((q - t0) * sp - d) + Vector3(0.5 * sin(i * 3.0), 0, 0.6 * cos(i * 2.0)), t, NetState.SIREN | NetState.POLICE, 0.3 * _ease(kk))
+		var p := car.global_position
+		var u := t / 3.6
+		_look(n + Vector3(10.5 - 4.0 * u, 17.0 + 5.0 * u, 10.5 - 3.0 * u), p.lerp(n, 0.5), 66.0)
+
+
+## Çatışma: oyunun kendi nişan kamerası, polisi ve arayüzü.
+func _shot_8() -> void:
+	_time(15.5)
+	var a := Vector2i(6, 9)
+	var b := Vector2i(7, 9)
+	_stage(game.city.lane_point(a, b, 8.0))
+	await _wait(1.5)
+	game._exit_car(true)
+	await _wait(0.2)
+	_no_traffic()
+	var w := game.walker
+	var base := game.city.node_pos(a) + Vector3(12.0, 0.3, 0.6)
+	_clear(base - Vector3(30, 0, 0), base + Vector3(90, 0, 0), 9.0)
+	w.global_position = base
+	w.health = 100000.0
+	game.arsenal.give_all()
+	game.arsenal.select(1)
+	game.wanted.add_heat(4.0, "")
+	var bl := game.roadblocks.build(a, b, 40.0, "barikat")
+	for i in (bl.cars as Array).size():
+		var v := bl.cars[i] as Vehicle
+		v.siren_on = true
+		for sgn: float in [-1.0, 1.0]:
+			game.wanted.spawn_officer(v.global_position + Vector3(-3.4 + sgn * 0.8, 0.2, sgn * 2.4 + 0.6), v)
+	game.arsenal.force_aim = true
+	game.hud.visible = true
+	game.camera._cam.make_current()
+	game.camera.yaw = -PI * 0.5
+	game.hud.show_message("")
+	var st := [0.0]
+	await _wait(0.9)
+	_tick = func(t: float) -> void:
+		game.wanted.busted_progress = 0.0
+		game.camera._pitch = -0.045
+		game.camera._mouse_idle = 0.0
+		var best: PoliceOfficer = null
+		for o in game.wanted.officers:
+			if is_instance_valid(o) and not o.is_destroyed and (best == null or absf(o.global_position.z - w.global_position.z) < absf(best.global_position.z - w.global_position.z)):
+				best = o
+		if best:
+			var d := best.global_position - w.global_position
+			game.camera.yaw = lerp_angle(game.camera.yaw, atan2(-d.x, -d.z) + 0.055, 0.12)
+			if t > 0.35 and t - float(st[0]) > 0.11 and fmod(t, 1.0) < 0.75:
+				st[0] = t
+				game.arsenal._cd = 0.0
+				game.arsenal.fire(best.global_position + Vector3(randf_range(-0.5, 0.5), randf_range(0.8, 1.5), randf_range(-0.5, 0.5)))
+
+
+## Polis aracı takla atıp patlar, spor araba kameranın yanından geçer.
+func _shot_9() -> void:
+	_time(17.35)
+	var z := 8 * City.BLOCK
+	var a := Vector3(5 * City.BLOCK, 0, z)
+	var car := _stage(a)
+	var cops := _chasers(3)
+	await _wait(2.5)
+	_script(car)
+	_no_traffic()
+	_clear(a - Vector3(40, 0, 0), a + Vector3(160, 0, 0), 6.5)
+	var stop := a.x + 74.0
+	var fn := func(t: float) -> Vector3: return Vector3(a.x + 36.0 + 24.0 * t, 0, z + 1.6)
+	_tick = func(t: float) -> void:
+		Engine.time_scale = lerpf(1.0, 0.42, clampf((t - 0.55) * 5.0, 0.0, 1.0))
+		_drive(car, fn, t)
+		for i in [1, 2]:
+			_drive(cops[i], func(q: float) -> Vector3: return fn.call(q) + Vector3(-27.0 - i * 9.0 - 6.0 * maxf(q - 1.0, 0.0), 0, -5.0 + i * 1.6), t, NetState.SIREN | NetState.POLICE)
+		var v := cops[0]
+		var h := maxf(t - 0.55, 0.0)  # takla başlangıcı
+		if h <= 0.0:
+			_drive(v, func(q: float) -> Vector3: return fn.call(q) + Vector3(-7.5, 0, -5.2), t, NetState.SIREN | NetState.POLICE)
+		else:
+			var y := maxf(6.2 * h - 5.2 * h * h, 0.0)
+			var p: Vector3 = fn.call(0.55) + Vector3(-7.5 + 21.0 * h - 3.5 * h * h, y + _ride(v), -5.2 - 0.3 * h)
+			v.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5 + 0.5 * h) * Basis(Vector3.BACK, 4.4 * minf(h, 1.45)) * Basis(Vector3.RIGHT, -0.5 * minf(h, 0.6)), p)
+			v.apply_net({"flags": NetState.POLICE | (NetState.WRECK if h > 0.42 else NetState.SIREN), "vel": Vector3(18, 0, 0), "health": 20.0, "steer": 0.5})
+		_look(Vector3(stop, 0.95, z + 4.4), Vector3(lerpf(stop - 30.0, stop - 20.0, t / 1.8), 1.7, z + 0.2), 50.0)
+
+
+## Rampa: gerçek fizik, oyunun kendi ağır çekimi.
+func _shot_10() -> void:
+	_time(10.5)
+	var best := 0
+	for i in game.stunts.ramps.size():  # denize / gökdelenlere bakan, uzun düzlüklü bir rampa
+		if game.stunts.ramps[i].origin.distance_to(_landmark("Kule")) < game.stunts.ramps[best].origin.distance_to(_landmark("Kule")):
+			best = i
+	var xf := game.stunts.ramps[best]
+	var f := -xf.basis.z
+	var r := xf.basis.x
+	var car := _stage(xf.origin - f * 45.0)
+	car.tune(false)
+	await _wait(2.0)
+	_no_traffic()
+	_clear(xf.origin - f * 60.0, xf.origin + f * 130.0, 7.0)
+	car.place(Transform3D(Basis.looking_at(f, Vector3.UP), xf.origin - f * 24.0 + Vector3.UP * _ride(car)))
+	car.linear_velocity = f * 31.0
+	_title("UÇ", 1.6, 1.4, 120)
+	var eye := xf.origin + f * 22.0 + r * 5.6 + Vector3.UP * 0.6
+	_tick = func(_t2: float) -> void:
+		car.throttle = 0.7
+		car.steer_input = 0.0
+		var p := car.global_position
+		_look(eye, p + Vector3.UP * 0.4, clampf(1300.0 / maxf(eye.distance_to(p), 1.0), 16.0, 84.0))
+
+
+## Sokak yarışı: oyunun kendi yarışı; kalkış anı.
+func _shot_11() -> void:
+	_time(17.2)
+	var gi: Dictionary = game.race._giver_info[0]
+	var a: Vector2i = gi["from"]
+	var b: Vector2i = gi["to"]
+	_stage(game.city.lane_point(a, b, 20.0))
+	await _wait(1.5)
+	game.race.start(0)
+	var car := game.player
+	_no_traffic()
+	var f := (game.city.node_pos(b) - game.city.node_pos(a)).normalized()
+	var r := f.cross(Vector3.UP)
+	while game.race.state == "countdown" and game.race._cd > 0.55:
+		await get_tree().physics_frame
+	var o := game.city.node_pos(a)
+	var front := 0.0
+	for v: Vehicle in game.race.rivals:
+		front = maxf(front, (v.global_position - o).dot(f))
+	_clear(o, o + f * 140.0, 7.0)
+	_title("SOKAK YARIŞI", 0.6)
+	_tick = func(t: float) -> void:
+		car.throttle = 1.0
+		car.steer_input = clampf(-(car.global_position - o).dot(r) * 0.02 + 0.07, -0.1, 0.1)
+		var lead := front
+		for v: Vehicle in game.race.rivals:
+			lead = maxf(lead, (v.global_position - o).dot(f))
+		var d := maxf(front + 9.0, lead + lerpf(9.0, 7.5, _ease(t / 4.0)))
+		_look(o + f * d + r * lerpf(-5.2, -3.4, _ease(t / 4.5)) + Vector3.UP * lerpf(0.6, 2.4, _ease(t / 4.5)), o + f * (d - 16.0) + r * 0.6 + Vector3.UP * 0.9, 60.0)
+
+
+## Online: adlarıyla birlikte süren oyuncular ve sohbet.
+func _shot_12() -> void:
+	_time(8.6)
+	var z := 5 * City.BLOCK
+	var a := Vector3(4 * City.BLOCK + 14.0, 0, z)
+	var car := _stage(a)
+	var cfg := [["hatch", Color(0.15, 0.6, 0.9), "GeceKuşu"], ["pickup", Color(0.2, 0.65, 0.3), "Kaptan"], ["sedan", Color(0.95, 0.75, 0.1), "Rüzgar"], ["sport", Color(0.55, 0.25, 0.8), "Pelin"]]
+	var fr: Array[Vehicle] = []
+	for i in cfg.size():
+		var v := _car(cfg[i][0], cfg[i][1])
+		v.add_child(RemotePlayer.make_label(cfg[i][2], i + 1, 1.9 if cfg[i][0] != "pickup" else 2.2))
+		fr.append(v)
+	await _wait(3.0)
+	_script(car)
+	_clear(a - Vector3(50, 0, 0), a + Vector3(170, 0, 0), 6.5)
+	_no_traffic()
+	var on := game.online
+	on.visible = true
+	on._info.text = "Şehir 1  ·  5/8 oyuncu"
+	on.log_lines.clear()
+	var said := [0]
+	var chat := [[0.5, "GeceKuşu: Toplandık mı?", 1], [1.5, "Kaptan: Limana kadar yarış!", 2], [2.5, "Sen: Hazırım", 0]]
+	_title("ARKADAŞLARINLA AYNI ŞEHİRDE", 0.7, 99.0, 72)
+	var fn := func(t: float) -> Vector3: return a + Vector3(17.0 * t, 0, 2.0 + 0.5 * sin(t * 1.2))
+	_tick = func(t: float) -> void:
+		while int(said[0]) < chat.size() and t > float(chat[said[0]][0]):
+			var m: Array = chat[said[0]]
+			on.add_line(m[1], RemotePlayer.color_of(m[2]))
+			said[0] += 1
+		_drive(car, fn, t)
+		for i in fr.size():
+			var dx := [-0.5, -8.5, -9.5, -17.0][i] as float
+			var dz := [-5.4, 1.2, -4.6, -2.2][i] as float
+			var flag := NetState.HORN if i == 1 and t > 1.4 and t < 2.0 else 0
+			_drive(fr[i], func(q: float) -> Vector3: return fn.call(q) + Vector3(dx + 0.9 * sin(q * 0.8 + i), 0, dz + 0.35 * sin(q * 1.5 + i * 2.0)), t, flag)
+		var p: Vector3 = fn.call(t)
+		var u := _ease(t / 5.0)
+		_look(Vector3(p.x + lerpf(8.5, 6.5, u), lerpf(1.6, 3.6, u), z + lerpf(5.6, -1.0, u)), Vector3(p.x - 6.0, 1.1, z - 0.4), 62.0)
+
+
+## Kapanış: gece şehri ve oyunun adı.
+func _shot_13() -> void:
+	_time(20.6)
+	var k := _landmark("Kule")
+	_stage(game.city.lane_point(Vector2i(7, 8), Vector2i(7, 7), 30.0))
+	await _wait(2.0)
+	var dim := ColorRect.new()
+	dim.color = Color(0.01, 0.01, 0.03, 0.0)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ui.add_child(dim)
+	var font := FontVariation.new()
+	font.base_font = ThemeDB.fallback_font
+	font.variation_embolden = 1.1
+	font.spacing_glyph = 10
+	var rows := []
+	for e: Array in [["ASFALT KAÇAĞI", 168, Color.WHITE, 360.0], ["Tarayıcıda ücretsiz oyna", 58, ORANGE, 610.0], ["johntitortheprog.itch.io/asfalt-kacagi", 46, Color(0.9, 0.92, 0.96), 704.0]]:
+		var l := Label.new()
+		l.text = e[0]
+		if e[1] > 100:
+			l.add_theme_font_override("font", font)
+		l.add_theme_font_size_override("font_size", roundi(e[1] * _k))
+		l.add_theme_color_override("font_color", e[2])
+		l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+		l.add_theme_constant_override("shadow_outline_size", 14)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.position = Vector2(0, e[3] * _k)
+		l.size = Vector2(get_viewport().get_visible_rect().size.x, 80)
+		l.modulate.a = 0.0
+		_ui.add_child(l)
+		rows.append(l)
+	var line := ColorRect.new()
+	line.color = ORANGE
+	_ui.add_child(line)
+	var wide := get_viewport().get_visible_rect().size.x
+	_tick = func(t: float) -> void:
+		var u := t / 7.0
+		_look(k + Vector3(sin(0.6 + u * 0.35) * 250.0, 92.0, cos(0.6 + u * 0.35) * 250.0), k + Vector3(0, 55, 0), 52.0)
+		dim.color.a = 0.45 * _ease(t / 1.2)
+		(rows[0] as Label).modulate.a = _ease((t - 0.35) / 0.5)
+		(rows[1] as Label).modulate.a = _ease((t - 1.5) / 0.5)
+		(rows[2] as Label).modulate.a = _ease((t - 2.1) / 0.5)
+		var lw := 900.0 * _k * _ease((t - 0.7) / 0.8)
+		line.size = Vector2(lw, 6)
+		line.position = Vector2((wide - lw) * 0.5, 582.0 * _k)

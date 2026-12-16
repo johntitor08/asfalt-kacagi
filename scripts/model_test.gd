@@ -92,8 +92,9 @@ func _run() -> void:
 		var wheels_ok := true
 		var ground_err := 0.0
 		for w in v._wheels:
-			var km := w.get_child(0) as MeshInstance3D
-			wheels_ok = wheels_ok and km != null and w.get_child_count() == 1 and absf(w.position.x) < float(v.spec.wid) * 0.5
+			var spin := w.get_child(0)  # dönen parça; tekerlek modeli onun içinde
+			var km := spin.get_child(0) as MeshInstance3D
+			wheels_ok = wheels_ok and km != null and w.get_child_count() == 1 and spin.get_child_count() == 1 and absf(w.position.x) < float(v.spec.wid) * 0.5
 			var ab := km.global_transform * km.get_aabb()
 			ground_err = maxf(ground_err, absf(ab.position.y - 0.0))
 		var top := v.global_position.y + v.roof_y + 0.1

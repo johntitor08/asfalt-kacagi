@@ -111,6 +111,40 @@ static func impact(parent: Node, pos: Vector3, kind: String) -> void:
 		puff(parent, pos, Color(1.0, 0.85, 0.5, 0.9), 0.16, 0.12)
 
 
+## Patlama: dışa savrulan alev topları; alev söndükçe koyu dumana döner, yükselir ve dağılır.
+static func fireball(parent: Node, pos: Vector3) -> void:
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 9
+	sm.rings = 5
+	for i in 16:
+		var flame := i < 11
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.albedo_color = Color(3.2, randf_range(1.0, 2.2), 0.35) if flame else Color(0.16, 0.14, 0.13, 0.85)
+		var mi := MeshInstance3D.new()
+		mi.mesh = sm
+		mi.material_override = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		parent.add_child(mi)
+		var dir := Vector3(randf_range(-1.0, 1.0), randf_range(0.1, 1.2), randf_range(-1.0, 1.0)).normalized()
+		mi.global_position = pos + dir * 0.4
+		mi.rotation = Vector3(randf() * TAU, randf() * TAU, 0.0)
+		mi.scale = Vector3.ONE * 0.3
+		var life := randf_range(0.7, 1.3) if flame else randf_range(1.6, 2.6)
+		var reach := randf_range(1.4, 3.6)
+		var tw := mi.create_tween().set_parallel(true)
+		tw.tween_property(mi, "global_position", pos + dir * reach + Vector3.UP * life * randf_range(0.8, 2.0), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		tw.tween_property(mi, "scale", Vector3.ONE * randf_range(0.9, 1.9), life * 0.5).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+		if flame:
+			tw.tween_property(m, "albedo_color", Color(0.13, 0.11, 0.1, 0.7), life * 0.6).set_delay(life * 0.15)
+		tw.tween_property(m, "albedo_color:a", 0.0, life * 0.35).set_delay(life * 0.75)
+		tw.chain().tween_callback(mi.queue_free)
+
+
 static func puff(parent: Node, pos: Vector3, c: Color, size: float, life: float, glow := true) -> void:
 	var mi := MeshInstance3D.new()
 	var sm := SphereMesh.new()

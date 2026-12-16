@@ -25,6 +25,7 @@ extends Node3D
 ##   --vehicle-test / --vehicle-shot : araç türleri sürüş testi / araç dizisi ekran görüntüleri
 ##   --steer-test : direksiyon hassasiyeti (eski / yeni tepki karşılaştırması, ayar)
 ##   --online-test / --online-shot : yerel sunucu ve sanal oyuncularla online oyun testi / ekran görüntüleri
+##   --fragman=N [--kare] : fragmanın N. sahnesi (--kare: video yerine deneme kareleri), --fragman=0 müzikleri yazar
 ##   --sunucu --port=7860 : oyunu açmaz, online sunucusu olarak çalışır
 ##   --weapon-test / --weapon-shot : eldeki silah (duruş, yürüyüş, nişan, araca binip inme) / yakın çekimler
 ## Test bayraklarıyla (menü testleri hariç) oyun menüsüz başlar ve hiçbir şey kaydedilmez.
@@ -158,6 +159,9 @@ func _ready() -> void:
 		wq.sun = _sun
 		add_child(wq)
 
+	var trailer := Trailer.shot_from(args)
+	if trailer >= 0:
+		BuildingKit.trees_enabled = false  # lisansı belirsiz ağaçlar videoya girmesin
 	city = City.new()
 	add_child(city)
 	city.generate(20261209)
@@ -376,6 +380,12 @@ func _ready() -> void:
 		wt2.set("game", self)
 		wt2.set("shot_mode", args.has("--weapon-shot"))
 		add_child(wt2)
+	if trailer >= 0:
+		var tr := Trailer.new()
+		tr.game = self
+		tr.shot = trailer
+		tr.stills = args.has("--kare")
+		add_child(tr)
 	if args.has("--online-test") or args.has("--online-shot"):
 		var ot: Node = load("res://scripts/online_test.gd").new()
 		ot.set("game", self)

@@ -24,6 +24,7 @@ var _base_ms := 0
 var _weather := "acik"
 var _keys := {}               # sohbet açıkken susturulan tuşlar
 var _log_box: VBoxContainer
+var _line_bg := StyleBoxFlat.new()
 var _edit: LineEdit
 var _list: Label
 var _info: Label
@@ -38,9 +39,15 @@ func _ready() -> void:
 	add_child(root)
 	_log_box = VBoxContainer.new()
 	_log_box.alignment = BoxContainer.ALIGNMENT_END
+	_log_box.add_theme_constant_override("separation", 0)
+	_line_bg.bg_color = Color(0.03, 0.04, 0.06, 0.5)
+	_line_bg.content_margin_left = 10.0
+	_line_bg.content_margin_right = 10.0
+	_line_bg.content_margin_top = 2.0
+	_line_bg.content_margin_bottom = 2.0
 	_log_box.grow_vertical = Control.GROW_DIRECTION_BEGIN  # uzun mesajlar yukarı taşsın
 	_log_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_place(_log_box, Vector2(0, 1), Rect2(26, -610, 620, 256))
+	_place(_log_box, Vector2(0, 1), Rect2(24, -610, 480, 256))
 	root.add_child(_log_box)
 	_edit = LineEdit.new()
 	_edit.max_length = Net.MAX_CHAT
@@ -51,7 +58,7 @@ func _ready() -> void:
 	root.add_child(_edit)
 	_info = _label(root, 17, HORIZONTAL_ALIGNMENT_RIGHT)
 	_place(_info, Vector2(1, 0), Rect2(-420, 196, 400, 26))
-	_info.modulate = Color(0.75, 0.9, 1.0, 0.85)
+	_info.modulate = Color(0.85, 0.95, 1.0)
 	_list = _label(root, 24, HORIZONTAL_ALIGNMENT_LEFT)
 	var bg := StyleBoxFlat.new()
 	bg.bg_color = Color(0.04, 0.05, 0.07, 0.82)
@@ -76,7 +83,7 @@ func _exit_tree() -> void:
 func _label(parent: Control, font_size: int, align: HorizontalAlignment) -> Label:
 	var l := Label.new()
 	l.add_theme_font_size_override("font_size", font_size)
-	l.add_theme_constant_override("outline_size", 8)
+	l.add_theme_constant_override("outline_size", 4)
 	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	l.horizontal_alignment = align
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -251,6 +258,7 @@ func add_line(text: String, color: Color) -> void:
 	for e: Array in log_lines:
 		var l := _label(_log_box, 20, HORIZONTAL_ALIGNMENT_LEFT)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_stylebox_override("normal", _line_bg)
 		l.text = e[0]
 		l.add_theme_color_override("font_color", (e[1] as Color).lerp(Color.WHITE, 0.5))
 

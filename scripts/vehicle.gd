@@ -71,6 +71,8 @@ var protected := false  # görev aracı: terk edilince temizlenmesin
 var remote := false
 var _net_vel := Vector3.ZERO
 var _net_brake := false
+var _spins: Array[Node3D] = []  # tekerlerin yuvarlanan parçaları
+var _roll := 0.0
 
 # Kontrol girdileri
 var throttle := 0.0      # -1..1 (eksi: fren / geri vites)
@@ -260,6 +262,9 @@ func _ready() -> void:
 	physics_material_override = pm
 	body_entered.connect(_on_body_entered)
 	_build()
+	if not see_through:  # eklenmeden önce oturtulan sürücü kapalı kabinin tavanından çıkmasın
+		set_driver(null)
+		set_rider(null)
 	if remote:
 		freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 		freeze = true
@@ -411,6 +416,9 @@ func _build() -> void:
 		pivot.position = Vector3(mount.x * (1.1 if type != "truck" else 1.15), mount.y - REST, mount.z)
 		add_child(pivot)
 		_wheels.append(pivot)
+		var spin := Node3D.new()  # yuvarlanma: yalnızca görüntü
+		pivot.add_child(spin)
+		_spins.append(spin)
 		var kw: Dictionary = (model["wheels"] as Array)[i] if model.has("wheels") else {}
 		if not kw.is_empty():  # hazır modelin tekerleği, modelin çamurluk boşluğunun altında
 			pivot.position.x = kw.x
@@ -418,19 +426,19 @@ func _build() -> void:
 			var km := MeshInstance3D.new()
 			km.mesh = kw.mesh
 			km.transform = kw.xf
-			pivot.add_child(km)
+			spin.add_child(km)
 			continue
 		var wm := MeshInstance3D.new()
 		wm.mesh = tire
 		wm.rotation.z = PI * 0.5
-		pivot.add_child(wm)
+		spin.add_child(wm)
 		for m: Mesh in [rim, hub]:
 			var rm := MeshInstance3D.new()
 			rm.mesh = m
 			rm.rotation.z = PI * 0.5
 			rm.visibility_range_end = 80.0
 			rm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			pivot.add_child(rm)
+			spin.add_child(rm)
 
 	# Önündeki engeli algılayan sensör (yapay zekâ kullanır)
 	_sensor = RayCast3D.new()
@@ -672,6 +680,11 @@ func _yaw_assist(sens: float, up: Vector3, right: Vector3, grip: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_cabin(delta)
+	if absf(forward_speed) > 0.2:
+		_roll = fposmod(_roll - forward_speed * delta / wheel_r, TAU)
+		for i in _spins.size():
+			if not (handbrake and i >= 2):  # el freni arka tekerleri kilitler
+				_spins[i].rotation.x = _roll
 	var n := DayNightCycle.night
 	if is_police and _light_red:
 		if siren_on:
@@ -882,10 +895,12 @@ func _explode() -> void:
 	ball.mesh = sm
 	ball.position = Vector3(0, 1.0, 0)
 	add_child(ball)
+	if is_inside_tree():
+		Combat.fireball(get_parent(), global_position + Vector3.UP * 0.8)
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(light, "light_energy", 0.0, 1.2)
-	tw.tween_property(ball, "scale", Vector3.ONE * 4.0, 0.5)
-	tw.tween_property(fm, "albedo_color:a", 0.0, 0.6)
+	tw.tween_property(ball, "scale", Vector3.ONE * 2.6, 0.16)
+	tw.tween_property(fm, "albedo_color:a", 0.0, 0.3)
 	tw.chain().tween_callback(ball.queue_free)
 	if remote:
 		return

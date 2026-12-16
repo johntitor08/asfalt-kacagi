@@ -37,22 +37,28 @@ static func color_of(s: int) -> Color:
 	return COLORS[posmod(s, COLORS.size())]
 
 
+## Oyuncunun üstünde duran ad: uzaklıktan bağımsız boyda, sırasının renginde.
+static func make_label(text: String, s: int, height := 2.0) -> Label3D:
+	var l := Label3D.new()
+	l.text = text
+	l.font_size = 48
+	l.pixel_size = 0.0009
+	l.fixed_size = true
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.modulate = color_of(s)
+	l.outline_size = 12
+	l.outline_modulate = Color(0, 0, 0, 0.85)
+	l.position.y = height
+	return l
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_PAUSABLE
 	_look = HumanModel.new()
 	var r := RandomNumberGenerator.new()
 	r.seed = hash(player_name)
 	_look.randomize_look(r)
-	_label = Label3D.new()
-	_label.text = player_name
-	_label.font_size = 48
-	_label.pixel_size = 0.0007
-	_label.fixed_size = true
-	_label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	_label.modulate = color_of(slot)
-	_label.outline_size = 14
-	_label.outline_modulate = Color(0, 0, 0, 0.85)
-
+	_label = make_label(player_name, slot)
 
 func _exit_tree() -> void:
 	_clear_body()

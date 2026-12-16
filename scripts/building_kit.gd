@@ -28,6 +28,7 @@ const TREE_COUNT := 5
 const TREE_HEIGHT := 8.0
 
 static var enabled := true
+static var trees_enabled := true   # false: yayındaki sürümlerdeki gibi kodla çizilen ağaçlar (fragman çekimi)
 static var _parts := {}   # ad -> [{mesh, xf, roof}]
 static var _meta := {}
 static var _wall_mat: StandardMaterial3D
@@ -49,6 +50,8 @@ static func size(name: String) -> Vector3:
 
 
 static func trees_available() -> bool:
+	if not trees_enabled:
+		return false
 	for i in TREE_COUNT:
 		if not ResourceLoader.exists(TREE_DIR + "agac_%d.glb" % (i + 1)):
 			return false

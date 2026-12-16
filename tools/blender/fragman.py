@@ -1,0 +1,111 @@
+"""Fragman kurgusu: scripts/trailer.gd ile çekilen sahneleri müziğin ölçülerine dizer, tek MP4 yazar.
+
+blender -b --factory-startup -P tools/blender/fragman.py -- <sahne klasörü> <müzik klasörü> <çıktı.mp4>
+
+Sahne klasöründe s1.avi..s13.avi ve s1.log..s13.log bulunur; log'daki "[fragman] basla K" satırı
+sahnenin videonun kaçıncı karesinde başladığını söyler.
+"""
+import re
+import struct
+import sys
+
+import bpy
+
+FPS = 60
+PAD = 10
+BAR = 4 * 60 / 102
+CBAR = 4 * 60 / 140
+TAIL = 2.0
+LENGTHS = [BAR * 2, BAR * 2, BAR, BAR, BAR * 2] + [CBAR * 2] * 4 + [BAR * 2] * 3 + [BAR * 2 + TAIL]
+# sahne seslerinin düzeyi (müziğin altında kalır; kovalamaca ve rampa öne çıkar)
+VOLUME = [0.25, 0.7, 0.4, 0.4, 0.7, 0.75, 0.75, 0.9, 1.0, 0.9, 0.8, 0.6, 0.15]
+
+src, music, out = sys.argv[sys.argv.index("--") + 1:]
+sc = bpy.context.scene
+sc.render.fps = FPS
+sc.render.resolution_x, sc.render.resolution_y = 1920, 1080
+sc.render.resolution_percentage = 100
+sc.view_settings.view_transform = "Standard"
+ed = sc.sequence_editor_create()
+strips = ed.strips
+
+
+def frame(t):
+    return 1 + round(t * FPS)
+
+
+def avi_size(path):
+    with open(path, "rb") as f:
+        head = f.read(256)
+    return struct.unpack_from("<II", head, head.index(b"avih") + 40)
+
+
+def trim(s, start, offset, length):
+    """Şeridin `offset`. karesinden `length` kareyi `start` karesine koyar."""
+    s.frame_start = start - offset
+    s.frame_offset_start = offset
+    s.frame_offset_end = s.frame_duration - offset - length
+
+
+def fade(s, prop, keys):
+    for f, v in keys:
+        setattr(s, prop, v)
+        s.keyframe_insert(prop, frame=f)
+
+
+t = 0.0
+for i, dur in enumerate(LENGTHS):
+    n = i + 1
+    log = open(f"{src}/s{n}.log", encoding="utf-8", errors="replace").read()
+    assert "[fragman] bitti" in log, f"s{n}: çekim yarıda kalmış"
+    first = int(re.search(r"\[fragman\] basla (\d+)", log).group(1)) + PAD
+    a, b = frame(t), frame(t + dur)
+    v = strips.new_movie(f"v{n}", f"{src}/s{n}.avi", channel=2, frame_start=1)
+    trim(v, a, first, b - a)
+    size = avi_size(f"{src}/s{n}.avi")
+    assert size == (1920, 1080), f"s{n}.avi {size}: sahneler 1920x1080 çekilmeli"
+    snd = strips.new_sound(f"a{n}", f"{src}/s{n}.avi", channel=3 + n % 2, frame_start=1)
+    trim(snd, a, first, b - a)
+    vol = VOLUME[i]
+    fade(snd, "volume", [(a, 0.0), (a + 3, vol), (b - 4, vol), (b - 1, 0.0)])
+    print(f"[kurgu] s{n}: {a}-{b} (kaynak {first})")
+    t += dur
+end = frame(t)
+
+# müzik: synthwave'in ilk yarısı, kovalamaca, synthwave'in melodili ikinci yarısı
+t1, t2, t3 = BAR * 8, BAR * 8 + CBAR * 8, BAR * 16 + CBAR * 8
+parts = [("synthwave", 0.0, 0.0, t1, 0.85), ("chase", t1, 0.0, t2 - t1, 0.95), ("synthwave", t2, BAR * 8, t3 - t2, 0.9)]
+for k, (name, at, skip, length, vol) in enumerate(parts):
+    s = strips.new_sound(f"m{k}", f"{music}/{name}.wav", channel=5 + k % 2, frame_start=1)
+    a, n = frame(at), frame(at + length) - frame(at)
+    trim(s, a, round(skip * FPS), n)
+    fade(s, "volume", [(a, vol), (a + n - 3, vol), (a + n, 0.0)] if k < 2 else [(a, vol), (a + n - 1, vol)])
+# son akor: döngünün başındaki La minör vuruş, kapanışta söner
+s = strips.new_sound("m3", f"{music}/synthwave.wav", channel=7, frame_start=1)
+a = frame(t3)
+trim(s, a, 0, end - a)
+fade(s, "volume", [(a, 0.9), (a + 12, 0.75), (end - 1, 0.0)])
+
+# açılışta ve kapanışta kararma
+black = strips.new_effect("kara", "COLOR", channel=8, frame_start=1, length=end - 1)
+black.color = (0, 0, 0)
+black.blend_type = "ALPHA_OVER"
+fade(black, "blend_alpha", [(1, 1.0), (36, 0.0), (end - 60, 0.0), (end - 6, 1.0)])
+
+sc.frame_start, sc.frame_end = 1, end - 1
+r = sc.render
+r.image_settings.media_type = "VIDEO"
+r.image_settings.file_format = "FFMPEG"
+r.ffmpeg.format = "MPEG4"
+r.ffmpeg.codec = "H264"
+r.ffmpeg.constant_rate_factor = "HIGH"
+r.ffmpeg.ffmpeg_preset = "GOOD"
+r.ffmpeg.gopsize = 60
+r.ffmpeg.audio_codec = "AAC"
+r.ffmpeg.audio_bitrate = 256
+r.ffmpeg.audio_mixrate = 48000
+r.ffmpeg.audio_channels = "STEREO"
+r.use_file_extension = False
+r.filepath = out
+bpy.ops.render.render(animation=True)
+print(f"[kurgu] bitti: {out} {t:.2f} sn")

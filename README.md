@@ -217,6 +217,8 @@ Gamepad: RT gaz, LT fren, sol çubuk direksiyon/yürüme, sağ çubuk kamera, A 
 - `scripts/radio.gd`, `sfx.gd`, `ambience.gd`, `car_audio.gd`: radyo ve kovalamaca müziği, konumlu efektler ve ses kanalları, şehir ortamı, motor ve siren
 - `scripts/gun_model.gd`: eldeki silahların modelleri (Blender glb dosyalarını yükler, yoksa kodla çizer) ve namlu ağzı
 - `tools/blender/silahlar.py`: silah modellerini üreten Blender betiği (çıktı: `assets/models/silahlar/*.glb`)
+- `scripts/trailer.gd`: fragmanın 13 sahnesi (`--fragman=N`; `--kare` video yerine deneme kareleri, `--fragman=0` müzikleri `build/fragman` klasörüne yazar)
+- `tools/blender/fragman.py`: çekilen sahneleri müziğe göre kurgulayıp tek MP4 yazar (çekim adımları `trailer.gd` başında)
 - `scripts/arsenal.gd`, `combat.gd`, `police_officer.gd`: oyuncunun silahları ve silahçı, atış/isabet/efektler, araçtan inip ateş eden polis memuru
 - `scripts/web_port.gd`, `web_quality.gd`, `sound_bank.gd`: web sürümü (arayüz ölçeği, ses bankasının üretimi ve okunması, otomatik görüntü kalitesi)
 - `scripts/day_night.gd`: oyun saati, güneş/ay, gökyüzü, gece ışıkları (`city_night` global shader parametresi)
