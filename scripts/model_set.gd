@@ -94,12 +94,14 @@ static func build_car(v: Vehicle) -> Dictionary:
 		root.add_child(p)
 
 	var mat := _material(file, body)
+	# Her aracın kendi materyali var: tarayıcıda örnek başına (instance) değerler, silinen bir aracın yerine
+	# gelen araçta yanlış okunuyor ve boya rengi bozuluyordu.
+	var own := mat.duplicate() as ShaderMaterial
+	own.set_shader_parameter("paint_to", Vector3(v.body_color.r, v.body_color.g, v.body_color.b))
+	own.set_shader_parameter("recolor", 0.0 if (v.is_police or v.type == "taxi") else 1.0)
 	var paint: Array[MeshInstance3D] = []
-	var recolor := 0.0 if (v.is_police or v.type == "taxi") else 1.0
 	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		mi.material_override = mat
-		mi.set_instance_shader_parameter("paint_to", Vector3(v.body_color.r, v.body_color.g, v.body_color.b))
-		mi.set_instance_shader_parameter("recolor", recolor)
+		mi.material_override = own
 		paint.append(mi)
 
 	# Tekerlek görüntüleri: modelin kendi tekerlekleri, kendi çamurluk boşluklarının altında.
@@ -226,7 +228,7 @@ static func _lamps(file: String, body: MeshInstance3D) -> Dictionary:
 	return res
 
 
-## Aynı model dosyasını kullanan bütün araçlar tek malzemeyi paylaşır; renk örnek başına verilir.
+## Aynı model dosyasını kullanan bütün araçlar çıkış malzemesi; build_car her araca boyası için kopyasını verir.
 static func _material(file: String, body: MeshInstance3D) -> ShaderMaterial:
 	if _car_info.has(file):
 		return _car_info[file]
@@ -286,10 +288,10 @@ static func _paint_ref(mesh: Mesh, tex: Texture2D) -> Vector2:
 static func set_paint(meshes: Array, c: Color) -> void:
 	for mi: MeshInstance3D in meshes:
 		if is_instance_valid(mi):
-			mi.set_instance_shader_parameter("paint_to", Vector3(c.r, c.g, c.b))
+			(mi.material_override as ShaderMaterial).set_shader_parameter("paint_to", Vector3(c.r, c.g, c.b))
 
 
 static func set_burnt(meshes: Array) -> void:
 	for mi: MeshInstance3D in meshes:
 		if is_instance_valid(mi):
-			mi.set_instance_shader_parameter("burnt", 0.85)
+			(mi.material_override as ShaderMaterial).set_shader_parameter("burnt", 0.85)

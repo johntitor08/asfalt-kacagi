@@ -114,7 +114,16 @@ func generate(seed_value: int) -> void:
 		if not _cells.has(key):
 			_cells[key] = []
 		_cells[key].append(e)
-	print("[sehir] %d bina/nesne, %d lamba, %d simge nokta, uretim %d ms" % [map_rects.size(), lamp_positions.size(), landmarks.size(), Time.get_ticks_msec() - t0])
+	print("[sehir] %d bina/nesne, %d lamba, %d simge nokta, iz %08x, uretim %d ms" % [map_rects.size(), lamp_positions.size(), landmarks.size(), fingerprint(), Time.get_ticks_msec() - t0])
+
+
+## Yerleşimin parmak izi (bina tabanları, yarım metreye yuvarlanmış): her derlemede aynı çıkmalı.
+func fingerprint() -> int:
+	var v := PackedInt32Array()
+	for e in map_rects:
+		var r: Rect2 = e[0]
+		v.append_array([roundi(r.position.x * 2.0), roundi(r.position.y * 2.0), roundi(r.size.x * 2.0), roundi(r.size.y * 2.0)])
+	return hash(v)
 
 
 ## p çevresindeki (radius metre) harita dikdörtgenleri.
@@ -565,15 +574,18 @@ func _park(b: Vector2i, g: Vector3, inner: float, body: StaticBody3D, trees := V
 
 func _tree(p: Vector3, body: StaticBody3D, scale_k := 1.0) -> void:
 	_col_cyl(body, p, 0.3, 3.0)
+	# Şehir her oyuncuda aynı kurulmalı (online): hazır ağaç olsa da olmasa da rng'den aynı sayıda değer çekilir.
+	var r1 := rng.randf()
+	var r2 := rng.randf()
 	if _trees_on:  # beş hazır ağaçtan biri, rastgele yöne dönük ve boyda (ortalama ~7 m)
-		var s := rng.randf_range(0.75, 1.15) * scale_k * 0.85
-		var xf := Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis.from_scale(Vector3(s, s, s)), p)
-		for pt: Dictionary in BuildingKit.tree_parts(rng.randi() % BuildingKit.TREE_COUNT):
+		var ms := lerpf(0.75, 1.15, r1) * scale_k * 0.85
+		var xf := Transform3D(Basis(Vector3.UP, r2 * TAU) * Basis.from_scale(Vector3(ms, ms, ms)), p)
+		for pt: Dictionary in BuildingKit.tree_parts(int(r2 * 977.0) % BuildingKit.TREE_COUNT):
 			_inst(pt.mesh, xf * (pt.xf as Transform3D))
 		return
 	_inst(_trunk_mesh, Transform3D(Basis.IDENTITY, p + Vector3(0, 1.5, 0)))
-	var s := rng.randf_range(0.8, 1.25) * scale_k
-	var leaf := Color(0.18, 0.4, 0.16).lerp(Color(0.32, 0.48, 0.14), rng.randf())
+	var s := lerpf(0.8, 1.25, r1) * scale_k
+	var leaf := Color(0.18, 0.4, 0.16).lerp(Color(0.32, 0.48, 0.14), r2)
 	_inst(_leaf_mesh, Transform3D(Basis.from_scale(Vector3(s, s, s)), p + Vector3(0, 4.2, 0)), leaf)
 
 

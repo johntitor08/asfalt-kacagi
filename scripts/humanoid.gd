@@ -112,6 +112,14 @@ func set_weapon(kind: int) -> void:
 	_visual.hold = 2 if _gun.two_handed else 1
 
 
+func weapon_kind() -> int:
+	return _gun_kind
+
+
+func facing_yaw() -> float:
+	return _visual.rotation.y
+
+
 ## Namlunun dünya konumu: eldeki silahın namlu ağzı; silah görünmüyorsa göğüs hizasında, bakılan yönde.
 func muzzle_pos() -> Vector3:
 	if is_instance_valid(_gun) and _gun.visible and aiming:
@@ -149,7 +157,7 @@ func check_vehicle_hits(delta: float) -> void:
 	var probe := global_position + Vector3.UP * 0.9
 	for n in get_tree().get_nodes_in_group("vehicles"):
 		var v := n as Vehicle
-		var vel := v.linear_velocity
+		var vel := v.velocity_now()
 		if vel.length() < 4.0 or v.global_position.distance_squared_to(probe) > 16.0:
 			continue
 		var local := v.global_transform.affine_inverse() * probe
@@ -164,7 +172,8 @@ func knock_down(v: Vehicle, vel: Vector3) -> void:
 	_hit_cd = 3.0
 	velocity = vel * 0.7 + Vector3.UP * (3.0 + vel.length() * 0.15)
 	health -= vel.length() * 3.0
-	v.apply_central_impulse(-vel.normalized() * 300.0)
+	if not v.remote:
+		v.apply_central_impulse(-vel.normalized() * 300.0)
 	_set_pose(true)
 	_on_knocked(v)
 	knocked.emit(v, vel.length())

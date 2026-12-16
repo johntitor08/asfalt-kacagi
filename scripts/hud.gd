@@ -355,6 +355,8 @@ func _process(delta: float) -> void:
 		blips.append_array(game.smuggling.blips())
 		blips.append_array(game.roadblocks.blips())
 		blips.append_array(game.photos.blips())
+		if game.online:
+			blips.append_array(game.online.blips())
 		var me: Node3D = game.player if is_instance_valid(game.player) else game.walker
 		if is_instance_valid(me):
 			blips.append_array(game.cassettes.near_blips(me.global_position))
@@ -371,7 +373,7 @@ func _process(delta: float) -> void:
 	_update_route(delta)
 	_update_district()
 	if daynight:
-		_clock.text = daynight.clock_text() + (" »" if Input.is_action_pressed("time_skip") else "")
+		_clock.text = daynight.clock_text() + (" »" if daynight.skipping() else "")
 	if weather:
 		_weather_lbl.text = weather_text()
 	var in_car := is_instance_valid(vehicle)
@@ -487,7 +489,7 @@ class Minimap extends Control:
 			draw_polyline(pts, route_color, 6.0)
 		for n in get_tree().get_nodes_in_group("vehicles"):
 			var v := n as Vehicle
-			if v == null or v == player or not v.is_police or v.is_destroyed:
+			if v == null or v == player or not v.is_police or v.is_destroyed or v.remote:
 				continue
 			var col := Color(0.3, 0.5, 1.0)
 			if v.siren_on:

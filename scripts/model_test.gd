@@ -117,12 +117,12 @@ func _run() -> void:
 	else:
 		_check(hue < 0.08 or hue > 0.95, "sedanin boya tonu kirmizi-turuncu bulundu (%.3f)" % hue)
 		_check(th > 0.3 and th < 0.5, "kamyonun kasasi yesil tonda bulundu (%.3f)" % th)
-	var pc: Vector3 = (sedan._paint[0] as MeshInstance3D).get_instance_shader_parameter("paint_to")
+	var pc: Vector3 = ((sedan._paint[0] as MeshInstance3D).material_override as ShaderMaterial).get_shader_parameter("paint_to")
 	_check(pc.distance_to(Vector3(0.15, 0.45, 0.9)) < 0.01, "arac kendi rengine boyandi")
-	_check(float((cars[4]._paint[0] as MeshInstance3D).get_instance_shader_parameter("recolor")) == 0.0
-		and float((cars[3]._paint[0] as MeshInstance3D).get_instance_shader_parameter("recolor")) == 0.0, "polis ve taksi kendi renginde kaliyor")
+	_check(float(((cars[4]._paint[0] as MeshInstance3D).material_override as ShaderMaterial).get_shader_parameter("recolor")) == 0.0
+		and float(((cars[3]._paint[0] as MeshInstance3D).material_override as ShaderMaterial).get_shader_parameter("recolor")) == 0.0, "polis ve taksi kendi renginde kaliyor")
 	sedan.repair_and_paint(Color(0.9, 0.85, 0.1))
-	pc = (sedan._paint[0] as MeshInstance3D).get_instance_shader_parameter("paint_to")
+	pc = ((sedan._paint[0] as MeshInstance3D).material_override as ShaderMaterial).get_shader_parameter("paint_to")
 	_check(pc.distance_to(Vector3(0.9, 0.85, 0.1)) < 0.01, "boyahane rengi hazir modele de uygulaniyor")
 	_check(is_instance_valid(cars[4]._light_red) and cars[4]._light_red != null, "polis aracinin yanip sonen lambalari var")
 	if shot_mode:
@@ -144,7 +144,7 @@ func _run() -> void:
 		cars[4].siren_on = false
 	var burn := cars[2]
 	burn.take_damage(500.0)
-	_check(float((burn._paint[0] as MeshInstance3D).get_instance_shader_parameter("burnt")) > 0.5, "patlayan arac karariyor")
+	_check(float(((burn._paint[0] as MeshInstance3D).material_override as ShaderMaterial).get_shader_parameter("burnt")) > 0.5, "patlayan arac karariyor")
 
 	# --- insanlar
 	await _wait(2.5)

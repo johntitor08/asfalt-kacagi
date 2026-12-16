@@ -8,6 +8,7 @@ const DEFAULTS := {
 	"master": 0.9, "music": 0.7, "sfx": 0.9, "ambient": 0.8,
 	"mouse": 1.0, "steer": 1.0, "fullscreen": false, "shadows": true, "vsync": true,
 	"ready_models": true,  # hazır model paketi (Kenney); oyun açılırken okunur
+	"online_ad": "", "online_adres": "",  # online oyundaki ad; boş adres: resmî sunucu
 }
 const BUS_OFFSET := {"Master": 0.0, "Music": -2.0, "SFX": 0.0, "Ambient": -6.0}
 

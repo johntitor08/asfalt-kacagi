@@ -110,7 +110,7 @@ func _run() -> void:
 	await _wait(0.6)
 	var dp := game.player.global_position.distance_to(car_pos) if game.in_car() else 999.0
 	_check(game.in_car() and dp < 2.0, "arac kayitli yerde (fark %.2f m)" % dp)
-	_check(game.economy.money == 4321 and game.arsenal.owned[1] and game.arsenal.owned[2], "para ve silahlar geri geldi")
+	_check(game.economy.money == 4321 and game.arsenal.owned[1] and game.arsenal.owned[2], "para ve silahlar geri geldi (%d %s)" % [game.economy.money, game.arsenal.owned])
 	_check(absf(game.daynight.hours - 22.5) < 0.1 and absf(game.player.health - 61.0) < 0.5, "saat ve arac hasari geri geldi")
 	_check(int(game.player.get_meta("radio", -1)) == 2 and game.radio.station == 2, "aracin radyo istasyonu geri geldi")
 	_check(game.stats.calinan == 3 and absf(game.play_time - 754.0) < 2.0, "istatistik ve oynama suresi geri geldi")
@@ -120,7 +120,7 @@ func _run() -> void:
 	await _wait(0.6)
 	var dw := game.walker.global_position.distance_to(walk_pos) if is_instance_valid(game.walker) else 999.0
 	_check(not game.in_car() and dw < 1.5, "yaya kayitli yerde (fark %.2f m)" % dw)
-	_check(is_instance_valid(game.walker) and absf(game.walker.health - 47.0) < 0.5, "yaya cani geri geldi")
+	_check(is_instance_valid(game.walker) and absf(game.walker.health - 47.0) < 0.5, "yaya cani geri geldi (%.1f)" % (game.walker.health if is_instance_valid(game.walker) else -1.0))
 	_check(not game.radio.in_car, "yayayken radyo kapali")
 
 	# --- duraklatma menüsü

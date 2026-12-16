@@ -8,7 +8,7 @@ const ACCENT := Color(1.0, 0.5, 0.15)
 
 var game: Game
 var mode := ""      # "", "main", "pause"
-var screen := ""    # "root", "save", "load", "settings"
+var screen := ""    # "root", "save", "load", "settings", "online"
 
 var _root: Control
 var _shade: TextureRect
@@ -20,6 +20,9 @@ var _side: Label
 var _foot: Label
 var _daily: Label
 var _confirm: Button
+var _name_edit: LineEdit   # online ekranı
+var _code_edit: LineEdit
+var _addr_edit: LineEdit
 
 
 var _was_locked := false  # web: fare tarayıcıda kilitli miydi
@@ -226,6 +229,8 @@ func resume() -> void:
 
 
 func back() -> void:
+	if screen == "online" and Net.busy():
+		Net.leave()
 	if screen != "root":
 		_open("root")
 	elif mode == "pause":
@@ -250,6 +255,8 @@ func _open(scr: String) -> void:
 			_slots(false)
 		"settings":
 			_settings()
+		"online":
+			_online()
 	_focus_first.call_deferred()
 
 
@@ -260,6 +267,7 @@ func _main_root() -> void:
 		_button("Devam et", game.continue_game)
 		_side.text = "SON KAYIT\n\n" + game.saves.describe(last).replace("   ·   ", "\n")
 	_button("Yeni oyun", game.new_game)
+	_button("Online oyna", _open.bind("online"))
 	_button("Kayıt yükle", _open.bind("load"))
 	_button("Ayarlar", _open.bind("settings"))
 	if not WebPort.on():
@@ -268,12 +276,14 @@ func _main_root() -> void:
 
 func _pause_root() -> void:
 	_sub.text = "%s   ·   %s" % [game.daynight.clock_text(), Economy.fmt(game.economy.money)]
+	if game.online.active:
+		_sub.text += "   ·   %s" % game.online.city_text
 	_button("Devam et", resume)
 	_button("Harita", func() -> void: game.map.open())
 	_button("Kaydet", _open.bind("save"))
 	_button("Kayıt yükle", _open.bind("load"))
 	_button("Ayarlar", _open.bind("settings"))
-	_button("Ana menü", game.to_main_menu, "Ana menüye dönmek için tekrar bas")
+	_button("Şehirden ayrıl (ana menü)" if game.online.active else "Ana menü", game.to_main_menu, "Ana menüye dönmek için tekrar bas")
 	if not WebPort.on():
 		_button("Oyundan çık", game.quit_game, "Çıkmak için tekrar bas")
 	_side.text = stats_text()
@@ -342,6 +352,77 @@ func _slot_pressed(slot: String, save_mode: bool) -> void:
 		_status.text = "Kayıt okunamadı."
 
 
+# ---------------------------------------------------------------- online
+
+func _online() -> void:
+	_sub.text = "Online oyna"
+	var ad := str(Settings.inst.get_value("online_ad"))
+	if ad == "":
+		ad = "Oyuncu%d" % randi_range(100, 999)
+	_name_edit = _field("Adın", ad, Net.MAX_NAME, "öteki oyuncular bu adı görür")
+	_code_edit = _field("Şehir kodu", "", Net.MAX_CODE, "boş: herkese açık şehir")
+	_addr_edit = null
+	if not WebPort.on():  # tarayıcı güvenli sayfadan yalnızca resmî (wss) adrese bağlanabilir
+		_addr_edit = _field("Sunucu", str(Settings.inst.get_value("online_adres")), 100, "boş: resmî sunucu")
+	_button("Bağlan", _connect)
+	_button("Geri", back)
+	_side.text = "Aynı şehirde en çok %d oyuncu. Birbirinizi,\naraçlarınızı ve haritadaki yerinizi görür,\nEnter ile sohbet edersiniz.\n\nArkadaşlarınla buluşmak için hepiniz aynı\nşehir kodunu yazın (kodu kendiniz uydurun).\n\nPolis, görevler, trafik ve para herkesin\nkendinedir. İlerlemen son kaydından sürer." % Net.CITY_SIZE
+	if not Net.failed.is_connected(_on_net_failed):
+		Net.failed.connect(_on_net_failed)
+
+
+func _field(text: String, value: String, limit: int, hint: String) -> LineEdit:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	var l := Label.new()
+	l.text = text
+	l.custom_minimum_size = Vector2(170, 0)
+	row.add_child(l)
+	var e := LineEdit.new()
+	e.text = value
+	e.max_length = limit
+	e.placeholder_text = hint
+	e.custom_minimum_size = Vector2(440, 50)
+	e.add_theme_font_size_override("font_size", 24)
+	e.text_submitted.connect(func(_t: String) -> void: _connect())
+	row.add_child(e)
+	_box.add_child(row)
+	return e
+
+
+func _connect() -> void:
+	if Net.busy():
+		return
+	var ad := _name_edit.text.strip_edges()
+	if ad.length() < 2:
+		_status.text = "Adın en az 2 harf olmalı."
+		return
+	Settings.inst.set_value("online_ad", ad)
+	var code := _code_edit.text
+	var address := ""
+	if _addr_edit:
+		Settings.inst.set_value("online_adres", _addr_edit.text.strip_edges())
+		address = ServerAddress.normalize(_addr_edit.text)
+	if address != "":
+		_status.text = "Bağlanılıyor…"
+		Net.connect_to(address, ad, code)
+		return
+	_status.text = "Sunucu aranıyor…"
+	ServerAddress.fetch(self, func(found: String) -> void:
+		if mode != "main" or screen != "online" or Net.busy():
+			return  # bu arada geri dönüldü
+		if found == "":
+			_status.text = "Online sunucu şu an kapalı. Biraz sonra yeniden dene."
+			return
+		_status.text = "Bağlanılıyor…"
+		Net.connect_to(found, ad, code))
+
+
+func _on_net_failed(message: String) -> void:
+	if screen == "online":
+		_status.text = message
+
+
 func _settings() -> void:
 	_sub.text = "Ayarlar"
 	_slider("Ana ses", "master", 0.0, 1.0, 0.05, true)
@@ -356,6 +437,8 @@ func _settings() -> void:
 	_toggle("Hazır modeller (yeniden başlatınca)", "ready_models")
 	_button("Varsayılanlara dön", func() -> void:
 		for k: String in Settings.DEFAULTS.keys():
+			if k.begins_with("online_"):
+				continue
 			Settings.inst.values[k] = Settings.DEFAULTS[k]
 		Settings.inst.apply()
 		Settings.inst.save_file()

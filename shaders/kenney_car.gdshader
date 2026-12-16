@@ -7,9 +7,9 @@ uniform sampler2D tex : filter_nearest;
 uniform float paint_hue = 0.0;
 uniform float paint_val = 1.0;
 uniform float hue_tol = 0.045;
-instance uniform vec3 paint_to = vec3(1.0, 0.0, 0.0);
-instance uniform float recolor = 1.0;
-instance uniform float burnt = 0.0;
+uniform vec3 paint_to = vec3(1.0, 0.0, 0.0);
+uniform float recolor = 1.0;
+uniform float burnt = 0.0;
 
 vec3 rgb2hsv(vec3 c) {
 	vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);

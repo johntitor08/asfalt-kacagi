@@ -17,6 +17,7 @@ var env: Environment
 var sky_mat: ProceduralSkyMaterial
 var city: City
 var focus: Node3D
+var can_skip := true         # online oyunda saat sunucunundur
 
 var _lights: Array[OmniLight3D] = []
 var _lamp_timer := 0.0
@@ -38,6 +39,10 @@ func _ready() -> void:
 	_apply()
 
 
+func skipping() -> bool:
+	return can_skip and Input.is_action_pressed("time_skip")
+
+
 func clock_text() -> String:
 	var h := int(hours)
 	var m := int((hours - h) * 60.0)
@@ -46,7 +51,7 @@ func clock_text() -> String:
 
 func _process(delta: float) -> void:
 	var speed := 24.0 / (DAY_MINUTES * 60.0)
-	if Input.is_action_pressed("time_skip"):
+	if skipping():
 		speed *= SKIP_MULT
 	hours = fmod(hours + delta * speed, 24.0)
 	_apply()

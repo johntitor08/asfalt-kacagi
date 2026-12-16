@@ -210,12 +210,17 @@ class MapView extends Control:
 			draw_rect(Rect2(sp - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(0, 0, 0, 0.85), false, 2.0)
 		for n in get_tree().get_nodes_in_group("vehicles"):
 			var v := n as Vehicle
-			if v == null or not v.is_police or v.is_destroyed or v == game.player:
+			if v == null or not v.is_police or v.is_destroyed or v.remote or v == game.player:
 				continue
 			var col := Color(0.3, 0.5, 1.0)
 			if v.siren_on:
 				col = Color(1, 0.2, 0.2) if fmod(_t, 0.5) < 0.25 else Color(0.25, 0.45, 1.0)
 			draw_circle(to_screen(Vector2(v.global_position.x, v.global_position.z)), 5.0, col)
+		for r: RemotePlayer in game.online.remotes.values():
+			if r.seen:
+				var sp := to_screen(Vector2(r.position_now.x, r.position_now.z)) + Vector2(10, 6)
+				draw_string_outline(font, sp, r.player_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 6, Color(0, 0, 0, 0.85))
+				draw_string(font, sp, r.player_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, RemotePlayer.color_of(r.slot))
 		if game.has_waypoint:
 			var sp := to_screen(Vector2(game.waypoint.x, game.waypoint.z))
 			draw_line(sp, sp + Vector2(0, -26), Color(0, 0, 0, 0.8), 4.0)

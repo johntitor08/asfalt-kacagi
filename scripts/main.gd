@@ -24,6 +24,8 @@ extends Node3D
 ##   --weather=yagmur (acik, bulutlu, yagmur, saganak, sis) : oyunu bu havayla başlatır
 ##   --vehicle-test / --vehicle-shot : araç türleri sürüş testi / araç dizisi ekran görüntüleri
 ##   --steer-test : direksiyon hassasiyeti (eski / yeni tepki karşılaştırması, ayar)
+##   --online-test / --online-shot : yerel sunucu ve sanal oyuncularla online oyun testi / ekran görüntüleri
+##   --sunucu --port=7860 : oyunu açmaz, online sunucusu olarak çalışır
 ##   --weapon-test / --weapon-shot : eldeki silah (duruş, yürüyüş, nişan, araca binip inme) / yakın çekimler
 ## Test bayraklarıyla (menü testleri hariç) oyun menüsüz başlar ve hiçbir şey kaydedilmez.
 
@@ -87,6 +89,7 @@ var ambience: Ambience
 var settings: Settings
 var saves: SaveSystem
 var menu: GameMenu
+var online: Online
 var map: CityMap
 var waypoint := Vector3.ZERO
 var has_waypoint := false
@@ -118,10 +121,13 @@ var _test_t := 0.0
 
 
 func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.has("--sunucu"):
+		_run_server(args)
+		return
 	rng.randomize()
 	WebPort.setup_window(get_window())
 	get_tree().set_auto_accept_quit(false)  # pencere kapanırken önce otomatik kayıt
-	var args := OS.get_cmdline_user_args()
 	var menu_test := args.has("--menu-test") or args.has("--menu-shot")
 	for a in args:
 		if a.begins_with("--") and not a.begins_with("--time=") and not a.begins_with("--weather="):
@@ -316,6 +322,9 @@ func _ready() -> void:
 	map = CityMap.new()
 	map.game = self
 	add_child(map)
+	online = Online.new()
+	online.game = self
+	add_child(online)
 	hud.game = self
 	_wp_marker = WorldMarker.new()
 	_wp_marker.color = HUD.WAYPOINT_COL
@@ -367,6 +376,11 @@ func _ready() -> void:
 		wt2.set("game", self)
 		wt2.set("shot_mode", args.has("--weapon-shot"))
 		add_child(wt2)
+	if args.has("--online-test") or args.has("--online-shot"):
+		var ot: Node = load("res://scripts/online_test.gd").new()
+		ot.set("game", self)
+		ot.set("shot_mode", args.has("--online-shot"))
+		add_child(ot)
 	if args.has("--steer-test"):
 		var st: Node = load("res://scripts/steer_test.gd").new()
 		st.set("game", self)
@@ -432,6 +446,20 @@ func _ready() -> void:
 	_stay_foot = args.has("--stay-foot")
 
 
+## Online sunucusu: şehir kurulmaz, yalnızca Net çalışır.
+func _run_server(args: PackedStringArray) -> void:
+	set_process(false)
+	set_physics_process(false)
+	var port := Net.DEFAULT_PORT
+	for a in args:
+		if a.begins_with("--port="):
+			port = clampi(a.substr(7).to_int(), 1, 65535)
+	Engine.physics_ticks_per_second = 30
+	Engine.max_fps = 60
+	if Net.start_server(port) != OK:
+		get_tree().quit(1)
+
+
 # ---------------------------------------------------------------- kurulum
 
 func _setup_input() -> void:
@@ -466,6 +494,7 @@ func _setup_input() -> void:
 	_bind("pause", [KEY_P])
 	_bind("quit", [KEY_ESCAPE])
 	_bind("map", [KEY_M])
+	_bind("players", [KEY_TAB])
 	_bind("vigilante", [KEY_G])
 	_bind("photo", [KEY_K])
 	_bind_button("photo", JOY_BUTTON_RIGHT_STICK)
@@ -802,7 +831,7 @@ func _nearest_enterable() -> Vehicle:
 	var probe := walker.global_position + Vector3.UP * 0.9
 	for n in get_tree().get_nodes_in_group("vehicles"):
 		var v := n as Vehicle
-		if v.is_destroyed:
+		if v.is_destroyed or v.remote:
 			continue
 		var d := v.global_position.distance_to(probe)
 		if d < bd:
@@ -882,7 +911,7 @@ func _on_player_crashed(other: Node, impact: float) -> void:
 	audio.crash(impact)
 	camera.add_shake(clampf(impact / 15.0, 0.0, 1.0))
 	var v := other as Vehicle
-	if v == null:
+	if v == null or v.remote:
 		return
 	var now := Time.get_ticks_msec() / 1000.0
 	if v.is_police and v.ai != null and impact > 3.0 and now - _last_police_hit > 4.0:
@@ -1095,6 +1124,17 @@ func continue_game() -> void:
 		new_game()
 
 
+## Online şehre girildi: ilerleme son kayıttan sürer. Yeni başlayanlar aynı noktaya yığılmasın diye
+## sırasına göre yol boyunca dizilir.
+func start_online(slot: int) -> void:
+	var last := saves.latest() if saves.enabled else ""
+	if last == "" or not saves.load_slot(last):
+		apply_state({})
+		var xf := player.global_transform
+		player.place(xf.translated(-xf.basis.z * 9.0 * (slot % 5)))
+	start_play()
+
+
 func load_game(slot: String) -> bool:
 	if not saves.load_slot(slot):
 		return false
@@ -1105,6 +1145,7 @@ func load_game(slot: String) -> bool:
 func to_main_menu() -> void:
 	get_tree().paused = false
 	saves.autosave()
+	online.leave()
 	enter_menu()
 
 

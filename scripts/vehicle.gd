@@ -66,6 +66,11 @@ var nitro_on := false      # oyuncu basılı tutuyor (PlayerController)
 var nitro_active := false  # bu karede gerçekten yanıyor
 var ai: Node = null
 var protected := false  # görev aracı: terk edilince temizlenmesin
+## Online: başka bir oyuncunun aracı. Fiziği ve hasarı sahibinin bilgisayarındadır; burada kinematik
+## durur, konumunu RemotePlayer yazar (add_child'dan önce ayarlanır).
+var remote := false
+var _net_vel := Vector3.ZERO
+var _net_brake := false
 
 # Kontrol girdileri
 var throttle := 0.0      # -1..1 (eksi: fren / geri vites)
@@ -255,6 +260,10 @@ func _ready() -> void:
 	physics_material_override = pm
 	body_entered.connect(_on_body_entered)
 	_build()
+	if remote:
+		freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		freeze = true
+		set_solid(false)
 
 
 # ---------------------------------------------------------------- görsel
@@ -460,6 +469,8 @@ func len_half() -> float:
 # ---------------------------------------------------------------- fizik
 
 func _physics_process(delta: float) -> void:
+	if remote:
+		return
 	var b := global_transform.basis
 	var up := b.y
 	var fwd := -b.z
@@ -591,6 +602,49 @@ func _physics_process(delta: float) -> void:
 	_prev_vel = linear_velocity
 
 
+## Anlık hız. Kinematik (online) araçta fizik motorunun hızı yerine ağdan gelen hız kullanılır.
+func velocity_now() -> Vector3:
+	return _net_vel if remote else linear_velocity
+
+
+func steer_amount() -> float:
+	return _steer / maxf(float(spec.steer), 0.1)
+
+
+func braking() -> bool:
+	return _net_brake if remote else (throttle < -0.1 and forward_speed > 0.5) or handbrake
+
+
+func set_solid(on: bool) -> void:
+	var l := 2 if on else 0
+	if collision_layer != l:
+		collision_layer = l
+		collision_mask = (1 | 2) if on else 0
+
+
+## Online aracın görünen durumu: direksiyon, tekerler, stop, siren, duman, patlama (NetState sözlüğü).
+func apply_net(s: Dictionary) -> void:
+	var flags := int(s.flags)
+	_net_vel = s.vel
+	forward_speed = _net_vel.dot(-global_basis.z)
+	_net_brake = flags & NetState.BRAKE != 0
+	siren_on = flags & NetState.SIREN != 0
+	health = float(s.health)
+	_steer = float(s.steer) * float(spec.steer)
+	for i in _wheels.size():
+		var ray := _rays[i]
+		ray.force_raycast_update()
+		var dist := REST
+		if ray.is_colliding():
+			dist = maxf(ray.global_position.distance_to(ray.get_collision_point()) - wheel_r, 0.0)
+		_wheels[i].position.y = wheel_pos[i].y - dist
+		if i < 2:
+			_wheels[i].rotation.y = _steer
+	_smoke.emitting = health < 35.0
+	if flags & NetState.WRECK != 0 and not is_destroyed:
+		_explode()
+
+
 ## Sapma yardımı (yalnızca oyuncu): gövdenin dönüş hızını, direksiyon açısının bisiklet
 ## modeline göre istediği değere doğru çeker; araç dönüşe gecikmeden girer, bırakınca
 ## sallanmadan düzelir. Tutuşun izin verdiğinden hızlı döndürmez, yan kayma büyüdükçe dönüşü
@@ -637,8 +691,7 @@ func _process(delta: float) -> void:
 	if lights_on:
 		_headlight.light_energy = 4.0 * n
 	_head_mat.emission_energy_multiplier = 0.0 if is_destroyed else 2.0 + 6.0 * n
-	var braking := (throttle < -0.1 and forward_speed > 0.5) or handbrake
-	_brake_mat.emission_energy_multiplier = 4.0 if braking else lerpf(0.6, 1.6, n)
+	_brake_mat.emission_energy_multiplier = 4.0 if braking() else lerpf(0.6, 1.6, n)
 
 
 # ---------------------------------------------------------------- kapı, sürücü, yolcu
@@ -776,6 +829,8 @@ func place(t: Transform3D) -> void:
 # ---------------------------------------------------------------- hasar
 
 func _on_body_entered(other: Node) -> void:
+	if remote:
+		return
 	var dv := (_prev_vel - linear_velocity).length()
 	if dv < 2.0:
 		return
@@ -794,7 +849,7 @@ func repair_and_paint(c: Color) -> void:
 
 
 func take_damage(amount: float) -> void:
-	if is_destroyed or amount <= 0.0:
+	if is_destroyed or amount <= 0.0 or remote:
 		return
 	health -= amount * armor
 	if health <= 0.0:
@@ -832,6 +887,8 @@ func _explode() -> void:
 	tw.tween_property(ball, "scale", Vector3.ONE * 4.0, 0.5)
 	tw.tween_property(fm, "albedo_color:a", 0.0, 0.6)
 	tw.chain().tween_callback(ball.queue_free)
+	if remote:
+		return
 	apply_central_impulse(Vector3.UP * mass * 5.0)
 	apply_torque_impulse(Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * mass * 2.0)
 	destroyed.emit()

@@ -218,6 +218,8 @@ func fire(aim_point := Vector3.INF) -> void:
 		if p < 3:
 			Combat.tracer(fx, muzzle, stop)
 	Combat.muzzle_flash(fx, muzzle)
+	if game.online:
+		game.online.shots += 1
 	Sfx.play(["gun_pistol", "gun_smg", "gun_shotgun"][current], muzzle, 2.0, randf_range(0.95, 1.05), 14.0)
 	game.camera.add_shake(0.06 + float(w.kick))
 	game.camera.kick(float(w.kick))

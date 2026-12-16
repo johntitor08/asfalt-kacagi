@@ -244,7 +244,7 @@ func _pick_goal() -> void:
 func _look_for_threats() -> void:
 	for n in get_tree().get_nodes_in_group("vehicles"):
 		var v := n as Vehicle
-		var vel := v.linear_velocity
+		var vel := v.velocity_now()
 		if vel.length() < 8.0:
 			continue
 		var to_me := global_position - v.global_position

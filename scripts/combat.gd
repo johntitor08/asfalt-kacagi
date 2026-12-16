@@ -39,7 +39,7 @@ static func apply(hit: Dictionary, dmg: float, from: Vector3) -> String:
 	if c is Vehicle:
 		var v := c as Vehicle
 		v.take_damage(dmg * 0.35)
-		return "police_car" if v.is_police else "car"
+		return "police_car" if v.is_police and not v.remote else "car"
 	return "world"
 
 

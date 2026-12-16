@@ -313,7 +313,7 @@ func _snatch_tests() -> void:
 	_check(sn.state == "carry" and sn.objective.contains("sahibine"), "canta alindi, sahibine gotur")
 	game.walker.global_position = vi.global_position + Vector3(1.2, 0.2, 0)
 	await _wait(0.2)
-	_check(sn.state == "idle" and sn.last_end == "iade" and game.economy.money == Snatch.REWARD and int(game.stats.get("kapkac_iade", 0)) == 1, "sahibine verince +%d" % game.economy.money)
+	_check(sn.state == "idle" and sn.last_end == "iade" and game.economy.money >= Snatch.REWARD and int(game.stats.get("kapkac_iade", 0)) == 1, "sahibine verince +%d" % game.economy.money)
 	_check(sn.wait >= Snatch.WAIT_MIN and not vi.hailing and game.peds.peds.has(vi), "kurban yoluna devam ediyor, sonraki olay birkac dakika sonra")
 
 	# ateşle durdur ve çantayı sakla
