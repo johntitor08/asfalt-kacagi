@@ -15,6 +15,8 @@ Tarayıcıda klavye ve fare (ya da gamepad) ile oynanır; telefon desteklenmez. 
 
 Derlemek için "Web" dışa aktarma ayarını kullan (Godot 4.6.3 web şablonları, iş parçacıksız): `godot --headless --path . --export-release "Web" build/web/index.html`. Tarayıcıda ses üretimi oyunu dondurduğu için bütün sesler önceden üretilip `assets/ses_web/banka.res` dosyasına yazılır; ses kodunu değiştirince `godot --headless --path . -- --ses-bankasi` ile yenile. Masaüstü sürümü sesleri eskisi gibi açılışta üretir.
 
+fiuby.com paketi (https://fiuby.com/games/asfalt-kacagi) için web derlemesinden sonra `python tools/fiuby_paketi.py build/web cikti.zip` çalıştırıp zip'i sayfanın Web satırına yükle. Ham derleme orada siyah ekranda kalır; nedeni betiğin başında yazıyor.
+
 ## Online oyun
 Ana menüde **Online oyna**: adını yaz, **Bağlan**'a bas. Windows ve tarayıcı oyuncuları aynı şehirde buluşur; bir şehirde en çok 8 kişi olur, dolunca yeni şehir açılır. Arkadaşlarınla buluşmak için hepiniz aynı **şehir kodunu** yazın (kodu kendiniz uydurursunuz).
 
