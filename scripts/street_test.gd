@@ -200,6 +200,13 @@ func _scenes() -> void:
 	var ap := int(Sfx.inst.counts.get("applause", 0))
 	st.use()
 	_check(game.economy.money == m - StreetLife.TIP and int(Sfx.inst.counts.get("applause", 0)) == ap + 1, "bahsis: para gitti, alkis caldi")
+	for k in 4:  # duraklatma: müzik durur, sonra kaldığı yerden sürer (web'de ses düğümleri de denenir)
+		print("[sokak-test] duraklat %d" % k)
+		get_tree().paused = true
+		await _wait(0.4 + k * 0.5)
+		get_tree().paused = false
+		await _wait(0.4)
+	_check(mz.music.playing, "duraklatmadan sonra muzik suruyor")
 	game.walker.global_position = mz.pos - mz.face * 3.0
 	await _wait(0.8)
 	var side := mz.face.cross(Vector3.UP)
