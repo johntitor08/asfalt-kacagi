@@ -67,6 +67,8 @@ func _run() -> void:
 	_check(game.economy.money == Economy.START_MONEY and game.in_car(), "yeni oyun: $500, aracta")
 
 	# --- durumu değiştir ve kaydet (araçta)
+	for c: Dictionary in game.daily.list:
+		c.done = true  # elle yazılan istatistik günlük görev ödülü getirmesin
 	game.economy.money = 4321
 	game.arsenal.give_all()
 	game.daynight.hours = 22.5

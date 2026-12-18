@@ -20,10 +20,14 @@ var _rng := RandomNumberGenerator.new()
 static func setup_buses() -> void:
 	if AudioServer.get_bus_index("Music") >= 0:
 		return
-	for bus_name in ["Music", "SFX", "Ambient"]:
-		AudioServer.add_bus()
-		var i := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(i, bus_name)
+	# add_bus() kullanma: tarayıcıda yeni kanalı ana kanalın önüne koyar, sıra kayar ve sonraki set_bus_send
+	# ana kanalı hoparlörden söker (oyun tamamen sessiz kalır). bus_count sırayı bozmaz.
+	var names: Array[String] = ["Music", "SFX", "Ambient"]
+	var first := AudioServer.bus_count
+	AudioServer.bus_count = first + names.size()
+	for k in names.size():
+		var i := first + k
+		AudioServer.set_bus_name(i, names[k])
 		AudioServer.set_bus_send(i, "Master")
 	var rev := AudioEffectReverb.new()
 	rev.room_size = 0.55

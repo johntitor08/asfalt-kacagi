@@ -67,7 +67,10 @@ func _bus(bus_name: String, v: float) -> void:
 	if i < 0:
 		return
 	AudioServer.set_bus_mute(i, v <= 0.001)
-	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.001)) + float(BUS_OFFSET[bus_name]))
+	var db := linear_to_db(maxf(v, 0.001)) + float(BUS_OFFSET[bus_name])
+	if bus_name == "Master" and WebPort.on():
+		db -= 5.0  # tarayıcıda ana kanaldaki sınırlayıcı işlemez: sesler üst üste binince cızırdamasın
+	AudioServer.set_bus_volume_db(i, db)
 
 
 func load_file() -> void:
