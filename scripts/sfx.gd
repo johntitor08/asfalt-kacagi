@@ -300,3 +300,45 @@ func _build() -> void:
 			var t := float(i) / Synth.SR
 			th[i] *= 0.6 + 0.4 * sin(TAU * t * (0.9 + k * 0.3) + sin(TAU * t * 0.35) * 3.0)
 		_add("thunder", th, 0.95)
+	_street_sounds(r)
+
+
+## Sokak hayatı: miyav, havlama, alkış, top vuruşu ve masada kayan bardak.
+func _street_sounds(r: RandomNumberGenerator) -> void:
+	for k in 2:
+		var dur := 0.55 + 0.2 * k
+		var cat := Synth.make(dur)
+		var ph := 0.0
+		var f0 := 620.0 + 110.0 * k
+		for i in cat.size():
+			var t := float(i) / Synth.SR
+			var u := t / dur
+			ph += f0 * (1.0 + 0.45 * sin(PI * pow(u, 0.6)) - 0.25 * u) / Synth.SR
+			var open := sin(PI * u)  # ağız açılınca üst sesler güçlenir
+			cat[i] = (sin(TAU * ph) * 0.5 + sin(TAU * ph * 2.0) * (0.15 + 0.4 * open) + sin(TAU * ph * 3.0) * 0.3 * open) * pow(sin(PI * minf(u * 1.2, 1.0)), 0.7)
+		_add("meow", cat, 0.45)
+	for k in 2:
+		var dog := Synth.make(0.62)
+		for b in 2:
+			var w := Synth.make(0.16)
+			var ph := 0.0
+			for i in w.size():
+				var u := float(i) / w.size()
+				ph += (430.0 - 60.0 * k) * (1.0 + 0.5 * sin(PI * u) - 0.3 * u) / Synth.SR
+				var s := fmod(ph, 1.0) * 2.0 - 1.0
+				w[i] = (s * 0.7 + (r.randf() * 2.0 - 1.0) * 0.45) * sin(PI * minf(u * 1.5, 1.0))
+			Synth.lowpass(w, 2100.0)
+			Synth.mix(dog, w, int(b * 0.3 * Synth.SR), 1.0, false)
+		_add("bark", dog, 0.6)
+	var ap := Synth.make(2.2)
+	for k in 70:
+		var at := r.randf() * 1.9
+		Synth.mix(ap, Synth.clap(r), int(at * Synth.SR), r.randf_range(0.25, 0.7) * (1.0 - at / 2.6), false)
+	_add("applause", ap, 0.5)
+	var kick := Synth.noise(r, 0.12, 0.8, 35.0)
+	Synth.mix(kick, Synth.sine(130.0, 0.18, 22.0, -0.8), 0, 1.0, false)
+	_add("ball", kick, 0.6)
+	var slide := Synth.noise(r, 0.2, 0.55)
+	for i in slide.size():
+		slide[i] *= sin(PI * float(i) / slide.size())
+	_add("cup", slide, 0.35)

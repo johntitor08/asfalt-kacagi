@@ -167,6 +167,7 @@ func _taxi_tests() -> void:
 		return
 	_check(tx.active and game.hud._objective.text.begins_with("TAKSİ"), "HUD'da taksi hedefi")
 	var p := tx.passenger
+	_check(tx._clear_spot(p.global_position) and not tx._clear_spot(game.missions.givers[0].global_position), "yolcu gorev isaretinin dibinde beklemiyor")
 	var face := p.hail_face
 	var road := p.global_position + face * 4.6
 	var along := Vector3(face.z, 0, -face.x)

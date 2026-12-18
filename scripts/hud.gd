@@ -180,7 +180,7 @@ func _ready() -> void:
 	_radio.modulate.a = 0.0
 
 	_help = _label(root, 17, HORIZONTAL_ALIGNMENT_LEFT)
-	_help.text = "W/S veya oklar: gaz / fren-geri   A/D: direksiyon   Boşluk: el freni (yayayken zıpla)\nF: araçtan in / araca bin   Shift: koş   Fare: kamera   C: arkaya bak   R: aracı düzelt\nSağ tık: nişan al   Sol tık: ateş et   1-3 / Q: silah seç   R (yayayken): şarjör değiştir\nN / fare tekerleği: radyo istasyonu   H: korna   - / +: müzik sesi   M: harita\nT (basılı): zamanı hızlandır   Backspace: görevi iptal et   Esc / P: menü"
+	_help.text = "W/S veya oklar: gaz / fren-geri   A/D: direksiyon   Boşluk: el freni (yayayken zıpla)\nF: araçtan in / araca bin   E: konuş, satın al, hayvan sev   Shift: koş   Fare: kamera   C: arkaya bak   R: aracı düzelt\nSağ tık: nişan al   Sol tık: ateş et   1-3 / Q: silah seç   R (yayayken): şarjör değiştir\nN / fare tekerleği: radyo istasyonu   H: korna   - / +: müzik sesi   M: harita\nT (basılı): zamanı hızlandır   Backspace: görevi iptal et   Esc / P: menü"
 	_anchor(_help, Vector2(0, 0), Rect2(20, 16, 1100, 145))
 
 
@@ -359,6 +359,7 @@ func _process(delta: float) -> void:
 			blips.append_array(game.online.blips())
 		var me: Node3D = game.player if is_instance_valid(game.player) else game.walker
 		if is_instance_valid(me):
+			blips.append_array(game.street.near_blips(me.global_position))
 			blips.append_array(game.cassettes.near_blips(me.global_position))
 	if economy:
 		for s in economy.shops:
@@ -602,8 +603,10 @@ func _update_weapon() -> void:
 		_weapon.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
 	_cross.visible = playing and a.can_fire_here() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	_cross.spread = 1.0 if is_instance_valid(vehicle) else (0.35 if Input.is_action_pressed("aim") else 0.7)
-	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open))
-	if game and game.garage.open >= 0:
+	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.street.playing()))
+	if game and game.street.playing():
+		_shop.text = game.street.panel_text()
+	elif game and game.garage.open >= 0:
 		_shop.text = game.garage.panel_text()
 	elif game and game.business.open >= 0:
 		_shop.text = game.business.panel_text()

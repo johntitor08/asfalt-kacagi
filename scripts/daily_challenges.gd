@@ -25,6 +25,7 @@ const POOL := [
 	{"id": "kacak", "stat": "kacak", "n": 1, "ad": "Bir gece kaçakçılığını tamamla", "odul": 900},
 	{"id": "barikat", "stat": "barikat_gecis", "n": 1, "ad": "Aranırken bir polis barikatını aş", "odul": 800},
 	{"id": "foto", "stat": "foto_cekim", "n": 2, "ad": "Simge yerlerin %s fotoğrafını çek (K)", "odul": 500},
+	{"id": "hayvan", "stat": "hayvan_sev", "n": 3, "ad": "%s sokak hayvanı sev (E)", "odul": 400},
 ]
 
 var game: Game

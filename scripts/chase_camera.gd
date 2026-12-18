@@ -9,6 +9,9 @@ var target: Node3D
 var yaw := 0.0
 var aim_mode := false   # yayayken sağ tık: omuz üstü yakın nişan kamerası
 var showcase := false   # ana menü: hedefin etrafında yavaşça döner
+var focus_on := false    # sokak oyunu: kamera sabit bir noktaya (focus_xf) kayar
+var focus_xf := Transform3D()
+var _focused := false
 var _aim_k := 0.0
 var _pitch := CAR_PITCH
 var _arm: SpringArm3D
@@ -68,6 +71,19 @@ func _unhandled_input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
 	if not is_instance_valid(target):
 		return
+	if focus_on:
+		if not _focused:
+			_focused = true
+			_arm.set_physics_process_internal(false)
+			_cam.h_offset = 0.0
+			_cam.v_offset = 0.0
+		_cam.global_transform = _cam.global_transform.orthonormalized().interpolate_with(focus_xf, 1.0 - exp(-delta * 7.0))
+		_cam.fov = lerpf(_cam.fov, 50.0, 1.0 - exp(-delta * 6.0))
+		return
+	if _focused:
+		_focused = false
+		_cam.transform = Transform3D(Basis.IDENTITY, Vector3(0, 0, _arm.spring_length))
+		_arm.set_physics_process_internal(true)
 	var rx := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
 	var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
 	if absf(rx) > 0.2 or absf(ry) > 0.2:

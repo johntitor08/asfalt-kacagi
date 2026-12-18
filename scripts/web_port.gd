@@ -45,6 +45,8 @@ static func bake(sfx: Sfx, amb: Ambience) -> void:
 		"anatolian": _pack(Synth.to_wav(MusicGen.anatolian(), true)),
 		"chase": _pack(Synth.to_wav(MusicGen.chase(), true)),
 	}
+	for n: String in MusicGen.STREET:
+		b.music[n] = _pack(Synth.to_wav(MusicGen.street(n), true))
 	b.engine = {"motor": _pack(_repeat(_engine_loop(), 80)), "siren": _pack(_repeat(_siren_loop(), 12))}
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(BANK.get_base_dir()))
 	var err := ResourceSaver.save(b, BANK, ResourceSaver.FLAG_COMPRESS)

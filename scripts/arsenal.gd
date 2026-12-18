@@ -107,8 +107,8 @@ func _physics_process(delta: float) -> void:
 	if not playing:
 		return
 
-	if (game.garage and game.garage.open >= 0) or (game.business and game.business.open >= 0) or (game.tuning and game.tuning.open):
-		pass  # 1-2 garajdan araç çıkarır, 1 işletme satın alır, 1-4 atölyede parça takar
+	if (game.garage and game.garage.open >= 0) or (game.business and game.business.open >= 0) or (game.tuning and game.tuning.open) or (game.street and game.street.playing()):
+		pass  # 1-2 garajdan araç çıkarır, 1 işletme satın alır, 1-4 atölyede parça takar, 1-3 bardak seçer
 	elif shop_open >= 0:
 		for k in 4:
 			if Input.is_action_just_pressed("weapon_%d" % (k + 1)):
@@ -136,7 +136,7 @@ func _physics_process(delta: float) -> void:
 
 	var captured := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	var want: bool = Input.is_action_pressed("fire") if W[current].auto else Input.is_action_just_pressed("fire")
-	if captured and want and _cd <= 0.0:
+	if captured and want and _cd <= 0.0 and not (game.street and game.street.playing()):
 		if not can_fire_here():
 			if not _car_warned:
 				_car_warned = true
@@ -224,6 +224,7 @@ func fire(aim_point := Vector3.INF) -> void:
 	game.camera.add_shake(0.06 + float(w.kick))
 	game.camera.kick(float(w.kick))
 	game.peds.panic(muzzle, 45.0)
+	game.street.scare(muzzle, 45.0)
 	if kinds.any(func(k: String) -> bool: return k != "world"):
 		game.hud.hit_marker()
 	_judge(kinds)

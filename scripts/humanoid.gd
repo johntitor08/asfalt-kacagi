@@ -34,6 +34,7 @@ var _pose_tween: Tween
 var _gun: GunModel
 var _gun_kind := -1
 var _step_s := 0.0
+var _emote_t := 0.0
 
 
 func _ready() -> void:
@@ -129,6 +130,16 @@ func muzzle_pos() -> Vector3:
 	return global_position + Vector3.UP * hgt + fwd * 0.75 + _visual.global_transform.basis.x * 0.3
 
 
+## Dururken oynayan hareket ("" : bekleme). Bkz. HumanModel.EMOTES.
+func set_emote(e: String) -> void:
+	if _visual.emote == e:
+		return
+	_visual.emote = e
+	_emote_t = 0.0
+	if _visual.head and not _visual.is_kenney():
+		_visual.head.rotation = Vector3.ZERO
+
+
 func facing() -> Vector3:
 	return -_visual.global_transform.basis.z
 
@@ -137,6 +148,9 @@ func animate(delta: float, speed: float) -> void:
 	_phase += delta * speed * 2.4
 	_visual.walk_pose(_phase, speed, aiming and not is_down)
 	_visual.seat_pose(seat_k)
+	if _visual.emote != "" and speed < 0.35:
+		_emote_t += delta
+		_visual.emote_pose(_emote_t)
 	var s := sin(_phase)
 	if speed > 0.8 and signf(s) != signf(_step_s):
 		_on_step(speed)

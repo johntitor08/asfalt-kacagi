@@ -133,10 +133,24 @@ func _spawn_passenger(center: Vector3) -> void:
 		# şehrin kenar yolu: dış taraf şehir sınırının dışında, yolcu oradan arabaya yürüyemez
 		right = -right
 		p = info["pos"] + right * (4.6 + 2.0 * City.LANE)  # karşı şerit boyunca öbür kaldırıma
+	if not _clear_spot(p):
+		_spawn_cd = 0.2  # başka bir yer dene
+		return
 	passenger = game.peds.make_passenger(Vector3(p.x, City.CURB_H + 0.05, p.z))
 	passenger.hailing = true
 	passenger.hail_face = -right
 	passenger.knocked.connect(_on_passenger_knocked)
+
+
+## Görev, yarış, dükkân gibi işaretlerin (yanaşınca başka iş başlardı) ve tezgâhların dibinde yolcu beklemez.
+func _clear_spot(p: Vector3) -> bool:
+	for m in game.stunts._marker_points():
+		if Vector2(p.x - m.x, p.z - m.z).length() < 16.0:
+			return false
+	for s in game.street.sites:
+		if Vector2(p.x - s.pos.x, p.z - s.pos.z).length() < 4.0:
+			return false
+	return true
 
 
 func _on_passenger_knocked(by: Vehicle, speed: float) -> void:

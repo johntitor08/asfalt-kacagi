@@ -16,6 +16,7 @@ extends Node3D
 ##   --stunt-test / --stunt-shot : atlama rampaları, drift puanı ve kapkaç olayı testi / ekran görüntüleri
 ##   --hunt-test / --hunt-shot : hız kameraları, günlük görevler ve ödül avı testi / ekran görüntüleri
 ##   --road-test / --road-shot : polis barikatı, çivili şerit, gece kaçakçılığı ve fotoğraf avı testi / ekran görüntüleri
+##   --street-test / --street-shot : sokak hayatı (satıcılar, müzisyenler, hayvanlar, bardak oyunu) testi / ekran görüntüleri
 ##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
 ##   --door-test / --door-shot : insan ve araç modelleri, araçtan inme/binme animasyonu
 ##   --model-test / --model-shot : hazır model paketi (araç gövdesi, tekerlek, boya, insan animasyonları)
@@ -84,6 +85,7 @@ var daily: DailyChallenges
 var roadblocks: Roadblocks
 var smuggling: Smuggling
 var photos: PhotoHunt
+var street: StreetLife
 var sfx: Sfx
 var radio: Radio
 var ambience: Ambience
@@ -306,6 +308,10 @@ func _ready() -> void:
 	photos.game = self
 	photos.city = city
 	add_child(photos)
+	street = StreetLife.new()
+	street.game = self
+	street.city = city
+	add_child(street)
 	hud.economy = economy
 	hud.missions = missions
 	hud.arsenal = arsenal
@@ -430,6 +436,11 @@ func _ready() -> void:
 		rdt.set("game", self)
 		rdt.set("shot_mode", args.has("--road-shot"))
 		add_child(rdt)
+	if args.has("--street-test") or args.has("--street-shot"):
+		var slt: Node = load("res://scripts/street_test.gd").new()
+		slt.set("game", self)
+		slt.set("shot_mode", args.has("--street-shot"))
+		add_child(slt)
 	if args.has("--map-test") or args.has("--map-shot"):
 		var mpt: Node = load("res://scripts/map_test.gd").new()
 		mpt.set("game", self)
@@ -507,6 +518,8 @@ func _setup_input() -> void:
 	_bind("players", [KEY_TAB])
 	_bind("vigilante", [KEY_G])
 	_bind("photo", [KEY_K])
+	_bind("talk", [KEY_E])
+	_bind_button("talk", JOY_BUTTON_DPAD_LEFT)
 	_bind_button("photo", JOY_BUTTON_RIGHT_STICK)
 	_bind_button("vigilante", JOY_BUTTON_DPAD_LEFT)
 	_bind_button("map", JOY_BUTTON_BACK)
@@ -1044,6 +1057,7 @@ func _default_stats() -> Dictionary:
 		"modifiye_harcama": 0, "nakil_soygun": 0, "nakil_kazanc": 0, "kanunsuz_seviye": 0, "kanunsuz_kazanc": 0,
 		"drift_rekor": 0, "drift_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
 		"drift_puan": 0, "rampa_atlayis": 0, "kamera_gecis": 0, "kamera_rekor": 0, "kacis": 0, "odul_avi": 0, "odul_kazanc": 0,
+		"hayvan_sev": 0, "bardak_kazanc": 0, "sokak_alis": 0,
 		"gunluk": 0, "lastik_patlak": 0, "barikat_gecis": 0, "kacak": 0, "kacak_kazanc": 0, "foto": 0, "foto_cekim": 0}
 
 
@@ -1195,6 +1209,7 @@ func capture_state() -> Dictionary:
 		"odul": bounty.get_state(),
 		"gunluk": daily.get_state(),
 		"foto": photos.get_state(),
+		"sokak": street.get_state(),
 	}
 	if in_car():
 		d["arac_konum"] = player.global_transform
@@ -1224,6 +1239,7 @@ func apply_state(d: Dictionary) -> void:
 	drift.reset()
 	bounty.reset()
 	smuggling.reset()
+	street.reset()
 	roadblocks.reset()
 	wanted.reset()
 	clear_waypoint()
@@ -1266,6 +1282,7 @@ func apply_state(d: Dictionary) -> void:
 	bounty.set_state(d.get("odul", {}))
 	daily.set_state(d.get("gunluk", {}))
 	photos.set_state(d.get("foto", []))
+	street.set_state(d.get("sokak", {}))
 	_last_stars = 0
 	_peak_stars = 0
 	if bool(d.get("aracta", true)):
@@ -1312,7 +1329,7 @@ func _physics_process(delta: float) -> void:
 			Sfx.play("checkpoint", Vector3.INF, -4.0)
 		if is_instance_valid(player):
 			stats["km"] += absf(player.forward_speed) * delta / 1000.0
-		if _enter_cd <= 0.0 and Input.is_action_just_pressed("interact"):
+		if _enter_cd <= 0.0 and not street.playing() and Input.is_action_just_pressed("interact"):
 			_enter_cd = 0.6
 			if is_instance_valid(player):
 				_exit_car()
@@ -1326,7 +1343,8 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	hud.prompt = _enter_prompt() if game_state == "play" else ""
+	var tips: Array = [_enter_prompt(), street.prompt].filter(func(s: String) -> bool: return s != "")
+	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)
 

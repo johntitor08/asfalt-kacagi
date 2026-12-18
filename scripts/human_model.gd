@@ -22,6 +22,9 @@ const SHIRTS := [Color(0.85, 0.2, 0.2), Color(0.2, 0.5, 0.85), Color(0.9, 0.8, 0
 	Color(0.9, 0.9, 0.9), Color(0.6, 0.3, 0.7), Color(0.95, 0.55, 0.2), Color(0.2, 0.2, 0.22), Color(0.55, 0.35, 0.25)]
 const PANTS := [Color(0.15, 0.15, 0.2), Color(0.25, 0.3, 0.45), Color(0.4, 0.35, 0.28), Color(0.12, 0.12, 0.12), Color(0.5, 0.48, 0.45)]
 const SHOES := [Color(0.08, 0.08, 0.08), Color(0.35, 0.22, 0.12), Color(0.9, 0.9, 0.9), Color(0.6, 0.15, 0.12)]
+## Hazır karakterin hareketleri; kodla çizilen modelde aynı adlar emote_pose ile canlandırılır.
+const EMOTES := {"sit": "sit", "yes": "emote-yes", "no": "emote-no", "give": "interact-right", "play": "holding-both",
+	"pick": "pick-up", "kick": "attack-kick-right"}
 const DETAIL_RANGE := 45.0  # yüz ve el gibi küçük parçalar bu uzaklıktan sonra çizilmez
 
 var shirt_color := Color(0.2, 0.4, 0.8)
@@ -63,6 +66,7 @@ var _arm_l_bone := -1
 var _arm_l_rest := Quaternion.IDENTITY
 var _left_set := false
 var _seat_k := 0.0
+var emote := ""              # dururken oynayan hareket (EMOTES): sokak hayatı insanları
 var _gun_q := Quaternion.IDENTITY
 var _gun_q_set := false
 
@@ -260,7 +264,7 @@ func _build_kenney() -> void:
 	elbow_r.add_child(hand_r)
 	_arm_l_bone = _skel.find_bone("arm-left")
 	_arm_l_rest = _skel.get_bone_rest(_arm_l_bone).basis.get_rotation_quaternion()
-	for nm in ["idle", "walk", "sprint", "drive", "sit"]:
+	for nm in ["idle", "walk", "sprint", "drive", "sit", "emote-yes", "emote-no", "interact-right", "holding-both"]:
 		var a := _anim.get_animation(nm)
 		if a:
 			a.loop_mode = Animation.LOOP_LINEAR
@@ -294,6 +298,8 @@ func _update_anim(delta: float) -> void:
 	elif _want_speed > 0.35:
 		nm = "walk"
 		spd = clampf(_want_speed / 2.2, 0.5, 1.7)
+	elif EMOTES.has(emote):
+		nm = EMOTES[emote]
 	if nm != _cur_anim:
 		_anim.play(nm, 0.0 if _cur_anim == "" else 0.15)
 		_cur_anim = nm
@@ -364,6 +370,33 @@ func walk_pose(phase: float, speed: float, aiming := false) -> void:
 	if head:
 		head.rotation.x = 0.0
 	_place_gun(aiming, _seat_k > 0.3)
+
+
+## Kodla çizilen modelin sokak hareketleri (walk_pose'dan sonra uygulanır). t: süren saniye.
+func emote_pose(t: float) -> void:
+	if _kn or emote == "":
+		return
+	match emote:
+		"sit":
+			for lg: Node3D in [leg_l, leg_r]:
+				lg.rotation.x = 1.5
+			for kn: Node3D in [knee_l, knee_r]:
+				kn.rotation.x = -1.45
+			arm_l.rotation.x = 0.5
+			arm_r.rotation.x = 0.5
+		"yes":
+			head.rotation.x = sin(t * 8.0) * 0.18
+		"no":
+			head.rotation.y = sin(t * 8.0) * 0.35
+		"give", "pick":
+			arm_r.rotation.x = 1.1 + sin(t * 6.0) * 0.3
+		"play":
+			arm_l.rotation = Vector3(0.9, 0.0, -0.5)
+			elbow_l.rotation.x = 1.1
+			arm_r.rotation = Vector3(0.45, 0.0, 0.0)
+			elbow_r.rotation.x = 1.2 + sin(t * 9.0) * 0.2
+		"kick":
+			leg_r.rotation.x = 0.9
 
 
 ## Oturma pozuna k oranında (0..1) yaklaştırır. Mevcut pozun üstüne uygulanır.

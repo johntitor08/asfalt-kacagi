@@ -13,6 +13,13 @@ var hail_face := Vector3.FORWARD
 var walk_to := Vector3.INF
 var arrived := false
 
+# Sokak hayatı: yerinde duran insan (satıcı, müzisyen, sohbet eden, bankta oturan...). Tehlikede yerini
+# bırakıp sıradan yaya olur (leave_post); StreetLife bunu görünce onu PedestrianManager'a verir.
+var posted := false
+var post_face := Vector3.FORWARD
+var post_lift := 0.0      # oturanların görüntüsü bu kadar yukarıda çizilir
+var pause_t := 0.0        # selam verilen yaya kısa süre durup post_face yönüne bakar
+
 var _block := Vector2i.ZERO
 var _corner := 0
 var _step := 1
@@ -48,8 +55,32 @@ func corner_pos(k: int) -> Vector3:
 func flee(from: Vector3, t: float) -> void:
 	if is_destroyed:
 		return
+	if posted:
+		leave_post()
+	pause_t = 0.0
 	_flee_from = from
 	_flee_t = maxf(_flee_t, t)
+
+
+## Yaya pos noktasında durur ve face yönüne bakar; lift: bankta oturma yüksekliği.
+func post(face: Vector3, emote := "", lift := 0.0) -> void:
+	posted = true
+	post_face = face
+	post_lift = lift
+	_visual.rotation.y = atan2(-face.x, -face.z)
+	_visual.position.y = lift
+	set_emote(emote)
+
+
+func leave_post() -> void:
+	posted = false
+	post_lift = 0.0
+	_visual.position.y = 0.0
+	set_emote("")
+	for ch in _visual.get_children():  # çalgı gibi eldeki eşya
+		if ch.has_meta("esya"):
+			ch.queue_free()
+	_resnap()
 
 
 func _on_knocked(v: Vehicle) -> void:
@@ -98,6 +129,18 @@ func _physics_process(delta: float) -> void:
 	if _scan <= 0.0:
 		_scan = 0.25
 		_look_for_threats()
+
+	if posted or (pause_t > 0.0 and _flee_t <= 0.0):
+		if not posted:
+			pause_t -= delta
+			if pause_t <= 0.0:
+				set_emote("")
+		velocity = Vector3(0.0, -0.5 if is_on_floor() else velocity.y - GRAVITY * delta, 0.0)
+		if not posted or not is_on_floor():
+			move_and_slide()
+		face_dir(post_face, delta, 7.0)
+		animate(delta, 0.0)
+		return
 
 	var dir: Vector3
 	var spd: float
@@ -248,7 +291,9 @@ func _look_for_threats() -> void:
 		if vel.length() < 8.0:
 			continue
 		var to_me := global_position - v.global_position
-		if to_me.length() < 14.0 and to_me.dot(vel) > 0.0:
+		# yalnızca üstüne gelen araçtan kaçar: yoldan düz geçen trafik kaldırımdakini ürkütmez
+		var ahead := to_me.dot(vel.normalized())
+		if to_me.length() < 14.0 and ahead > 0.0 and (to_me - vel.normalized() * ahead).length() < 2.6:
 			flee(v.global_position, 3.0)
 			return
 

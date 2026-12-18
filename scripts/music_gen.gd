@@ -322,3 +322,62 @@ static func chase() -> PackedFloat32Array:
 			s.put(br, bar, 0, 0.45)
 	Synth.normalize(s.b, 0.85)
 	return s.b
+
+
+# ================================================================ SOKAK MÜZİSYENLERİ
+
+const STREET := ["sokak_gitar", "sokak_saz"]
+
+
+static func street(name: String) -> PackedFloat32Array:
+	return sokak_gitar() if name == "sokak_gitar" else sokak_saz()
+
+
+## Sokak gitarı — 3/4, 108 bpm, Re majör: parmakla çalınan eşlik ve üstünde sakin bir ezgi.
+static func sokak_gitar() -> PackedFloat32Array:
+	var s := Song.new(60.0 / 108.0 / 2.0, 6, 16, 77120)
+	var r := s.rng
+	var chords := [[50, 57, 62, 66], [47, 54, 59, 62], [43, 55, 59, 62], [45, 57, 61, 64]]
+	var all := []
+	for ci in 8:
+		var c: Array = chords[ci % 4]
+		all.append([c[1], c[2], c[3]])
+		for bar in [ci * 2, ci * 2 + 1]:
+			for k in 6:
+				var m: int = c[[0, 1, 2, 3, 2, 1][k]]
+				var n := s.cached("g%d" % m, func() -> PackedFloat32Array: return Synth.pluck(r, Synth.hz(m), 1.3, 0.45, 0.996))
+				s.put(n, bar, k, 0.5 if k == 0 else 0.3)
+	var scale := []
+	for m in range(66, 84):
+		if posmod(m - 62, 12) in [0, 2, 4, 7, 9]:
+			scale.append(m)
+	var voice := func(m: int, secs: float) -> PackedFloat32Array: return Synth.pluck(r, Synth.hz(m), secs + 0.9, 0.7, 0.997)
+	_melody(s, 0, 2, all, scale, [[0, 3], [3, 1], [4, 2], [6, 2], [8, 1], [9, 3]], voice, 0.5)
+	Synth.echo(s.b, 0.16, 0.2, 0.15)
+	Synth.normalize(s.b, 0.8)
+	return s.b
+
+
+## Sokak sazı — 9/8 (2+2+2+3), Hicaz: tek saz, gövdeye vurulan ritim.
+static func sokak_saz() -> PackedFloat32Array:
+	var s := Song.new(60.0 / 250.0, 9, 16, 40517)
+	var r := s.rng
+	var ka := Synth.darbuka(r, "ka")
+	for bar in 16:
+		for st in [0, 2, 4, 6]:
+			var dm := s.cached("dem", func() -> PackedFloat32Array: return Synth.pluck(r, Synth.hz(50), 0.8, 0.5, 0.996))
+			s.put(dm, bar, st, 0.4 if st == 0 else 0.22)
+		s.put(ka, bar, 8, 0.18)
+	var scale := []
+	for m in range(61, 80):
+		if posmod(m - 62, 12) in [0, 1, 4, 5, 7, 8, 10]:
+			scale.append(m)
+	var voice := func(m: int, secs: float) -> PackedFloat32Array:
+		var out := Synth.pluck(r, Synth.hz(m), secs + 0.5, 0.8, 0.997)
+		for k in range(1, int(secs / s.secs(0.5))):
+			Synth.mix(out, Synth.pluck(r, Synth.hz(m), 0.3, 0.8, 0.995), int(k * s.step * 0.5), 0.4, false)
+		return out
+	var tones := [[62, 66, 69], [62, 67, 70], [60, 63, 67], [62, 66, 69]]
+	_melody(s, 0, 2, tones + tones, scale, [[0, 2], [2, 2], [4, 1], [5, 1], [6, 3], [9, 2], [11, 2], [13, 2], [15, 3]], voice, 0.55)
+	Synth.normalize(s.b, 0.8)
+	return s.b
