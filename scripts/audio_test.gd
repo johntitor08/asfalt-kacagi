@@ -82,5 +82,13 @@ func _run() -> void:
 	r.adjust_volume(-0.3)
 	print("[atest] muzik sesi %.2f -> %.2f bus_db=%.1f" % [before, float(Settings.inst.get_value("music")), AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music"))])
 	Settings.inst.set_value("music", before)
+	# motor sesi silinince ses iş parçacığı son parçayı karıştırmayı sürdürür; akışı o bitene dek yaşamalı
+	var engine := CarAudio.new()
+	game.add_child(engine)
+	var playback := engine.get_stream_playback()
+	var gen: WeakRef = weakref(engine.stream)
+	engine.free()
+	print("[atest] %s motor sesinin akisi calan sesle birlikte yasiyor" % ("OK  " if gen.get_ref() != null else "HATA"))
+	playback = null
 	print("[atest] ortam: sehir=%s circir=%s" % [game.ambience._city.playing, game.ambience._crickets.playing])
 	get_tree().quit()

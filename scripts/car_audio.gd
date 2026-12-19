@@ -35,6 +35,9 @@ func _ready() -> void:
 	volume_db = -6.0
 	play()
 	_pb = get_stream_playback() as AudioStreamGeneratorPlayback
+	# Motor, çalan sese üretecini canlı tutturmuyor: düğüm silinince (oyun kapanırken) ses iş parçacığı
+	# silinmiş üreteci okuyup oyunu çökertebiliyordu. Üreteç artık çalan sesle birlikte yaşar.
+	_pb.set_meta("gen", gen)
 
 
 ## Çarpışma sesi (Sfx kütüphanesinden, şiddete göre).
