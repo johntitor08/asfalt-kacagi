@@ -33,6 +33,7 @@ var _health_lbl: Label
 var _prompt: Label
 var _drift: Label
 var _clock: Label
+var _heli: Label
 var _weather_lbl: Label
 var _msg: Label
 var _big: Label
@@ -94,6 +95,9 @@ func _ready() -> void:
 	_stars = StarsView.new()
 	_anchor(_stars, Vector2(1, 0), Rect2(-250, 20, 230, 48))
 	root.add_child(_stars)
+
+	_heli = _label(root, 20, HORIZONTAL_ALIGNMENT_RIGHT)
+	_anchor(_heli, Vector2(1, 0), Rect2(-660, 32, 400, 28))
 
 	_clock = _label(root, 28, HORIZONTAL_ALIGNMENT_RIGHT)
 	_anchor(_clock, Vector2(1, 0), Rect2(-250, 72, 230, 40))
@@ -354,6 +358,9 @@ func _process(delta: float) -> void:
 		blips.append_array(game.bounty.blips())
 		blips.append_array(game.smuggling.blips())
 		blips.append_array(game.roadblocks.blips())
+		blips.append_array(game.heli.blips())
+		_heli.text = game.heli.status_text()
+		_heli.modulate = Color(1.0, 0.4, 0.35) if game.heli.sees else Color(1.0, 0.85, 0.45)
 		blips.append_array(game.photos.blips())
 		if game.online:
 			blips.append_array(game.online.blips())

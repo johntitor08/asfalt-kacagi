@@ -343,6 +343,9 @@ func _vigilante_tests() -> void:
 	_check(int(game.stats.get("kanunsuz_seviye", 0)) == 1 and int(game.stats.get("kanunsuz_kazanc", 0)) == 250, "istatistik yazildi")
 	# süre dolarsa biter
 	var s2 := vg.suspect
+	# 220 m'den uzaktaki şüpheli görev bitince silinir; burada yakında dursun
+	var near := game.player.global_position + game.player.global_transform.basis.z * 60.0
+	s2.place(Transform3D(s2.global_transform.basis, Vector3(near.x, s2.global_position.y + 0.3, near.z)))
 	vg.time_left = 0.05
 	await _wait(0.2)
 	_check(not vg.active and is_instance_valid(s2) and not s2.has_meta("suspect") and vg.sai == null, "sure dolunca gorev bitti, supheli trafige karisti")

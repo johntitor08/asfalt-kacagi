@@ -237,6 +237,10 @@ func _judge(kinds: Array[String]) -> void:
 		wanted.add_heat(3.0, "Bir polis memurunu vurdun!")
 	elif kinds.has("cop"):
 		wanted.add_heat(1.2, "Polise ateş ettin!")
+	if kinds.has("heli_kill"):
+		wanted.add_heat(4.0, "Polis helikopterini düşürdün!")
+	elif kinds.has("heli"):
+		wanted.add_heat(0.3, "Polis helikopterine ateş ettin!")
 	if kinds.has("ped_kill"):
 		wanted.add_heat(1.0, "Bir sivili öldürdün!")
 	elif kinds.has("ped"):

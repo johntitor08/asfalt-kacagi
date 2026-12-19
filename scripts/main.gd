@@ -17,6 +17,7 @@ extends Node3D
 ##   --hunt-test / --hunt-shot : hız kameraları, günlük görevler ve ödül avı testi / ekran görüntüleri
 ##   --road-test / --road-shot : polis barikatı, çivili şerit, gece kaçakçılığı ve fotoğraf avı testi / ekran görüntüleri
 ##   --street-test / --street-shot : sokak hayatı (satıcılar, müzisyenler, hayvanlar, bardak oyunu) testi / ekran görüntüleri
+##   --heli-test / --heli-shot : polis helikopteri (takip, ışıldak, saklanma, düşürme) testi / ekran görüntüleri
 ##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
 ##   --door-test / --door-shot : insan ve araç modelleri, araçtan inme/binme animasyonu
 ##   --model-test / --model-shot : hazır model paketi (araç gövdesi, tekerlek, boya, insan animasyonları)
@@ -83,6 +84,7 @@ var bounty: Bounty
 var cameras: SpeedCameras
 var daily: DailyChallenges
 var roadblocks: Roadblocks
+var heli: PoliceHeli
 var smuggling: Smuggling
 var photos: PhotoHunt
 var street: StreetLife
@@ -300,6 +302,10 @@ func _ready() -> void:
 	roadblocks.game = self
 	roadblocks.city = city
 	add_child(roadblocks)
+	heli = PoliceHeli.new()
+	heli.game = self
+	heli.enabled = not test_mode  # testlerde kendiliğinden gelmez
+	add_child(heli)
 	smuggling = Smuggling.new()
 	smuggling.game = self
 	smuggling.city = city
@@ -441,6 +447,11 @@ func _ready() -> void:
 		slt.set("game", self)
 		slt.set("shot_mode", args.has("--street-shot"))
 		add_child(slt)
+	if args.has("--heli-test") or args.has("--heli-shot"):
+		var hlt: Node = load("res://scripts/heli_test.gd").new()
+		hlt.set("game", self)
+		hlt.set("shot_mode", args.has("--heli-shot"))
+		add_child(hlt)
 	if args.has("--map-test") or args.has("--map-shot"):
 		var mpt: Node = load("res://scripts/map_test.gd").new()
 		mpt.set("game", self)
@@ -1058,7 +1069,7 @@ func _default_stats() -> Dictionary:
 		"drift_rekor": 0, "drift_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
 		"drift_puan": 0, "rampa_atlayis": 0, "kamera_gecis": 0, "kamera_rekor": 0, "kacis": 0, "odul_avi": 0, "odul_kazanc": 0,
 		"hayvan_sev": 0, "bardak_kazanc": 0, "sokak_alis": 0,
-		"gunluk": 0, "lastik_patlak": 0, "barikat_gecis": 0, "kacak": 0, "kacak_kazanc": 0, "foto": 0, "foto_cekim": 0}
+		"gunluk": 0, "lastik_patlak": 0, "barikat_gecis": 0, "kacak": 0, "kacak_kazanc": 0, "heli_dusurme": 0, "heli_atlatma": 0, "foto": 0, "foto_cekim": 0}
 
 
 ## Büyük haritadan hedef noktası (dünya x, z). Şehrin dışındaysa sınıra çekilir.
@@ -1241,6 +1252,7 @@ func apply_state(d: Dictionary) -> void:
 	smuggling.reset()
 	street.reset()
 	roadblocks.reset()
+	heli.reset()
 	wanted.reset()
 	clear_waypoint()
 	hud.hide_big()
@@ -1301,6 +1313,7 @@ func apply_state(d: Dictionary) -> void:
 func _respawn(text: String) -> void:
 	hud.hide_big()
 	roadblocks.reset()
+	heli.reset()
 	wanted.reset()
 	if is_instance_valid(walker):
 		walker.queue_free()

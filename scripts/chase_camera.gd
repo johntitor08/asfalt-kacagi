@@ -5,6 +5,7 @@ extends Node3D
 
 const CAR_PITCH := -0.227  # ~ -13 derece
 
+const PITCH_UP := 1.05  # en çok bu kadar yukarı bakılır (60°): tepedeki helikoptere nişan alınabilsin
 var target: Node3D
 var yaw := 0.0
 var aim_mode := false   # yayayken sağ tık: omuz üstü yakın nişan kamerası
@@ -64,7 +65,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var sens := (0.6 if aim_mode else 1.0) * Settings.mouse_sens
 		yaw -= rel.x * 0.004 * sens
-		_pitch = clampf(_pitch - rel.y * 0.003 * sens, -1.1, 0.5)
+		_pitch = clampf(_pitch - rel.y * 0.003 * sens, -1.1, PITCH_UP)
 		_mouse_idle = 0.0
 
 
@@ -88,7 +89,7 @@ func _process(delta: float) -> void:
 	var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
 	if absf(rx) > 0.2 or absf(ry) > 0.2:
 		yaw -= rx * 2.5 * delta
-		_pitch = clampf(_pitch - ry * 1.5 * delta, -1.1, 0.35)
+		_pitch = clampf(_pitch - ry * 1.5 * delta, -1.1, PITCH_UP)
 		_mouse_idle = 0.0
 	_mouse_idle += delta
 
@@ -122,10 +123,12 @@ func _process(delta: float) -> void:
 		global_position = t.origin + Vector3.UP * lerpf(1.6, 1.55, _aim_k)
 		_cam.fov = lerpf(_cam.fov, lerpf(70.0, 52.0, _aim_k), 1.0 - exp(-delta * 8.0))
 		_arm.spring_length = lerpf(_arm.spring_length, lerpf(4.0, 2.3, _aim_k), 1.0 - exp(-delta * 8.0))
+	if _pitch > 0.0 and not showcase:  # yukarı bakarken (helikoptere nişan) kamera yere ve aracın içine girmesin
+		global_position += Vector3.UP * _pitch * (2.6 if target is Vehicle else 0.5)
 	rotation = Vector3(0.0, yaw, 0.0)
 	_arm.rotation.x = _pitch
 
-	var shoulder := 0.0 if target is Vehicle else _aim_k * 0.75
+	var shoulder := 0.0 if target is Vehicle else maxf(_aim_k * 0.75, clampf((_pitch - 0.25) * 2.2, 0.0, 1.0))  # yukarı bakınca kafa görüşü kapatmasın
 	if _shake > 0.0:
 		_shake = maxf(_shake - delta * 2.0, 0.0)
 		_cam.h_offset = shoulder + randf_range(-1.0, 1.0) * _shake * 0.3
@@ -143,4 +146,4 @@ func aim_ray() -> Array[Vector3]:
 
 ## Hafif geri tepme: kamerayı biraz yukarı kaldırır.
 func kick(amount: float) -> void:
-	_pitch = clampf(_pitch + amount, -1.1, 0.5)
+	_pitch = clampf(_pitch + amount, -1.1, PITCH_UP)

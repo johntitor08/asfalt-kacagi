@@ -3,24 +3,26 @@ extends RefCounted
 ## Atış yardımcıları: mermi ışını, isabetin kime gittiği ve görsel efektler
 ## (mermi izi, namlu alevi, isabet kıvılcımı / kan). Hem oyuncu hem polis kullanır.
 
-const MASK := 1 | 2 | 4  # dünya, araçlar, insanlar
+const MASK := 1 | 2 | 4 | PoliceHeli.LAYER  # dünya, araçlar, insanlar, polis helikopteri
 
 static var _tracer_mat: StandardMaterial3D
 static var _blood_mat: StandardMaterial3D
 
 
 ## from -> to arası ışın. Dönüş: {pos, normal, collider} ya da boş (ıska).
-static func ray(world: World3D, from: Vector3, to: Vector3, exclude: Array[RID]) -> Dictionary:
+static func ray(world: World3D, from: Vector3, to: Vector3, exclude: Array[RID], mask := MASK) -> Dictionary:
 	var q := PhysicsRayQueryParameters3D.create(from, to)
-	q.collision_mask = MASK
+	q.collision_mask = mask
 	q.exclude = exclude
 	return world.direct_space_state.intersect_ray(q)
 
 
 ## İsabeti uygular ve neye denk geldiğini söyler:
-## "ped", "cop", "player", "gang" (ödül avı korumaları ve kaçak: suç sayılmaz), "car", "police_car", "world".
+## "heli" / "heli_kill" (polis helikopteri), "ped", "cop", "player", "gang" (ödül avı korumaları ve kaçak: suç sayılmaz), "car", "police_car", "world".
 static func apply(hit: Dictionary, dmg: float, from: Vector3) -> String:
 	var c: Object = hit.get("collider")
+	if c is Node and (c as Node).has_meta("heli"):
+		return "heli_kill" if ((c as Node).get_meta("heli") as PoliceHeli).take_hit(dmg) else "heli"
 	if c is Gangster or (c is Pedestrian and (c as Node).has_meta("bounty")):
 		(c as Humanoid).take_hit(dmg, from)
 		return "gang"
@@ -44,12 +46,12 @@ static func apply(hit: Dictionary, dmg: float, from: Vector3) -> String:
 
 
 ## Yapay zekâ atışı (polis): isabet şansına göre hedefe ya da yanına ateş eder.
-static func npc_shot(shooter: Node3D, from: Vector3, target: Node3D, chance: float, dmg: float, exclude: Array[RID]) -> void:
+static func npc_shot(shooter: Node3D, from: Vector3, target: Node3D, chance: float, dmg: float, exclude: Array[RID], reach := 70.0) -> void:
 	var aim := target.global_position + Vector3.UP * (1.1 if target is Humanoid else 0.8)
 	if randf() > chance:
 		aim += Vector3(randf_range(-1, 1), randf_range(-0.2, 1.0), randf_range(-1, 1)).normalized() * randf_range(1.0, 2.5)
-	var end := from + (aim - from).normalized() * 70.0
-	var hit := ray(shooter.get_world_3d(), from, end, exclude)
+	var end := from + (aim - from).normalized() * reach
+	var hit := ray(shooter.get_world_3d(), from, end, exclude, MASK & ~PoliceHeli.LAYER)
 	var fx := shooter.get_tree().current_scene
 	var stop: Vector3 = end
 	if not hit.is_empty():

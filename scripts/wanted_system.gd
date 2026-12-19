@@ -17,6 +17,8 @@ const UNITS := [4, 3, 5, 7, 9, 11]  # yıldız başına hedef polis sayısı (0 
 var stars := 0
 var heat := 0.0
 var seen := false
+var ground_seen := false  # yerdeki polis (araç ya da memur) görüyor
+var air_seen := false     # polis helikopteri görüyor (PoliceHeli yazar)
 var unseen_time := 0.0
 var busted_progress := 0.0
 var city: City
@@ -188,6 +190,8 @@ func _physics_process(delta: float) -> void:
 			_crime_cd = 5.0
 			add_heat(1.0, "Polisin önünde aşırı hız yaptın!")
 
+	ground_seen = seen
+	seen = seen or air_seen
 	if stars > 0 and not TargetUtil.is_dead(player):
 		if seen:
 			unseen_time = 0.0

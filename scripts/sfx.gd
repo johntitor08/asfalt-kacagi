@@ -305,6 +305,26 @@ func _build() -> void:
 			th[i] *= 0.6 + 0.4 * sin(TAU * t * (0.9 + k * 0.3) + sin(TAU * t * 0.35) * 3.0)
 		_add("thunder", th, 0.95)
 	_street_sounds(r)
+	_heli_sound(r)
+
+
+## Helikopter döngüsü (4 sn): pervane vuruşları, türbin vınlaması ve hava uğultusu.
+func _heli_sound(r: RandomNumberGenerator) -> void:
+	var beat := Synth.SR / 11  # 11 vuruş/sn
+	var fade := beat / 2       # make_loopable sonu başa bu kadar karıştırıp keser: geriye tam 44 vuruş kalır
+	var b := PackedFloat32Array()
+	b.resize(44 * beat + fade)
+	var wash := Synth.noise(r, 4.0, 0.9)
+	Synth.lowpass(wash, 900.0)
+	for i in b.size():
+		var u := float(i % beat) / beat
+		var t := float(i) / Synth.SR
+		b[i] = wash[i % wash.size()] * (0.35 + 0.65 * exp(-u * 5.0)) * 0.8 + sin(TAU * 612.0 * t) * 0.035 + sin(TAU * 918.0 * t) * 0.02
+	for k in 45:
+		var chop := Synth.noise(r, 0.07, 0.75, 45.0)
+		Synth.mix(chop, Synth.sine(72.0, 0.08, 30.0, -0.4), 0, 1.3, false)
+		Synth.mix(b, chop, k * beat, 0.85 if k % 2 == 0 else 0.7, false)
+	_add("heli", Synth.make_loopable(b, (fade + 0.5) / Synth.SR), 0.8, true)
 
 
 ## Sokak hayatı: miyav, havlama, alkış, top vuruşu ve masada kayan bardak.
