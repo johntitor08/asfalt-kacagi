@@ -75,8 +75,10 @@ func describe(slot: String) -> String:
 
 ## Kayıt neden yapılamaz? ("" = yapılabilir)
 func block_reason() -> String:
-	if game.game_state != "play":
+	if not (game.game_state in ["play", "home"]):
 		return "Şu an kayıt yapılamaz."
+	if game.life.working:
+		return "Mesai sürerken kayıt yapılamaz."
 	if game.wanted.stars > 0:
 		return "Aranırken kayıt yapılamaz. Önce polisi atlat."
 	if game.missions.active:
@@ -158,12 +160,14 @@ func migrate_old(old_path := "user://kayit.cfg") -> void:
 func autosave() -> bool:
 	if save("oto"):
 		game.hud.show_radio("Oyun otomatik kaydedildi")
+		if game.home.inside:
+			game.home.ui.saved()
 		return true
 	return false
 
 
 func _process(delta: float) -> void:
-	if game == null or game.game_state != "play" or get_tree().paused:
+	if game == null or not (game.game_state in ["play", "home"]) or get_tree().paused:
 		return
 	_auto_t += delta
 	if _auto_t >= AUTOSAVE_EVERY:

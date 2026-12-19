@@ -279,6 +279,7 @@ class MapView extends Control:
 			[Smuggling.COLOR, "Kaçak mal (gece) / alıcı"],
 			[Roadblocks.CHECK_COLOR, "Barikat / kontrol noktası"],
 			[PhotoHunt.COLOR, "Fotoğraf: çekilmemiş yer"],
+			[Home.COLOR, "Evin"],
 			[Color(1.0, 1.0, 0.55), "Taksi yolcusu / hedefi"],
 			[Color(0.3, 0.5, 1.0), "Polis"],
 		]
@@ -286,17 +287,17 @@ class MapView extends Control:
 			draw_rect(Rect2(px, y - 12, 12, 12), it[0])
 			draw_rect(Rect2(px, y - 12, 12, 12), Color(0, 0, 0, 0.8), false, 1.5)
 			draw_string(font, Vector2(px + 24, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.92, 0.92, 0.92))
-			y += 18.5
-		y += 16.0
+			y += 17.5
+		y += 10.0
 		draw_string(font, Vector2(px, y), "MAHALLELER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))
-		y += 30.0
+		y += 26.0
 		for d in City.DISTRICTS:
 			draw_rect(Rect2(px, y - 13, 14, 14), d.map)
 			draw_string(font, Vector2(px + 26, y), d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.92, 0.92, 0.92))
 			draw_string(font, Vector2(px + 124, y), d.tag, HORIZONTAL_ALIGNMENT_LEFT, 182, 12, Color(1, 1, 1, 0.55))
 			y += 23.0
 		var help := "Tekerlek / + -: yakınlaştır\nSürükle / WASD: kaydır\nSol tık: hedef noktası koy\nSağ tık: hedef noktasını kaldır\nM / Esc: kapat"
-		var hy := size.y - 150.0
+		var hy := size.y - 124.0
 		for line in help.split("\n"):
 			draw_string(font, Vector2(px, hy), line, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1, 1, 1, 0.6))
-			hy += 22.0
+			hy += 21.0

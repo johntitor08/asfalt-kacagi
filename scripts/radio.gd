@@ -19,6 +19,7 @@ var station := 0          # -1: kapalı
 var in_car := false
 var chase_on := false
 var menu_music := false   # ana menüde Asfalt FM çalar
+var home_music := false   # evde pikap çalarken Bozkır Radyo duyulur
 var car: Vehicle
 var streams: Array = [null, null, null, null]
 var chase_stream: AudioStreamWAV
@@ -201,8 +202,8 @@ func _process(delta: float) -> void:
 	_collect()
 	_air_time += delta
 
-	var st := 0 if menu_music else station
-	var want_radio := (menu_music or in_car) and st >= 0 and streams[st] != null
+	var st := 0 if menu_music else (3 if home_music else station)
+	var want_radio := (menu_music or in_car or home_music) and st >= 0 and streams[st] != null
 	if want_radio and _playing != st:
 		var was_silent := _playing < 0
 		var s: AudioStreamWAV = streams[st]

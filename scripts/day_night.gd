@@ -17,6 +17,7 @@ var env: Environment
 var sky_mat: ProceduralSkyMaterial
 var city: City
 var focus: Node3D
+var rate := 1.0             # evdeyken zaman hızı (Home ayarlar; 0: durur)
 var can_skip := true         # online oyunda saat sunucunundur
 
 var _lights: Array[OmniLight3D] = []
@@ -50,7 +51,7 @@ func clock_text() -> String:
 
 
 func _process(delta: float) -> void:
-	var speed := 24.0 / (DAY_MINUTES * 60.0)
+	var speed := 24.0 / (DAY_MINUTES * 60.0) * rate
 	if skipping():
 		speed *= SKIP_MULT
 	hours = fmod(hours + delta * speed, 24.0)

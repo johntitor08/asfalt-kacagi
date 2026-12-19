@@ -151,7 +151,7 @@ func _refresh_labels() -> void:
 
 func _process(_delta: float) -> void:
 	var h := game.daynight.hours
-	if _last_hours < 0.0 or game.game_state != "play":
+	if _last_hours < 0.0 or not (game.game_state in ["play", "home"]):
 		_last_hours = h
 		return
 	var dh := fposmod(h - _last_hours, 24.0)

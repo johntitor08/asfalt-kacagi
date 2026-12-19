@@ -771,7 +771,8 @@ func _buy(s: Site) -> void:
 		StreetKit.say(s.lead, _any(StreetData.GREET_WANTED), 2.4, ANGRY)
 		game.hud.show_message("%s aranırken sana satış yapmaz!" % String(v.ad))
 		return
-	var full := w.health >= 100.0
+	# karnı aç olan, canı dolu olsa da yer (simidi ise ancak iyice acıkınca; yoksa cebine koyar)
+	var full := w.health >= 100.0 and not game.life.hungry(40.0 if s.sub == "simit" else 80.0)
 	if s.sub == "cicek" and flower:
 		game.hud.show_message("Elinde zaten çiçek var. Bir yayaya ver (E).")
 		return
@@ -795,6 +796,7 @@ func _buy(s: Site) -> void:
 		game.hud.show_message("Simit cebinde (%d/%d). Bir sokak hayvanına verirsen peşine takılır (E)." % [simit, SIMIT_MAX])
 	else:
 		w.health = minf(w.health + float(v.can), 100.0)
+		game.life.ate(float(v.can))
 		game.hud.show_message("%s yedin, can: %d" % [v.mal, roundi(w.health)])
 
 
@@ -822,6 +824,8 @@ func _pet(a: StreetAnimal, food: bool) -> void:
 	_reach("pick", 1.2)
 	a.pet()
 	game.stats["hayvan_sev"] = int(game.stats.get("hayvan_sev", 0)) + 1
+	game.life.fun(8.0, 4.0)
+	game.life.event("hayvan")
 	var nm := animal_name(a)
 	if food and simit > 0:
 		simit -= 1
@@ -861,6 +865,7 @@ func _greet(p: Pedestrian) -> void:
 		p.flee(w.global_position, 3.0)
 		return
 	_reach("yes", 0.7)
+	game.life.fun(2.0, 7.0)
 	if p.posted:
 		_gesture(p, "yes", 1.2)
 	else:

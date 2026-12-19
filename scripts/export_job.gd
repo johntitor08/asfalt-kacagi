@@ -80,7 +80,7 @@ func order_text(sep := ", ") -> String:
 
 func _process(_delta: float) -> void:
 	var h := game.daynight.hours
-	if _last_hours >= 0.0 and game.game_state == "play":
+	if _last_hours >= 0.0 and game.game_state in ["play", "home"]:
 		var dh := fposmod(h - _last_hours, 24.0)
 		if dh > 0.0 and dh < 6.0 and fposmod(DAY_START - _last_hours, 24.0) < dh:
 			new_order()

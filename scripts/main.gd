@@ -19,6 +19,7 @@ extends Node3D
 ##   --street-test / --street-shot : sokak hayatı (satıcılar, müzisyenler, hayvanlar, bardak oyunu) testi / ekran görüntüleri
 ##   --heli-test / --heli-shot : polis helikopteri (takip, ışıldak, saklanma, düşürme) testi / ekran görüntüleri
 ##   --moto-test / --moto-shot : motosiklet (sürüş, yatma, tek teker, makas, düşme, park yerleri) testi / ekran görüntüleri
+##   --life-test / --life-shot : yaşam simülasyonu (ihtiyaçlar, ev, eşyalar, komşular, meslek) testi / ekran görüntüleri
 ##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
 ##   --door-test / --door-shot : insan ve araç modelleri, araçtan inme/binme animasyonu
 ##   --model-test / --model-shot : hazır model paketi (araç gövdesi, tekerlek, boya, insan animasyonları)
@@ -91,6 +92,8 @@ var heli: PoliceHeli
 var smuggling: Smuggling
 var photos: PhotoHunt
 var street: StreetLife
+var life: Life
+var home: Home
 var sfx: Sfx
 var radio: Radio
 var ambience: Ambience
@@ -329,6 +332,14 @@ func _ready() -> void:
 	street.game = self
 	street.city = city
 	add_child(street)
+	life = Life.new()
+	life.game = self
+	add_child(life)
+	home = Home.new()
+	home.game = self
+	home.city = city
+	home.life = life
+	add_child(home)
 	hud.economy = economy
 	hud.missions = missions
 	hud.arsenal = arsenal
@@ -468,6 +479,11 @@ func _ready() -> void:
 		mtt.set("game", self)
 		mtt.set("shot_mode", args.has("--moto-shot"))
 		add_child(mtt)
+	if args.has("--life-test") or args.has("--life-shot"):
+		var lft: Node = load("res://scripts/life_test.gd").new()
+		lft.set("game", self)
+		lft.set("shot_mode", args.has("--life-shot"))
+		add_child(lft)
 	if args.has("--map-test") or args.has("--map-shot"):
 		var mpt: Node = load("res://scripts/map_test.gd").new()
 		mpt.set("game", self)
@@ -1134,7 +1150,7 @@ func _default_stats() -> Dictionary:
 		"drift_rekor": 0, "drift_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
 		"drift_puan": 0, "rampa_atlayis": 0, "kamera_gecis": 0, "kamera_rekor": 0, "kacis": 0, "odul_avi": 0, "odul_kazanc": 0,
 		"hayvan_sev": 0, "bardak_kazanc": 0, "sokak_alis": 0,
-		"moto_rekor": 0, "moto_kazanc": 0, "moto_makas": 0, "moto_teker": 0.0, "moto_dusme": 0,
+		"moto_rekor": 0, "moto_kazanc": 0, "moto_makas": 0, "moto_teker": 0.0, "moto_dusme": 0, "maas": 0,
 		"gunluk": 0, "lastik_patlak": 0, "barikat_gecis": 0, "kacak": 0, "kacak_kazanc": 0, "heli_dusurme": 0, "heli_atlatma": 0, "foto": 0, "foto_cekim": 0}
 
 
@@ -1176,6 +1192,7 @@ func _note_vehicle_type(car: Vehicle) -> void:
 
 func note_mission_complete(type: int, reward: int) -> void:
 	stats["gorev"] += 1
+	life.fun(20.0)
 	stats["gorev_tur"][type] += 1
 	stats["kazanc"] += reward
 	saves.autosave.call_deferred()  # görev kapandıktan sonra
@@ -1248,13 +1265,14 @@ func to_main_menu() -> void:
 	get_tree().paused = false
 	saves.autosave()
 	online.leave()
+	home.leave_now()
 	enter_menu()
 
 
 func quit_game() -> void:
 	print("[game] oyundan cikiliyor (durum: %s)" % game_state)
 	get_tree().paused = false
-	if game_state == "play":
+	if game_state in ["play", "home"]:
 		saves.autosave()
 	get_tree().quit()
 
@@ -1288,6 +1306,7 @@ func capture_state() -> Dictionary:
 		"gunluk": daily.get_state(),
 		"foto": photos.get_state(),
 		"sokak": street.get_state(),
+		"yasam": life.get_state(),
 	}
 	if in_car():
 		d["arac_konum"] = player.global_transform
@@ -1306,6 +1325,7 @@ func capture_state() -> Dictionary:
 
 ## Kaydı (ya da boş sözlükle yeni oyunu) dünyaya uygular. Kovalamaca ve görev sıfırlanır.
 func apply_state(d: Dictionary) -> void:
+	home.reset()
 	game_state = "loading"
 	get_tree().paused = false
 	missions.fail("", true)
@@ -1364,6 +1384,8 @@ func apply_state(d: Dictionary) -> void:
 	daily.set_state(d.get("gunluk", {}))
 	photos.set_state(d.get("foto", []))
 	street.set_state(d.get("sokak", {}))
+	life.set_state(d.get("yasam", null))
+	refresh_look()
 	_last_stars = 0
 	_peak_stars = 0
 	if bool(d.get("aracta", true)):
@@ -1377,6 +1399,12 @@ func apply_state(d: Dictionary) -> void:
 		var pos: Vector3 = city.safe_point(d.get("yaya_konum", _start_transform().origin), true)
 		_spawn_walker(pos + Vector3.UP * 0.2, _walker_health)
 	game_state = "play"
+
+
+## Oyuncunun kıyafeti değişti (gardırop ya da kayıt): araçtaki ve evdeki model de bununla kurulur.
+func refresh_look() -> void:
+	OnFoot.outfit = life.outfit
+	OnFoot._player_style(_player_look)
 
 
 func _respawn(text: String) -> void:
@@ -1403,6 +1431,8 @@ func _physics_process(delta: float) -> void:
 	if not is_instance_valid(t):
 		return
 
+	if game_state == "home":
+		play_time += delta
 	if game_state == "play":
 		play_time += delta
 		if has_waypoint and Vector2(t.global_position.x - waypoint.x, t.global_position.z - waypoint.z).length() < 18.0:
@@ -1425,7 +1455,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	var tips: Array = [_enter_prompt(), street.prompt].filter(func(s: String) -> bool: return s != "")
+	var tips: Array = [_enter_prompt(), street.prompt, home.prompt].filter(func(s: String) -> bool: return s != "")
 	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)

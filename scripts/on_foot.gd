@@ -7,6 +7,8 @@ const RUN := 7.5
 
 var camera: ChaseCamera
 var controls_enabled := true
+var run_k := 1.0  # koşu hızı çarpanı (Life: fitness ve yorgunluk)
+static var outfit := 0  # gardıropta seçilen kıyafet (LifeData.OUTFITS)
 var auto_input := Vector2.ZERO  # testler için
 var strafe := false  # nişan alırken: kameranın baktığı yöne dön, yavaş yürü
 
@@ -39,7 +41,8 @@ static func _player_style(m: HumanModel) -> void:
 	m.long_sleeves = true
 	m.shoe_color = Color(0.15, 0.1, 0.07)
 	m.pants_color = Color(0.16, 0.22, 0.38)
-	m.kenney_id = ModelSet.PLAYER
+	m.kenney_id = LifeData.OUTFITS[outfit][1]
+	m.shirt_color = LifeData.OUTFITS[outfit][2]
 
 
 ## Oyuncunun görünümü: kırmızı ceket, kot pantolon, koyu kısa saç.
@@ -163,7 +166,7 @@ func _physics_process(delta: float) -> void:
 
 	var yaw := camera.yaw if camera else 0.0
 	var dir := Vector3(inp.x, 0.0, inp.y).rotated(Vector3.UP, yaw)
-	var spd := RUN if Input.is_action_pressed("sprint") else WALK
+	var spd := RUN * run_k if Input.is_action_pressed("sprint") else WALK
 	if strafe:
 		spd = 2.6
 	var hv := Vector3(velocity.x, 0.0, velocity.z).lerp(dir * spd, 1.0 - exp(-delta * 10.0))

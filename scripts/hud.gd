@@ -34,6 +34,7 @@ var _prompt: Label
 var _drift: Label
 var _clock: Label
 var _heli: Label
+var _life: Label
 var _weather_lbl: Label
 var _msg: Label
 var _big: Label
@@ -112,6 +113,9 @@ func _ready() -> void:
 	_anchor(_money_delta, Vector2(1, 0), Rect2(-350, 158, 330, 40))
 	_money_delta.modulate.a = 0.0
 
+	_life = _label(root, 18, HORIZONTAL_ALIGNMENT_RIGHT)
+	_anchor(_life, Vector2(1, 0), Rect2(-660, 200, 640, 26))
+	_life.add_theme_color_override("font_color", Color(1.0, 0.8, 0.92))
 	_objective = _label(root, 26, HORIZONTAL_ALIGNMENT_CENTER)
 	_objective.add_theme_color_override("font_color", Color(1.0, 0.92, 0.55))
 	_anchor(_objective, Vector2(0.5, 0), Rect2(-600, 132, 1200, 40))
@@ -184,7 +188,7 @@ func _ready() -> void:
 	_radio.modulate.a = 0.0
 
 	_help = _label(root, 17, HORIZONTAL_ALIGNMENT_LEFT)
-	_help.text = "W/S veya oklar: gaz / fren-geri   A/D: direksiyon   Boşluk: el freni (yayayken zıpla)\nF: araçtan in / araca bin   E: konuş, satın al, hayvan sev   Shift: koş, motosiklette ön tekeri kaldır   Fare: kamera   C: arkaya bak   R: aracı düzelt\nSağ tık: nişan al   Sol tık: ateş et   1-3 / Q: silah seç   R (yayayken): şarjör değiştir\nN / fare tekerleği: radyo istasyonu   H: korna   - / +: müzik sesi   M: harita\nT (basılı): zamanı hızlandır   Backspace: görevi iptal et   Esc / P: menü"
+	_help.text = "W/S veya oklar: gaz / fren-geri   A/D: direksiyon   Boşluk: el freni (yayayken zıpla)\nF: araçtan in / araca bin   E: konuş, satın al, hayvan sev, evine gir   Shift: koş, motosiklette ön tekeri kaldır   Fare: kamera   C: arkaya bak   R: aracı düzelt\nSağ tık: nişan al   Sol tık: ateş et   1-3 / Q: silah seç   R (yayayken): şarjör değiştir\nN / fare tekerleği: radyo istasyonu   H: korna   - / +: müzik sesi   M: harita\nT (basılı): zamanı hızlandır   Backspace: görevi iptal et   Esc / P: menü"
 	_anchor(_help, Vector2(0, 0), Rect2(20, 16, 1100, 145))
 
 
@@ -366,6 +370,8 @@ func _process(delta: float) -> void:
 		_heli.text = game.heli.status_text()
 		_heli.modulate = Color(1.0, 0.4, 0.35) if game.heli.sees else Color(1.0, 0.85, 0.45)
 		blips.append_array(game.photos.blips())
+		blips.append_array(game.home.blips())
+		_life.text = game.life.city_text()
 		if game.online:
 			blips.append_array(game.online.blips())
 		var me: Node3D = game.player if is_instance_valid(game.player) else game.walker

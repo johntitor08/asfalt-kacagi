@@ -149,5 +149,6 @@ func bank() -> void:
 	game.economy.add(money)
 	game.stats["moto_rekor"] = maxi(int(game.stats.get("moto_rekor", 0)), p)
 	game.stats["moto_kazanc"] = int(game.stats.get("moto_kazanc", 0)) + money
+	game.life.fun(6.0)
 	game.hud.show_message("Motosiklet: %s puan → +%s" % [Economy.fmt(p).substr(1), Economy.fmt(money)])
 	print("[moto] %d puan, +%d" % [p, money])

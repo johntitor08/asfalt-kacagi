@@ -66,7 +66,8 @@ func _run() -> void:
 	await _wait(0.3)
 
 	# --- başlangıç
-	game.drift.set_physics_process(false)  # otopilotun drift ödülü para hesabını bozmasın
+	for n: Node in [game.drift, game.cassettes, game.stunts, game.cameras]:  # otopilotun yan ödülleri para hesabını bozmasın
+		n.set_physics_process(false)
 	game.economy.money = 1000
 	_to_giver(0)
 	await _wait(0.5)

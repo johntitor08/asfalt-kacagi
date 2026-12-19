@@ -212,6 +212,7 @@ func show_pause() -> void:
 	visible = true
 	get_tree().paused = true
 	game.hud.visible = false
+	game.home.ui.visible = not game.home.inside
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	_shade.modulate.a = 1.0
 	_title.text = "DURAKLATILDI"
@@ -225,6 +226,11 @@ func hide_menu() -> void:
 
 
 func resume() -> void:
+	if game.home.inside:
+		hide_menu()
+		get_tree().paused = false
+		game.home.resume()
+		return
 	game.start_play()
 
 
@@ -279,7 +285,8 @@ func _pause_root() -> void:
 	if game.online.active:
 		_sub.text += "   ·   %s" % game.online.city_text
 	_button("Devam et", resume)
-	_button("Harita", func() -> void: game.map.open())
+	if not game.home.inside:
+		_button("Harita", func() -> void: game.map.open())
 	_button("Kaydet", _open.bind("save"))
 	_button("Kayıt yükle", _open.bind("load"))
 	_button("Ayarlar", _open.bind("settings"))
@@ -296,7 +303,7 @@ func _pause_root() -> void:
 func stats_text() -> String:
 	var s := game.stats
 	var tur: Array = s.get("gorev_tur", [0, 0, 0, 0])
-	return "İSTATİSTİKLER\n\nOynama süresi: %s\nTamamlanan görev: %d\n    kurye %d · hırsızlık %d · soygun %d · zamana karşı %d\nGörevlerden kazanç: %s\nTaksi seferi: %d   ·   taksiden kazanç: %s\nSokak yarışı: %d   ·   birincilik: %d   ·   kazanç: %s\nİşletme: %d/%d   ·   saatlik gelir: %s   ·   toplam: %s\nİhraç edilen araç: %d   ·   kazanç: %s\nBugünün ihracat listesi: %s\nKayıp kaset: %d/%d   ·   modifiyeye harcanan: %s\nPara nakil: %d soygun, %s   ·   kanunsuz: seviye %d, %s\nDrift rekoru: %s puan   ·   driftten kazanç: %s\nMotosiklet: rekor %s puan   ·   makas: %d   ·   en uzun tek teker: %.1f sn   ·   kazanç: %s\nAtlama rampası: %d/%d   ·   en uzun atlayış: %d m\nKapkaç: %d çanta sahibine, %d kendine   ·   kazanç: %s\nHız kamerası: %d/%d   ·   en yüksek ölçüm: %d km/sa\nÖdül avı: %d kaçak   ·   kazanç: %s   ·   günlük görev: %d\nKaçakçılık: %d teslim, %s   ·   aşılan barikat: %d   ·   albüm: %d/%d\nSokak dostları: %d/%d   ·   sevilen hayvan: %d   ·   bardak oyunu: %s\nÇalınan araç: %d   ·   sürülen türler: %d/%d   ·   yol: %.1f km\nPolis helikopteri: %d kez atlatıldı, %d kez düşürüldü\nYakalanma: %d   ·   hastanelik: %d   ·   hurdaya dönen araç: %d" % [
+	return "İSTATİSTİKLER\n\nOynama süresi: %s\nTamamlanan görev: %d\n    kurye %d · hırsızlık %d · soygun %d · zamana karşı %d\nGörevlerden kazanç: %s\nTaksi seferi: %d   ·   taksiden kazanç: %s\nSokak yarışı: %d   ·   birincilik: %d   ·   kazanç: %s\nİşletme: %d/%d   ·   saatlik gelir: %s   ·   toplam: %s\nİhraç edilen araç: %d   ·   kazanç: %s\nBugünün ihracat listesi: %s\nKayıp kaset: %d/%d   ·   modifiyeye harcanan: %s\nPara nakil: %d soygun, %s   ·   kanunsuz: seviye %d, %s\nDrift rekoru: %s puan   ·   driftten kazanç: %s\nMotosiklet: rekor %s puan   ·   makas: %d   ·   en uzun tek teker: %.1f sn   ·   kazanç: %s\nAtlama rampası: %d/%d   ·   en uzun atlayış: %d m\nKapkaç: %d çanta sahibine, %d kendine   ·   kazanç: %s\nHız kamerası: %d/%d   ·   en yüksek ölçüm: %d km/sa\nÖdül avı: %d kaçak   ·   kazanç: %s   ·   günlük görev: %d\nKaçakçılık: %d teslim, %s   ·   aşılan barikat: %d   ·   albüm: %d/%d\nSokak dostları: %d/%d   ·   sevilen hayvan: %d   ·   bardak oyunu: %s\nEv hayatı: %s   ·   maaş: %s   ·   gerçekleşen istek: %d\nÇalınan araç: %d   ·   sürülen türler: %d/%d   ·   yol: %.1f km\nPolis helikopteri: %d kez atlatıldı, %d kez düşürüldü\nYakalanma: %d   ·   hastanelik: %d   ·   hurdaya dönen araç: %d" % [
 		SaveSystem.fmt_time(game.play_time), int(s.gorev), int(tur[0]), int(tur[1]), int(tur[2]), int(tur[3]),
 		Economy.fmt(int(s.kazanc)), int(s.get("taksi", 0)), Economy.fmt(int(s.get("taksi_kazanc", 0))), int(s.get("yaris", 0)), int(s.get("yaris_birinci", 0)), Economy.fmt(int(s.get("yaris_kazanc", 0))),
 		game.business.owned_count(), Business.LIST.size(), Economy.fmt(game.business.hourly_total(game.daynight.hours)), Economy.fmt(int(s.get("isletme_kazanc", 0))),
@@ -308,7 +315,8 @@ func stats_text() -> String:
 		game.cameras.count(), SpeedCameras.COUNT, int(s.get("kamera_rekor", 0)),
 		int(s.get("odul_avi", 0)), Economy.fmt(int(s.get("odul_kazanc", 0))), int(s.get("gunluk", 0)),
 		int(s.get("kacak", 0)), Economy.fmt(int(s.get("kacak_kazanc", 0))), int(s.get("barikat_gecis", 0)), game.photos.count(), game.photos.total(),
-		game.street.friends.size(), StreetLife.FRIENDS.size(), int(s.get("hayvan_sev", 0)), Economy.fmt(int(s.get("bardak_kazanc", 0))), int(s.calinan), _types_driven(), Vehicle.TYPE_ORDER.size(), float(s.km), int(s.get("heli_atlatma", 0)), int(s.get("heli_dusurme", 0)), int(s.yakalanma), int(s.yaralanma), int(s.hurda)]
+		game.street.friends.size(), StreetLife.FRIENDS.size(), int(s.get("hayvan_sev", 0)), Economy.fmt(int(s.get("bardak_kazanc", 0))),
+		game.life.job_title() if game.life.job != "" else "işsiz", Economy.fmt(int(s.get("maas", 0))), game.life.wishes_done, int(s.calinan), _types_driven(), Vehicle.TYPE_ORDER.size(), float(s.km), int(s.get("heli_atlatma", 0)), int(s.get("heli_dusurme", 0)), int(s.yakalanma), int(s.yaralanma), int(s.hurda)]
 
 
 func _types_driven() -> int:
