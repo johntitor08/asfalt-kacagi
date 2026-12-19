@@ -6,6 +6,7 @@ extends RigidBody3D
 
 signal crashed(other: Node, impact: float)
 signal destroyed
+signal rider_thrown(other: Node, impact: float)  # motosiklet: sürücü düştü (çarpışma ya da geriye devrilme)
 
 const REST := 0.45
 const SPRING_K := 28000.0   # 1200 kg için; kütleyle ölçeklenir
@@ -24,8 +25,9 @@ const TYPES := {
 	"pickup": {"name": "Pikap", "upper": "PİKAP", "mass": 1700.0, "engine": 9800.0, "max": 43.0, "len": 5.0, "wid": 2.05, "wr": 0.42, "wx": 0.88, "wz": 1.65, "steer": 0.5, "grip": 1.42, "dur": 0.8, "pitch": 0.82, "ai": 0.95, "col": Vector4(2.0, 1.4, 5.0, 0.5)},
 	"van": {"name": "Minibüs", "upper": "MİNİBÜS", "mass": 2100.0, "engine": 10800.0, "max": 37.0, "len": 5.2, "wid": 2.1, "wr": 0.38, "wx": 0.9, "wz": 1.8, "steer": 0.48, "grip": 1.38, "dur": 0.75, "pitch": 0.78, "ai": 0.85, "col": Vector4(2.05, 2.0, 5.2, 0.75)},
 	"truck": {"name": "Kamyon", "upper": "KAMYON", "mass": 5200.0, "engine": 27000.0, "max": 31.0, "len": 7.6, "wid": 2.45, "wr": 0.5, "wx": 1.02, "wz": 0.0, "steer": 0.44, "grip": 1.32, "dur": 0.4, "pitch": 0.58, "ai": 0.75, "col": Vector4(2.45, 2.9, 7.6, 1.15)},
+	"moto": {"name": "Motosiklet", "upper": "MOTOSİKLET", "mass": 240.0, "engine": 2700.0, "max": 58.0, "len": 2.05, "wid": 0.78, "wr": 0.31, "wx": 0.2, "wz": 0.7, "steer": 0.5, "grip": 1.65, "dur": 0.75, "pitch": 1.5, "ai": 1.0, "col": Vector4(0.6, 0.9, 2.0, 0.05)},
 }
-const TYPE_ORDER := ["sedan", "hatch", "sport", "taxi", "pickup", "van", "truck"]
+const TYPE_ORDER := ["sedan", "hatch", "sport", "taxi", "pickup", "van", "truck", "moto"]
 const TAXI_YELLOW := Color(0.98, 0.76, 0.08)
 
 # Kurulum (add_child'dan önce ayarlanır)
@@ -73,6 +75,16 @@ var _net_vel := Vector3.ZERO
 var _net_brake := false
 var _spins: Array[Node3D] = []  # tekerlerin yuvarlanan parçaları
 var _roll := 0.0
+
+# Motosiklet: dört ışın iki tekerin iki yanında durur; gövde _balance ile dik tutulur, yatma görüntüdedir.
+const THROW_IMPACT := 7.0     # m/sn: yatay hız bundan çok değişirse sürücü düşer
+const THROW_LANDING := 13.0   # m/sn: bu kadar sert düşüşte de
+const WHEELIE_FLIP := 1.3     # rad: ön teker bundan çok kalkarsa geriye devrilir
+const WHEELIE_POINT := 1.05   # rad: denge noktası; altında ön teker iner, üstünde devrilmeye gider
+var moto: MotoRig
+var wheelie := 0.0            # ön tekerin kalkma açısı (rad)
+var _wheelie_v := 0.0
+var _drag_k := 1.0            # hafif araçta hava ve yuvarlanma direnci (kuvvetler kütleden bağımsız yazılı)
 
 # Kontrol girdileri
 var throttle := 0.0      # -1..1 (eksi: fren / geri vites)
@@ -187,6 +199,8 @@ func puncture(mask: int) -> int:
 	if run_flat() or is_destroyed:
 		return 0
 	mask &= (1 << wheel_pos.size()) - 1
+	if type == "moto":  # iki ışın bir teker
+		mask = (3 if mask & 3 else 0) | (12 if mask & 12 else 0)
 	var fresh := mask & ~flat_mask
 	if fresh == 0:
 		return 0
@@ -238,6 +252,7 @@ func _ready() -> void:
 	_brake = BRAKE_FORCE * k
 	engine_pitch = spec.pitch
 	durability = spec.dur
+	_drag_k = 0.3 if type == "moto" else 1.0
 	wheel_r = spec.wr
 	var wx: float = spec.wx
 	if type == "truck":
@@ -310,7 +325,13 @@ func _build() -> void:
 	add_child(col)
 
 	_body_mat = _mat(body_color, 0.35, 0.3)
-	var model := ModelSet.build_car(self) if ModelSet.kenney else CarModel.build(self, _body_mat)
+	var model: Dictionary
+	if type == "moto":
+		moto = MotoRig.new()
+		add_child(moto)
+		model = moto.build(self)
+	else:
+		model = ModelSet.build_car(self) if ModelSet.kenney else CarModel.build(self, _body_mat)
 	_model = model
 	_paint = model.get("paint", [])
 	var lights: Dictionary = model["lights"]
@@ -341,7 +362,9 @@ func _build() -> void:
 	_head_mat = _glow(Color(1.0, 0.97, 0.85), 2.0)
 	var lamp := Vector3(0.45, 0.15, 0.05)
 	var lamps: Dictionary = model.get("lamps", {})
-	if lamps.get("head", []).size() == 2:  # hazır modelin kendi farlarının üstüne ince parlayan kapak
+	if moto:
+		pass  # lambaları MotoRig koyar
+	elif lamps.get("head", []).size() == 2:  # hazır modelin kendi farlarının üstüne ince parlayan kapak
 		for b: AABB in lamps.head:
 			_add_box(Vector3(b.size.x + 0.02, b.size.y + 0.02, 0.03), Vector3(b.get_center().x, b.get_center().y, b.position.z - 0.005), _head_mat)
 	else:
@@ -359,7 +382,9 @@ func _build() -> void:
 	add_child(_headlight)
 	_brake_mat = _glow(Color(0.9, 0.05, 0.05), 0.6)
 	var bz: float = lights.bz
-	if lamps.get("tail", []).size() == 2:
+	if moto:
+		moto.add_lamps(_head_mat, _brake_mat, _headlight)
+	elif lamps.get("tail", []).size() == 2:
 		for b: AABB in lamps.tail:
 			_add_box(Vector3(b.size.x + 0.02, b.size.y + 0.02, 0.03), Vector3(b.get_center().x, b.get_center().y, b.end.z + 0.005), _brake_mat)
 	else:
@@ -412,6 +437,8 @@ func _build() -> void:
 		ray.add_exception(self)
 		add_child(ray)
 		_rays.append(ray)
+		if moto:
+			continue
 		var pivot := Node3D.new()
 		pivot.position = Vector3(mount.x * (1.1 if type != "truck" else 1.15), mount.y - REST, mount.z)
 		add_child(pivot)
@@ -489,6 +516,8 @@ func _physics_process(delta: float) -> void:
 	var active := controls_enabled and not is_destroyed
 	var thr := throttle if active else 0.0
 	var st := steer_input if active else 0.0
+	if wheelie > 0.1:
+		st *= 0.4  # ön teker havada: yalnızca ağırlık aktararak döner
 	var hb := handbrake and active
 
 	var sens := steer_sens
@@ -527,6 +556,9 @@ func _physics_process(delta: float) -> void:
 	var power := clampf((1.0 - absf(forward_speed) / top) * power_curve, 0.0, 1.0)
 	if nitro_active:
 		drive *= NITRO_PUSH
+	if moto:
+		_update_wheelie(delta, thr, active)
+		_balance(up, fwd)
 	var nw := wheel_pos.size()
 	var mpw := mass / nw
 	var spring_k := _spring_k * 4.0 / nw
@@ -573,9 +605,12 @@ func _physics_process(delta: float) -> void:
 			if brk > 0.0:
 				var bf := _brake * brake_mult / nw * brk * (1.0 - 0.3 * Weather.wet)
 				f_lon -= clampf(lon_v * mpw * 10.0, -bf, bf)
-			f_lon -= lon_v * (8.0 + (FLAT_DRAG if flat else 0.0))
+			f_lon -= lon_v * (8.0 + (FLAT_DRAG if flat else 0.0)) * _drag_k
 			# Kuvveti ağırlık merkezi yüksekliğinde uygula: virajda takla atmasın.
 			apply_force(wr * f_lat + wf * f_lon, offset - up * 0.2)
+		if moto:
+			moto.susp[0 if front else 1] = dist + (0.06 if flat else 0.0)
+			continue
 		var w := _wheels[i]
 		w.position.y = mount.y - dist - (0.08 if flat else 0.0)  # patlak lastik yere gömük görünür
 		if front:
@@ -584,9 +619,9 @@ func _physics_process(delta: float) -> void:
 	if sens > 0.0:
 		_yaw_assist(sens, up, right, grip)
 
-	apply_central_force(-linear_velocity * spd * 0.35)
+	apply_central_force(-linear_velocity * spd * 0.35 * _drag_k)
 	if grounded_wheels > 0:
-		apply_central_force(-up * spd * spd * 1.2)
+		apply_central_force(-up * spd * spd * 1.2 * _drag_k)
 
 	if type == "truck" or type == "van":
 		apply_central_force(-linear_velocity * spd * 0.25)  # büyük gövde: daha çok hava direnci
@@ -608,6 +643,41 @@ func _physics_process(delta: float) -> void:
 		if fw >= 0:
 			_sparks.position = wheel_pos[fw] + Vector3(0, -FLAT_REST - wheel_r + 0.25, 0)
 	_prev_vel = linear_velocity
+
+
+## Motosikleti dik tutar: gövdenin yana yatışını, bastığı zeminin eğimine (havada düşeye) çeker.
+func _balance(up: Vector3, fwd: Vector3) -> void:
+	var want := Vector3.ZERO
+	for ray in _rays:
+		if ray.is_colliding():
+			want += ray.get_collision_normal()
+	want = want.normalized() if want.length() > 0.5 else Vector3.UP
+	var err := atan2(up.cross(want).dot(fwd), up.dot(want))
+	var inv: Vector3 = get_inverse_inertia_tensor() * fwd
+	apply_torque(fwd * (err * 90.0 - angular_velocity.dot(fwd) * 16.0) / maxf(inv.dot(fwd), 0.000001))
+
+
+## Ön tekeri kaldırma (Shift + gaz): basılı tutunca kalkar, bırakınca iner. Denge noktasını geçip
+## basılı tutmaya devam edersen geriye devrilir.
+func _update_wheelie(delta: float, thr: float, active: bool) -> void:
+	var rear_down := _rays[2].is_colliding() or _rays[3].is_colliding()
+	var pull := active and nitro_on and thr > 0.3 and forward_speed > 4.0 and rear_down and is_instance_valid(driver) and not driver.is_queued_for_deletion()
+	var acc := -5.0 * (1.0 - wheelie / WHEELIE_POINT)
+	if pull:
+		acc += 7.0
+	if thr < -0.05 or not active or forward_speed < 2.5:
+		acc -= 9.0
+	_wheelie_v += (acc - _wheelie_v * 2.6) * delta
+	wheelie += _wheelie_v * delta
+	if wheelie <= 0.0:
+		if _wheelie_v < -0.9 and forward_speed > 3.0:
+			Sfx.play("crash_light", global_position, -14.0, 1.3, 6.0)
+		wheelie = 0.0
+		_wheelie_v = maxf(_wheelie_v, 0.0)
+	elif wheelie > WHEELIE_FLIP:
+		wheelie = 0.0
+		_wheelie_v = 0.0
+		rider_thrown.emit.call_deferred(null, maxf(forward_speed * 0.6, 6.0))
 
 
 ## Anlık hız. Kinematik (online) araçta fizik motorunun hızı yerine ağdan gelen hız kullanılır.
@@ -639,6 +709,12 @@ func apply_net(s: Dictionary) -> void:
 	siren_on = flags & NetState.SIREN != 0
 	health = float(s.health)
 	_steer = float(s.steer) * float(spec.steer)
+	if moto:
+		wheelie = move_toward(wheelie, 0.75 if flags & NetState.WHEELIE != 0 else 0.0, 0.04)
+		for i in _rays.size():
+			_rays[i].force_raycast_update()
+			if _rays[i].is_colliding():
+				moto.susp[0 if i < 2 else 1] = maxf(_rays[i].global_position.distance_to(_rays[i].get_collision_point()) - wheel_r, 0.0)
 	for i in _wheels.size():
 		var ray := _rays[i]
 		ray.force_raycast_update()
@@ -730,6 +806,8 @@ func door_amount() -> float:
 
 ## Koltuktaki insanın ayak tabanı orijininin yerel konumu (oturma pozunda kalça koltuğa gelir).
 func seat_local(passenger := false) -> Vector3:
+	if moto and ModelSet.kenney:  # hazır karakterin bacakları kısa: kalçası yerden 0.45 m'de
+		return (seat2_pos if passenger else seat_pos) - Vector3(0, 0.45, 0)
 	return (seat2_pos if passenger else seat_pos) - Vector3(0, 0.92, 0)
 
 
@@ -775,6 +853,11 @@ func seat_officers(n: int) -> void:
 
 
 func _seat_model(look: HumanModel, rng: RandomNumberGenerator, passenger: bool) -> HumanModel:
+	if moto:
+		var r := HumanModel.rider(look, rng)
+		r.position = seat_local(passenger) - Vector3(0, moto.position.y, 0)
+		moto.add_child(r)
+		return r
 	var m := HumanModel.seated(look, rng)
 	m.leg_l.visible = false  # bacaklar gövdenin içinde kalır
 	m.leg_r.visible = false
@@ -799,7 +882,7 @@ func _update_cabin(delta: float) -> void:
 	var st := _steer / maxf(float(spec.steer), 0.1)
 	if _steer_wheel:
 		_steer_wheel.rotation.y = -st * 2.2
-	if is_instance_valid(driver) and absf(st - _pose_steer) > 0.04:
+	if moto == null and is_instance_valid(driver) and absf(st - _pose_steer) > 0.04:
 		_pose_steer = st
 		driver.walk_pose(0.0, 0.0)
 		driver.seat_pose(1.0, st)
@@ -844,9 +927,12 @@ func place(t: Transform3D) -> void:
 func _on_body_entered(other: Node) -> void:
 	if remote:
 		return
-	var dv := (_prev_vel - linear_velocity).length()
+	var diff := _prev_vel - linear_velocity
+	var dv := diff.length()
 	if dv < 2.0:
 		return
+	if moto and is_instance_valid(driver) and (Vector2(diff.x, diff.z).length() > THROW_IMPACT or absf(diff.y) > THROW_LANDING):
+		rider_thrown.emit.call_deferred(other, dv)
 	take_damage(maxf(dv - 4.0, 0.0) * 2.2 * damage_scale * durability)
 	crashed.emit(other, dv)
 

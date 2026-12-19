@@ -274,6 +274,7 @@ class MapView extends Control:
 			[Snatch.COLOR, "Kapkaç: hırsız / çanta"],
 			[StuntJumps.COLOR, "Atlama rampası"],
 			[SpeedCameras.COLOR, "Hız kamerası"],
+			[MotoPark.COLOR, "Park hâlinde motosiklet"],
 			[Bounty.COLOR, "Ödül avı: büro / kaçak"],
 			[Smuggling.COLOR, "Kaçak mal (gece) / alıcı"],
 			[Roadblocks.CHECK_COLOR, "Barikat / kontrol noktası"],

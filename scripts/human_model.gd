@@ -67,6 +67,8 @@ var _arm_l_rest := Quaternion.IDENTITY
 var _left_set := false
 var _seat_k := 0.0
 var emote := ""              # dururken oynayan hareket (EMOTES): sokak hayatı insanları
+var ride := false            # motosiklet sürücüsü: bacaklar iki yanda, kollar gidonda, gövde öne eğik
+var _ride_lean := 0.0
 var _gun_q := Quaternion.IDENTITY
 var _gun_q_set := false
 
@@ -306,6 +308,9 @@ func _update_anim(delta: float) -> void:
 	_anim.speed_scale = spd
 	_anim.advance(delta)
 	var seated := nm == "drive"
+	if ride:
+		_ride_bones()
+		return
 	var aim := _want_aim and not seated
 	if aim:  # sağ kol yandan (-X) öne (+Z) döner; paketin "holding-right" pozu da Y ekseninde döndürür
 		_skel.set_bone_pose_rotation(_arm_bone, Quaternion(Vector3.UP, 1.45) * _arm_rest)
@@ -320,6 +325,28 @@ func _update_anim(delta: float) -> void:
 		_skel.set_bone_pose_rotation(_arm_l_bone, _arm_l_rest)
 	_left_set = left
 	_place_gun(aim, seated)
+
+
+## Hazır karakterin motosiklet pozu ("drive" animasyonunun üstüne yazılır). Kemik uzayı: +Z ön, +X sol.
+func _ride_bones() -> void:
+	var rest := func(b: String) -> Quaternion: return _skel.get_bone_rest(_skel.find_bone(b)).basis.get_rotation_quaternion()
+	var put := func(b: String, e: Vector3) -> void:
+		_skel.set_bone_pose_rotation(_skel.find_bone(b), Quaternion.from_euler(e) * (rest.call(b) as Quaternion))
+	var root := _skel.find_bone("root")
+	_skel.set_bone_pose_position(root, _skel.get_bone_rest(root).origin)
+	put.call("torso", Vector3(0.3, 0.0, 0.0))
+	put.call("head", Vector3(-0.25, 0.0, _ride_lean * 0.45))
+	put.call("leg-left", Vector3(-0.75, 0.0, 0.5))
+	put.call("leg-right", Vector3(-0.75, 0.0, -0.5))
+	put.call("arm-left", Vector3(0.0, -1.2, -0.1))
+	put.call("arm-right", Vector3(0.0, 1.2, 0.1))
+
+
+## Motosikletin yatışı: sürücü başını ufka doğru düz tutar.
+func ride_lean(l: float) -> void:
+	_ride_lean = l
+	if not _kn and head:
+		head.rotation.z = -l * 0.45
 
 
 ## Silahı sağ ele koyar ve karakterin baktığı yöne hizalar. Nişanda namlu düz ileri, taşırken
@@ -433,6 +460,39 @@ static func seated(look_from: HumanModel = null, rng: RandomNumberGenerator = nu
 	m.walk_pose(0.0, 0.0)
 	m.seat_pose(1.0)
 	return m
+
+
+## Motosiklet sürücüsü: kasklı, gidona uzanmış.
+static func rider(look_from: HumanModel = null, rng: RandomNumberGenerator = null) -> HumanModel:
+	var m := seated(look_from, rng)
+	m.ride = true
+	var c := m.shirt_color.lerp(Color(0.1, 0.1, 0.12), 0.35)
+	if m._kn:
+		var att := BoneAttachment3D.new()
+		att.bone_name = "head"
+		m._skel.add_child(att)
+		var hm := m._kn.find_child("head-mesh", true, false) as MeshInstance3D
+		if hm:
+			hm.visible = false  # iri kafa ve saç kaska sığmaz: yerine kask görünür
+		m._helmet(att, Vector3(0.0, 0.165, 0.0), 0.2, 1.0, c)
+		m._ride_bones()
+	else:
+		m.head.rotation.x = 0.1
+		m._helmet(m.head, Vector3(0.0, 0.14, 0.0), 0.165, -1.0, c)
+		for lg: Array in [[m.leg_l, m.knee_l, -1.0], [m.leg_r, m.knee_r, 1.0]]:
+			(lg[0] as Node3D).rotation = Vector3(1.05, 0.0, float(lg[2]) * 0.3)
+			(lg[1] as Node3D).rotation.x = -1.35
+		for ar: Array in [[m.arm_l, m.elbow_l, -1.0], [m.arm_r, m.elbow_r, 1.0]]:
+			(ar[0] as Node3D).rotation = Vector3(1.0, 0.0, float(ar[2]) * 0.18)
+			(ar[1] as Node3D).rotation.x = 0.35
+	return m
+
+
+## Kask: küre ve koyu vizör. fwd: yüzün baktığı Z yönü.
+func _helmet(parent: Node3D, pos: Vector3, r: float, fwd: float, c: Color) -> void:
+	_part(parent, _mesh("sph", r, r * 2.05), pos, c)
+	_part(parent, _mesh("sph", r * 0.93, r * 1.0), pos + Vector3(0.0, r * 0.12, fwd * r * 0.16), Color(0.05, 0.06, 0.08))
+	_part(parent, _mesh("box", r * 1.1, r * 0.3, r * 0.5), pos + Vector3(0.0, -r * 0.68, fwd * r * 0.55), c.darkened(0.35))  # çenelik
 
 
 ## Bütün parçaları verilen uzaklıktan sonra çizmez ve gölge düşürmez (araç içindeki modeller).

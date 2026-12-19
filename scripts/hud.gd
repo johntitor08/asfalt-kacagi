@@ -184,7 +184,7 @@ func _ready() -> void:
 	_radio.modulate.a = 0.0
 
 	_help = _label(root, 17, HORIZONTAL_ALIGNMENT_LEFT)
-	_help.text = "W/S veya oklar: gaz / fren-geri   A/D: direksiyon   Boşluk: el freni (yayayken zıpla)\nF: araçtan in / araca bin   E: konuş, satın al, hayvan sev   Shift: koş   Fare: kamera   C: arkaya bak   R: aracı düzelt\nSağ tık: nişan al   Sol tık: ateş et   1-3 / Q: silah seç   R (yayayken): şarjör değiştir\nN / fare tekerleği: radyo istasyonu   H: korna   - / +: müzik sesi   M: harita\nT (basılı): zamanı hızlandır   Backspace: görevi iptal et   Esc / P: menü"
+	_help.text = "W/S veya oklar: gaz / fren-geri   A/D: direksiyon   Boşluk: el freni (yayayken zıpla)\nF: araçtan in / araca bin   E: konuş, satın al, hayvan sev   Shift: koş, motosiklette ön tekeri kaldır   Fare: kamera   C: arkaya bak   R: aracı düzelt\nSağ tık: nişan al   Sol tık: ateş et   1-3 / Q: silah seç   R (yayayken): şarjör değiştir\nN / fare tekerleği: radyo istasyonu   H: korna   - / +: müzik sesi   M: harita\nT (basılı): zamanı hızlandır   Backspace: görevi iptal et   Esc / P: menü"
 	_anchor(_help, Vector2(0, 0), Rect2(20, 16, 1100, 145))
 
 
@@ -300,6 +300,9 @@ func _process(delta: float) -> void:
 	if game and game.drift:
 		_drift.text = game.drift.label_text()
 		_drift.modulate.a = 1.0 if game.drift.drifting else 0.6
+		if game.tricks.points >= 1.0:  # motosiklet hareketleri aynı yerde gösterilir
+			_drift.text = game.tricks.label_text()
+			_drift.modulate.a = 1.0 if game.tricks.active else 0.6
 	if economy:
 		_money.text = Economy.fmt(economy.money)
 	blips = []
@@ -354,6 +357,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.vigilante.blips())
 		blips.append_array(game.snatch.blips())
 		blips.append_array(game.stunts.blips())
+		blips.append_array(game.moto_park.blips())
 		blips.append_array(game.cameras.blips())
 		blips.append_array(game.bounty.blips())
 		blips.append_array(game.smuggling.blips())

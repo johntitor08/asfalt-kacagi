@@ -107,6 +107,16 @@ func spawn_fleeing(pos: Vector3, from: Vector3) -> void:
 	p.flee(from, 6.0)
 
 
+## Motosikletinden düşen sürücü: savrulur, kalkınca kaçar.
+func spawn_thrown(pos: Vector3, bike: Vehicle, vel: Vector3, damage: float) -> Pedestrian:
+	var p := _make(Vector2i.ZERO, 0, 1)
+	_add(p, pos)
+	p._resnap()
+	p.flee(bike.global_position, 6.0)
+	p.tumble(bike, vel, damage)
+	return p
+
+
 func _on_knocked(by: Vehicle, speed: float, p: Pedestrian) -> void:
 	pedestrian_hit.emit(by, speed)
 	for o in peds:

@@ -10,7 +10,7 @@ const SPOT := [Vector2i(16, 4), Vector2i(16, 5)]  # rıhtım yolu, gemi bordası
 const ORDER_SIZE := 3
 const DAY_START := 6.0
 const BONUS := 1500
-const PRICES := {"sedan": 700, "hatch": 500, "sport": 1500, "taxi": 650, "pickup": 900, "van": 1000, "truck": 1800}
+const PRICES := {"sedan": 700, "hatch": 500, "sport": 1500, "taxi": 650, "pickup": 900, "van": 1000, "truck": 1800, "moto": 600}
 
 var game: Game
 var city: City

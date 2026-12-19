@@ -18,6 +18,7 @@ extends Node3D
 ##   --road-test / --road-shot : polis barikatı, çivili şerit, gece kaçakçılığı ve fotoğraf avı testi / ekran görüntüleri
 ##   --street-test / --street-shot : sokak hayatı (satıcılar, müzisyenler, hayvanlar, bardak oyunu) testi / ekran görüntüleri
 ##   --heli-test / --heli-shot : polis helikopteri (takip, ışıldak, saklanma, düşürme) testi / ekran görüntüleri
+##   --moto-test / --moto-shot : motosiklet (sürüş, yatma, tek teker, makas, düşme, park yerleri) testi / ekran görüntüleri
 ##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
 ##   --door-test / --door-shot : insan ve araç modelleri, araçtan inme/binme animasyonu
 ##   --model-test / --model-shot : hazır model paketi (araç gövdesi, tekerlek, boya, insan animasyonları)
@@ -40,13 +41,13 @@ const START_FROM := Vector2i(5, 5)
 const START_TO := Vector2i(6, 5)
 const ENTER_RANGE := 3.8
 const START_COLOR := Color(0.85, 0.12, 0.1)
-## Mahalleye göre trafik araç türü ağırlıkları (sedan, kompakt, spor, taksi, pikap, minibüs, kamyon).
+## Mahalleye göre trafik araç türü ağırlıkları (sedan, kompakt, spor, taksi, pikap, minibüs, kamyon, motosiklet).
 const TRAFFIC_MIX := [
-	[30, 20, 8, 25, 4, 10, 3],   # Merkez
-	[20, 30, 2, 20, 10, 20, 0],  # Eski Çarşı
-	[15, 5, 1, 2, 20, 22, 35],   # Liman
-	[15, 5, 1, 2, 25, 20, 32],   # Sanayi
-	[30, 30, 10, 5, 15, 10, 0],  # Yeşiltepe
+	[30, 20, 8, 25, 4, 10, 3, 14],   # Merkez
+	[20, 30, 2, 20, 10, 20, 0, 18],  # Eski Çarşı
+	[15, 5, 1, 2, 20, 22, 35, 5],   # Liman
+	[15, 5, 1, 2, 25, 20, 32, 5],   # Sanayi
+	[30, 30, 10, 5, 15, 10, 0, 12],  # Yeşiltepe
 ]
 const SPORT_COLORS := [Color(0.85, 0.08, 0.08), Color(0.95, 0.8, 0.1), Color(0.35, 0.85, 0.2), Color(0.1, 0.3, 0.85), Color(0.95, 0.45, 0.05), Color(0.1, 0.1, 0.1)]
 const VAN_COLORS := [Color(0.95, 0.95, 0.95), Color(0.95, 0.75, 0.1), Color(0.75, 0.75, 0.78), Color(0.2, 0.35, 0.6)]
@@ -79,6 +80,8 @@ var cash_van: CashVan
 var vigilante: Vigilante
 var stunts: StuntJumps
 var drift: Drift
+var tricks: MotoTricks
+var moto_park: MotoPark
 var snatch: Snatch
 var bounty: Bounty
 var cameras: SpeedCameras
@@ -284,6 +287,14 @@ func _ready() -> void:
 	drift = Drift.new()
 	drift.game = self
 	add_child(drift)
+	tricks = MotoTricks.new()
+	tricks.game = self
+	add_child(tricks)
+	moto_park = MotoPark.new()
+	moto_park.game = self
+	moto_park.city = city
+	moto_park.enabled = not test_mode  # eski testlerin yollarına araç koymasın
+	add_child(moto_park)
 	snatch = Snatch.new()
 	snatch.game = self
 	add_child(snatch)
@@ -452,6 +463,11 @@ func _ready() -> void:
 		hlt.set("game", self)
 		hlt.set("shot_mode", args.has("--heli-shot"))
 		add_child(hlt)
+	if args.has("--moto-test") or args.has("--moto-shot"):
+		var mtt: Node = load("res://scripts/moto_test.gd").new()
+		mtt.set("game", self)
+		mtt.set("shot_mode", args.has("--moto-shot"))
+		add_child(mtt)
 	if args.has("--map-test") or args.has("--map-shot"):
 		var mpt: Node = load("res://scripts/map_test.gd").new()
 		mpt.set("game", self)
@@ -689,6 +705,9 @@ func _spawn_ai_car(info: Dictionary, police: bool) -> Vehicle:
 				car.body_color = SPORT_COLORS[rng.randi() % SPORT_COLORS.size()]
 			"van":
 				car.body_color = VAN_COLORS[rng.randi() % VAN_COLORS.size()]
+			"moto":
+				car.body_color = SPORT_COLORS[rng.randi() % SPORT_COLORS.size()]
+				car.rider_thrown.connect(_on_ai_thrown.bind(car))
 			"truck":
 				car.body_color = TRUCK_COLORS[rng.randi() % TRUCK_COLORS.size()]
 			"taxi":
@@ -770,6 +789,8 @@ func _take_control(car: Vehicle) -> void:
 	car.add_child(PlayerController.new())
 	car.crashed.connect(_on_player_crashed)
 	car.destroyed.connect(_on_player_destroyed)
+	if car.moto:
+		car.rider_thrown.connect(_on_player_thrown)
 	abandoned.erase(car)
 	_set_target(car)
 	radio.enter_car(car)
@@ -785,6 +806,8 @@ func _release_control() -> void:
 		car.crashed.disconnect(_on_player_crashed)
 	if car.destroyed.is_connected(_on_player_destroyed):
 		car.destroyed.disconnect(_on_player_destroyed)
+	if car.rider_thrown.is_connected(_on_player_thrown):
+		car.rider_thrown.disconnect(_on_player_thrown)
 	car.controls_enabled = false  # sürücüsüz araç el frenini çeker
 	car.set_driver(null)
 	car.throttle = 0.0
@@ -883,17 +906,7 @@ func _try_enter() -> bool:
 	if car.ai:
 		stats["calinan"] += 1
 		var was_police := car.is_police
-		traffic.release(car)
-		wanted.release(car)
-		var ai_node := car.ai
-		car.remove_child(ai_node)
-		ai_node.queue_free()
-		car.ai = null
-		car.siren_on = false
-		car.controls_enabled = false  # binene kadar fren
-		car.throttle = 0.0
-		car.set_driver(null)
-		car.set_rider(null)
+		_strip_ai(car)
 		if was_police:
 			wanted.add_heat(2.0, "Polis aracı çaldın!")
 		else:
@@ -910,6 +923,56 @@ func _try_enter() -> bool:
 	walker.play_enter(car, door_pos)
 	walker.car_anim_done.connect(_on_enter_anim_done.bind(car), CONNECT_ONE_SHOT)
 	return true
+
+
+## Yapay zekâ sürücüsünü araçtan ayırır: araç boş ve frenli kalır.
+func _strip_ai(car: Vehicle) -> void:
+	traffic.release(car)
+	wanted.release(car)
+	var ai_node := car.ai
+	car.remove_child(ai_node)
+	ai_node.queue_free()
+	car.ai = null
+	car.siren_on = false
+	car.controls_enabled = false  # binene kadar fren
+	car.throttle = 0.0
+	car.set_driver(null)
+	car.set_rider(null)
+
+
+## Motosikletten düşme: oyuncu yere savrulur, kask başını korur; canı çarpmanın şiddetine göre azalır.
+func _on_player_thrown(_other: Node, impact: float) -> void:
+	var car := player
+	if not is_instance_valid(car) or car.moto == null or car.is_destroyed or game_state != "play":
+		return
+	stats["moto_dusme"] = int(stats.get("moto_dusme", 0)) + 1
+	var fwd := -car.global_basis.z
+	var vel := (car.linear_velocity + car._prev_vel) * 0.4 + fwd * minf(impact, 14.0) * 0.35 + Vector3.UP * 4.0
+	var pos := car.global_position + Vector3.UP * 0.35
+	tricks.lose("Düştün!")
+	sfx.horn_player.stop()
+	_release_control()
+	car.moto.fall()
+	_spawn_walker(pos, _walker_health)
+	walker.tumble(car, vel, clampf((impact - 5.0) * 2.6, 4.0, 70.0))
+	_walker_health = maxf(walker.health, 1.0)
+	audio.crash(maxf(impact, 9.0))
+	camera.add_shake(0.8)
+	hud.show_message("Motosikletten düştün!")
+	print("[moto] dustu: darbe %.1f, can %d" % [impact, roundi(walker.health)])
+
+
+## Trafikteki motosikletli düştü: yerde kalır, sonra kalkıp kaçar; motosiklet yolda kalır.
+func _on_ai_thrown(other: Node, impact: float, car: Vehicle) -> void:
+	if car.ai == null or car.is_destroyed:
+		return
+	_strip_ai(car)
+	car.moto.fall()
+	abandoned.append(car)
+	var vel := car.linear_velocity * 0.5 + Vector3.UP * 3.5
+	peds.spawn_thrown(car.global_position + Vector3.UP * 0.35, car, vel, clampf((impact - 5.0) * 2.0, 2.0, 60.0))
+	if other != null and other == player:
+		wanted.add_heat(0.4, "Motosikletliyi devirdin!")
 
 
 func _on_enter_anim_done(_kind: String, ok: bool, car: Vehicle) -> void:
@@ -933,9 +996,11 @@ func _enter_prompt() -> String:
 	if car == null:
 		return ""
 	if car.ai == null:
-		return "F: Araca bin"
+		return "F: Motosiklete bin" if car.moto else "F: Araca bin"
 	if car.is_police:
 		return "F: Polis aracını çal (+2 yıldız)"
+	if car.moto:
+		return "F: Motosikleti çal"
 	return "F: Aracı çal"
 
 
@@ -1069,6 +1134,7 @@ func _default_stats() -> Dictionary:
 		"drift_rekor": 0, "drift_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
 		"drift_puan": 0, "rampa_atlayis": 0, "kamera_gecis": 0, "kamera_rekor": 0, "kacis": 0, "odul_avi": 0, "odul_kazanc": 0,
 		"hayvan_sev": 0, "bardak_kazanc": 0, "sokak_alis": 0,
+		"moto_rekor": 0, "moto_kazanc": 0, "moto_makas": 0, "moto_teker": 0.0, "moto_dusme": 0,
 		"gunluk": 0, "lastik_patlak": 0, "barikat_gecis": 0, "kacak": 0, "kacak_kazanc": 0, "heli_dusurme": 0, "heli_atlatma": 0, "foto": 0, "foto_cekim": 0}
 
 
@@ -1104,7 +1170,8 @@ func _note_vehicle_type(car: Vehicle) -> void:
 		for k in Vehicle.TYPE_ORDER:
 			if seen.has(k):
 				known += 1
-		hud.show_message("Yeni araç türü: %s  (%d/%d)" % ["Polis aracı" if car.is_police else car.type_name(), known, Vehicle.TYPE_ORDER.size()])
+		var tip := "  ·  Shift + gaz: ön tekeri kaldır" if car.moto else ""
+		hud.show_message("Yeni araç türü: %s  (%d/%d)" % ["Polis aracı" if car.is_police else car.type_name(), known, Vehicle.TYPE_ORDER.size()] + tip)
 
 
 func note_mission_complete(type: int, reward: int) -> void:
@@ -1248,6 +1315,8 @@ func apply_state(d: Dictionary) -> void:
 	cash_van.reset()
 	snatch.reset()
 	drift.reset()
+	tricks.reset()
+	moto_park.reset()
 	bounty.reset()
 	smuggling.reset()
 	street.reset()

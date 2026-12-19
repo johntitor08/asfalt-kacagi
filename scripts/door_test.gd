@@ -100,6 +100,9 @@ func _run() -> void:
 		else:
 			ok = ok and car.driver == null
 			drv = "kapali kabin"
+		if car.moto:  # kapısı ve tavanı yok: sürücü seleye oturur
+			ok = car.door == null and seat_in and is_instance_valid(car.driver)
+			drv = "motosiklet"
 		_check(ok, "%s: kapi, koltuk ve surucu (%s, %d parca)" % [car.type_name(), drv, _meshes(car)])
 
 	# --- inme animasyonu (sedan)

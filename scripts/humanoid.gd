@@ -30,6 +30,7 @@ var _arm_r: Node3D
 var _phase := 0.0
 var _down_t := 0.0
 var _hit_cd := 0.0
+var _bike: Vehicle        # düştüğü motosiklet
 var _pose_tween: Tween
 var _gun: GunModel
 var _gun_kind := -1
@@ -175,7 +176,8 @@ func check_vehicle_hits(delta: float) -> void:
 		if vel.length() < 4.0 or v.global_position.distance_squared_to(probe) > 16.0:
 			continue
 		var local := v.global_transform.affine_inverse() * probe
-		if absf(local.x) < 1.35 and absf(local.z) < 2.6 and absf(local.y) < 1.8:
+		var half := Vector2(1.35, 2.6) if v.moto == null else Vector2(0.75, 1.35)
+		if absf(local.x) < half.x and absf(local.z) < half.y and absf(local.y) < 1.8:
 			knock_down(v, vel)
 			return
 
@@ -191,6 +193,24 @@ func knock_down(v: Vehicle, vel: Vector3) -> void:
 	_set_pose(true)
 	_on_knocked(v)
 	knocked.emit(v, vel.length())
+	if health <= 0.0 and not is_destroyed:
+		health = 0.0
+		is_destroyed = true
+		died.emit()
+
+
+## Motosikletten düşme: verilen hızla savrulur, yerde yatar ve kalkar. Kalkana dek motosiklete takılmaz.
+func tumble(bike: Vehicle, vel: Vector3, damage: float) -> void:
+	is_down = true
+	_down_t = 2.2
+	_hit_cd = 3.0
+	velocity = vel
+	_bike = bike
+	add_collision_exception_with(bike)
+	if Vector2(vel.x, vel.z).length() > 0.5:
+		_visual.rotation.y = atan2(-vel.x, -vel.z)
+	_set_pose(true)
+	health -= damage
 	if health <= 0.0 and not is_destroyed:
 		health = 0.0
 		is_destroyed = true
@@ -249,5 +269,8 @@ func update_down(delta: float) -> bool:
 		_down_t -= delta
 		if _down_t <= 0.0:
 			is_down = false
+			if is_instance_valid(_bike):
+				remove_collision_exception_with(_bike)
+			_bike = null
 			_set_pose(false)
 	return true

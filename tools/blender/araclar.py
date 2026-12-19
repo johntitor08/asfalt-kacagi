@@ -654,4 +654,5 @@ def main():
             preview(os.path.join(PREVIEW, name))
 
 
-main()
+if __name__ == "__main__":  # motosiklet.py bu dosyanın yardımcılarını kullanır
+    main()

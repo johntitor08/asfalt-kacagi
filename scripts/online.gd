@@ -224,6 +224,7 @@ func my_state() -> PackedByteArray:
 		f |= NetState.BRAKE if c.braking() else 0
 		f |= NetState.NITRO if c.nitro_active else 0
 		f |= NetState.WRECK if c.is_destroyed else 0
+		f |= NetState.WHEELIE if c.wheelie > 0.2 else 0
 		f |= NetState.HORN if game.sfx.horn_player.playing else 0
 	elif is_instance_valid(game.walker):
 		var w := game.walker

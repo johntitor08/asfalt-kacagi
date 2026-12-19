@@ -113,7 +113,7 @@ func _process(delta: float) -> void:
 			_pitch = lerpf(_pitch, CAR_PITCH, 1.0 - exp(-delta * 4.0))
 		# büyük araçlarda (minibüs, kamyon) kamera daha yüksek ve uzak
 		var cs: Vector4 = car.spec.col
-		var size_k := clampf(float(car.spec.len) / 4.4, 1.0, 1.8)
+		var size_k := clampf(float(car.spec.len) / 4.4, 1.0, 1.8) if car.moto == null else 0.72
 		global_position = t.origin + Vector3.UP * (1.4 + maxf(cs.y - 1.1, 0.0) * 0.8)
 		var k := clampf(car.linear_velocity.length() / 45.0, 0.0, 1.0)
 		_cam.fov = lerpf(_cam.fov, lerpf(68.0, 86.0, k), 1.0 - exp(-delta * 3.0))
@@ -129,6 +129,10 @@ func _process(delta: float) -> void:
 	_arm.rotation.x = _pitch
 
 	var shoulder := 0.0 if target is Vehicle else maxf(_aim_k * 0.75, clampf((_pitch - 0.25) * 2.2, 0.0, 1.0))  # yukarı bakınca kafa görüşü kapatmasın
+	var roll := 0.0
+	if target is Vehicle and (target as Vehicle).moto and not showcase:
+		roll = (target as Vehicle).moto.lean * 0.16 if not (target as Vehicle).moto.fallen else 0.0
+	_cam.rotation.z = lerpf(_cam.rotation.z, roll, 1.0 - exp(-delta * 8.0))  # motosiklette ufuk hafifçe yatar
 	if _shake > 0.0:
 		_shake = maxf(_shake - delta * 2.0, 0.0)
 		_cam.h_offset = shoulder + randf_range(-1.0, 1.0) * _shake * 0.3
