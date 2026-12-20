@@ -173,7 +173,7 @@ func _physics_process(_delta: float) -> void:
 	for i in markers.size():
 		var mpos := markers[i].global_position
 		if is_instance_valid(car):
-			var d := car.global_position.distance_to(mpos)
+			var d := car.global_position.distance_to(mpos) if car.air == null else INF
 			if d > 12.0:
 				_used[i] = false
 			elif d < 5.5 and not _used[i] and car.linear_velocity.length() < 5.0:

@@ -45,6 +45,7 @@ static func scene(path: String) -> PackedScene:
 ## Oyunda sonradan ortaya çıkan araç ve insan modellerini açılışta okur: ilk göründükleri karede oyun takılmasın.
 static func preload_all() -> void:
 	BoatRig.prepare()
+	HeliRig.prepare()
 	if not kenney:
 		return
 	for f: String in CAR_FILES.values() + [POLICE_CAR]:

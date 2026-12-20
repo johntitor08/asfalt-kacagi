@@ -60,7 +60,7 @@ func _physics_process(_delta: float) -> void:
 	var car := game.player
 	for i in shops.size():
 		var shop := shops[i]
-		if not is_instance_valid(car):
+		if not is_instance_valid(car) or car.air:
 			_shop_used[i] = false
 			continue
 		var d := car.global_position.distance_to(shop.global_position)

@@ -115,7 +115,7 @@ func stop_near() -> int:
 	var t := game.current_target()
 	if game.game_state != "play" or moving or not is_instance_valid(t) or is_instance_valid(poyraz.held):
 		return -1
-	if t is Vehicle and ((t as Vehicle).boat != null or (t as Vehicle).is_destroyed or (t as Vehicle).linear_velocity.length() > 5.0):
+	if t is Vehicle and ((t as Vehicle).boat != null or (t as Vehicle).air != null or (t as Vehicle).is_destroyed or (t as Vehicle).linear_velocity.length() > 5.0):
 		return -1
 	if t is OnFoot and ((t as OnFoot).in_car_anim() or (t as OnFoot).is_down):
 		return -1

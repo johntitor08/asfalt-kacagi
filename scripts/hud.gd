@@ -191,7 +191,7 @@ func _ready() -> void:
 	_radio.modulate.a = 0.0
 
 	_help = _label(root, 17, HORIZONTAL_ALIGNMENT_LEFT)
-	_help.text = "W/S veya oklar: gaz / fren-geri   A/D: direksiyon   Boşluk: el freni (yayayken zıpla)\nF: araçtan in / araca bin   E: konuş, satın al, hayvan sev, evine gir   Shift: koş, motosiklette ön tekeri kaldır   Fare: kamera   C: arkaya bak   R: aracı düzelt\nSağ tık: nişan al   Sol tık: ateş et   1-3 / Q: silah seç   R (yayayken): şarjör değiştir\nN / fare tekerleği: radyo istasyonu   H: korna   - / +: müzik sesi   M: harita\nT (basılı): zamanı hızlandır   Backspace: görevi iptal et   Esc / P: menü"
+	_help.text = "W/S veya oklar: gaz / fren-geri   A/D: direksiyon   Boşluk: el freni (yayayken zıpla)\nF: araçtan in / araca bin   E: konuş, satın al, hayvan sev, evine gir   Shift: koş, motosiklette ön tekeri kaldır   Fare: kamera   C: arkaya bak   R: aracı düzelt\nSağ tık: nişan al   Sol tık: ateş et   1-3 / Q: silah seç   R (yayayken): şarjör değiştir\nN / fare tekerleği: radyo istasyonu   H: korna   - / +: müzik sesi   M: harita\nHelikopter: Boşluk tırman, Shift alçal, F paraşütle atla   T (basılı): zamanı hızlandır   Backspace: görevi iptal et   Esc / P: menü"
 	_anchor(_help, Vector2(0, 0), Rect2(20, 16, 1100, 145))
 
 
@@ -350,6 +350,8 @@ func _process(delta: float) -> void:
 				job = game.snatch
 			elif game.sea.job() != null:
 				job = game.sea.job()
+			elif game.air.job() != null:
+				job = game.air.job()
 			elif game.taxi.active:
 				job = game.taxi
 		_objective.visible = job.active
@@ -395,6 +397,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.roadblocks.blips())
 		blips.append_array(game.heli.blips())
 		blips.append_array(game.sea.blips())
+		blips.append_array(game.air.blips())
 		blips.append_array(game.poyraz.blips())
 		_heli.text = game.heli.status_text()
 		_heli.modulate = Color(1.0, 0.4, 0.35) if game.heli.sees else Color(1.0, 0.85, 0.45)
@@ -428,6 +431,11 @@ func _process(delta: float) -> void:
 	var hp := 0.0
 	if in_car:
 		_speed.text = "%d km/sa" % roundi(absf(vehicle.forward_speed) * 3.6)
+		var size := 34 if vehicle.air else 52
+		if _speed.get_theme_font_size("font_size") != size:
+			_speed.add_theme_font_size_override("font_size", size)
+		if vehicle.air:
+			_speed.text = "%d m  ·  %s" % [maxi(roundi(vehicle.air.agl), 0), _speed.text]
 		hp = vehicle.health
 		_health_lbl.text = ("SAHİL POLİSİ TEKNESİ" if vehicle.boat else "POLİS ARACI") if vehicle.is_police else String(vehicle.spec.upper)
 		if vehicle.flat_mask != 0:
@@ -645,8 +653,14 @@ func _update_route(delta: float) -> void:
 	elif game and game.sea.target() != Vector3.INF:
 		dest = game.sea.target()
 		route_color = Sea.COLOR
+	elif game and game.air.target() != Vector3.INF:
+		dest = game.air.target()
+		route_color = Air.COLOR
 	if dest != Vector3.INF and target.global_position.distance_to(dest) > 25.0:
-		route = _sea_route(target.global_position, dest)
+		if is_instance_valid(vehicle) and vehicle.air:  # helikopter yol izlemez
+			route = PackedVector3Array([target.global_position, dest])
+		else:
+			route = _sea_route(target.global_position, dest)
 	_map.route = route
 	_map.route_color = route_color
 

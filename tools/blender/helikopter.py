@@ -129,4 +129,5 @@ def main():
         B.preview(os.path.join(B.PREVIEW, "polis_helikopteri"))
 
 
-main()
+if __name__ == "__main__":
+    main()

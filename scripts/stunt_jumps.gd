@@ -199,7 +199,7 @@ func _set_slow(on: bool) -> void:
 
 func _physics_process(delta: float) -> void:
 	var car := game.player
-	if game.game_state != "play" or not is_instance_valid(car) or car.is_destroyed:
+	if game.game_state != "play" or not is_instance_valid(car) or car.is_destroyed or car.air:
 		if state != "ground" or _slow:
 			reset()
 		return

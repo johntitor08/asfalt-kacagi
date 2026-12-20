@@ -149,7 +149,7 @@ func _check_givers() -> void:
 	for i in givers.size():
 		if givers[i].global_position.distance_to(t.global_position) > TRIGGER:
 			continue
-		if not game.in_car():
+		if not game.in_car() or game.player.air:
 			_hint("Sokak yarışı için bir araç lazım.")
 			return
 		if game.wanted.stars > 0:

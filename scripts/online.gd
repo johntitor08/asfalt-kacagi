@@ -232,6 +232,7 @@ func my_state() -> PackedByteArray:
 			"rot": Quaternion(Vector3.UP, w.facing_yaw())}, true)
 		f |= NetState.AIM if w.aiming else 0
 		f |= NetState.DOWN if w.is_down else 0
+		f |= NetState.CHUTE if w.chute != null else 0
 	else:
 		return PackedByteArray()
 	s["flags"] = f

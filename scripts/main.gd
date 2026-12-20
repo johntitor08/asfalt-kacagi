@@ -20,6 +20,7 @@ extends Node3D
 ##   --heli-test / --heli-shot : polis helikopteri (takip, ışıldak, saklanma, düşürme) testi / ekran görüntüleri
 ##   --moto-test / --moto-shot : motosiklet (sürüş, yatma, tek teker, makas, düşme, park yerleri) testi / ekran görüntüleri
 ##   --sea-test / --sea-shot : deniz (tekneler, yüzme, deniz turu, balık, kurtarma, sahil polisi) testi / ekran görüntüleri
+##   --fly-test / --fly-shot : helikopter (uçuş, lisans, paraşüt, hava turu, hava ambulansı) testi / ekran görüntüleri
 ##   --perf-test [--perf-ayrinti] : kare süresi ölçümü (pencere gerekir)
 ##   --land-test / --land-shot : Poyraz kıtası, adalar, feribot, dönme dolap, kaplıca, silah ustası, keşif testi / görüntüleri
 ##   --life-test / --life-shot : yaşam simülasyonu (ihtiyaçlar, ev, eşyalar, komşular, meslek) testi / ekran görüntüleri
@@ -92,6 +93,7 @@ var tricks: MotoTricks
 var moto_park: MotoPark
 var sea: Sea
 var poyraz: Poyraz
+var air: Air
 var achievements: Achievements
 var snatch: Snatch
 var bounty: Bounty
@@ -318,6 +320,10 @@ func _ready() -> void:
 	poyraz.game = self
 	poyraz.city = city
 	add_child(poyraz)
+	air = Air.new()
+	air.game = self
+	air.enabled = not test_mode
+	add_child(air)
 	achievements = Achievements.new()
 	achievements.game = self
 	achievements.enabled = not test_mode
@@ -510,6 +516,11 @@ func _ready() -> void:
 		set_.set("game", self)
 		set_.set("shot_mode", args.has("--sea-shot"))
 		add_child(set_)
+	if args.has("--fly-test") or args.has("--fly-shot"):
+		var flt: Node = load("res://scripts/fly_test.gd").new()
+		flt.set("game", self)
+		flt.set("shot_mode", args.has("--fly-shot"))
+		add_child(flt)
 	if args.has("--land-test") or args.has("--land-shot"):
 		var ldt: Node = load("res://scripts/lands_test.gd").new()
 		ldt.set("game", self)
@@ -665,6 +676,7 @@ func _setup_environment() -> void:
 	sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.86)
 	sky_mat.ground_horizon_color = Color(0.72, 0.78, 0.86)
 	sky_mat.ground_bottom_color = Color(0.3, 0.3, 0.32)
+	sky_mat.ground_curve = 0.14  # yüksekten bakınca dünyanın ucunda koyu bir şerit görünmesin
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 
@@ -880,6 +892,8 @@ func _release_control() -> void:
 func _exit_point(car: Vehicle) -> Vector3:
 	if car.boat:
 		return sea.exit_point(car)
+	if car.air and car.air.agl > 2.5:  # havada: kapının altından boşluğa
+		return car.global_transform * Vector3(-2.4, -2.2, -0.1)
 	var space := get_world_3d().direct_space_state
 	var c := car.global_position
 	var dl := car.door_outside_local()
@@ -898,9 +912,13 @@ func _exit_car(instant := false) -> void:
 	var pos := _exit_point(car)
 	sfx.horn_player.stop()
 	var anim := not instant and not instant_doors and _door_side_free(car, pos) and car.linear_velocity.length() < 4.0
+	var falling := car.air != null and car.air.agl > 4.0
+	var vel := car.linear_velocity
 	_release_control()
 	_spawn_walker(pos, _walker_health)
-	if anim:
+	if falling:
+		walker.skydive(vel)
+	elif anim:
 		walker.play_exit(car, pos)
 	else:
 		_door_sound(car)
@@ -916,7 +934,7 @@ func _door_sound(car: Vehicle) -> void:
 
 ## Kapı tarafındaki (sol) iniş noktası boş mu? Değilse animasyonsuz inilir.
 func _door_side_free(car: Vehicle, pos: Vector3) -> bool:
-	if car.boat:
+	if car.boat or car.air:
 		return false
 	var local := car.global_transform.affine_inverse() * pos
 	return local.x < -0.5 and local.y < 0.5
@@ -972,7 +990,7 @@ func _nearest_enterable() -> Vehicle:
 
 
 func _try_enter() -> bool:
-	if is_instance_valid(walker) and walker.in_car_anim():
+	if is_instance_valid(walker) and (walker.in_car_anim() or walker.sky):
 		return false
 	var car := _nearest_enterable()
 	if car == null:
@@ -992,6 +1010,8 @@ func _try_enter() -> bool:
 	elif car.boat and sea.patrol.release(car):
 		stats["calinan"] += 1
 		wanted.add_heat(2.0, "Sahil polisinin teknesini çaldın!")
+	elif car.air:
+		air.take(car)
 	var door_pos := _exit_point(car)
 	if instant_doors or not _door_side_free(car, door_pos) or walker.global_position.distance_to(door_pos) > 4.5:
 		_door_sound(car)
@@ -1067,13 +1087,15 @@ func _finish_enter(car: Vehicle) -> void:
 
 
 func _enter_prompt() -> String:
-	if is_instance_valid(walker) and walker.in_car_anim():
+	if is_instance_valid(walker) and (walker.in_car_anim() or walker.sky):
 		return ""
 	var car := _nearest_enterable()
 	if car == null:
 		return ""
 	if car.boat:
 		return "F: Polis teknesini çal (+2 yıldız)" if sea.patrol.has(car) else "F: Tekneye bin"
+	if car.air:
+		return "F: Helikoptere bin" if air.licence or not air.parked(car) else "F: Helikopteri kaçır (+2 yıldız)"
 	if car.ai == null:
 		return "F: Motosiklete bin" if car.moto else "F: Araca bin"
 	if car.is_police:
@@ -1156,6 +1178,7 @@ func _on_busted() -> void:
 	bounty.fail("")
 	smuggling.fail("")
 	sea.fail_jobs()
+	air.fail_jobs()
 	Sfx.play("busted")
 	hud.show_big("YAKALANDIN!", Color(0.35, 0.55, 1.0))
 	var fine := mini(maxi(100, economy.money / 10), economy.money)
@@ -1176,6 +1199,7 @@ func _on_player_destroyed() -> void:
 	bounty.fail("")
 	smuggling.fail("")
 	sea.fail_jobs()
+	air.fail_jobs()
 	Sfx.play("wasted")
 	hud.show_big("ARAÇ HURDAYA DÖNDÜ", Color(1.0, 0.35, 0.2))
 	var scrap := business.owns(Business.SCRAPYARD)
@@ -1198,6 +1222,7 @@ func _on_walker_died() -> void:
 	bounty.fail("")
 	smuggling.fail("")
 	sea.fail_jobs()
+	air.fail_jobs()
 	Sfx.play("wasted")
 	hud.show_big("AĞIR YARALANDIN", Color(1.0, 0.35, 0.2))
 	var bill := mini(200, economy.money)
@@ -1218,7 +1243,8 @@ func _default_stats() -> Dictionary:
 		"hayvan_sev": 0, "bardak_kazanc": 0, "sokak_alis": 0,
 		"moto_rekor": 0, "moto_kazanc": 0, "moto_makas": 0, "moto_teker": 0.0, "moto_dusme": 0, "maas": 0,
 		"gunluk": 0, "lastik_patlak": 0, "barikat_gecis": 0, "kacak": 0, "kacak_kazanc": 0, "heli_dusurme": 0, "balik": 0, "balik_kazanc": 0, "balik_rekor": 0.0, "deniz_tur": 0, "deniz_kurtarma": 0, "deniz_kazanc": 0, "deniz_kasa": 0, "heli_atlatma": 0, "foto": 0, "foto_cekim": 0,
-		"feribot": 0, "kaplica": 0, "dolap": 0, "usta": 0}
+		"feribot": 0, "kaplica": 0, "dolap": 0, "usta": 0,
+		"parasut": 0, "hava_tur": 0, "hava_ambulans": 0, "hava_kazanc": 0}
 
 
 ## Büyük haritadan hedef noktası (dünya x, z). Şehrin dışındaysa sınıra çekilir.
@@ -1256,6 +1282,8 @@ func _note_vehicle_type(car: Vehicle) -> void:
 	stats["araclar"] = seen
 	if game_state == "play" and car.boat:
 		hud.show_message("%s: W gaz, S geri, Boşluk: fren (tornistan), F: in" % ("Sahil polisinin teknesi" if car.is_police else car.type_name()))
+	elif game_state == "play" and car.air:
+		hud.show_message("Helikopter: Boşluk tırman, Shift alçal, W/S ileri / geri, A/D dön")
 	elif game_state == "play" and seen.size() > 1:
 		var known := 0
 		for k in Vehicle.TYPE_ORDER:
@@ -1384,6 +1412,7 @@ func capture_state() -> Dictionary:
 		"yasam": life.get_state(),
 		"deniz": sea.get_state(),
 		"poyraz": poyraz.get_state(),
+		"hava_isleri": air.get_state(),
 		"basarim": achievements.done.duplicate(),
 	}
 	if in_car():
@@ -1395,6 +1424,7 @@ func capture_state() -> Dictionary:
 		d["arac_radyo"] = int(player.get_meta("radio", 0))
 		d["arac_mod"] = player.mods.duplicate()
 		d["arac_lastik"] = player.flat_mask
+		d["arac_havada"] = player.air != null and player.air.flying()
 	elif is_instance_valid(walker):
 		d["yaya_konum"] = walker.global_position
 		d["yaya_can"] = walker.health
@@ -1417,6 +1447,7 @@ func apply_state(d: Dictionary) -> void:
 	moto_park.reset()
 	sea.reset()
 	poyraz.reset()
+	air.reset()
 	bounty.reset()
 	smuggling.reset()
 	street.reset()
@@ -1467,6 +1498,7 @@ func apply_state(d: Dictionary) -> void:
 	life.set_state(d.get("yasam", null))
 	sea.set_state(d.get("deniz", {}))
 	poyraz.set_state(d.get("poyraz", {}))
+	air.set_state(d.get("hava_isleri", {}))
 	achievements.set_state(d.get("basarim", null))
 	refresh_look()
 	_last_stars = 0
@@ -1477,6 +1509,9 @@ func apply_state(d: Dictionary) -> void:
 			if not Sea.inside(xf.origin, 1.0):
 				xf = sea.spot_xf(0)
 			xf.origin.y = BoatRig.FLOAT - 0.3
+		elif Vehicle.AIR_TYPES.has(String(d.get("arac_tur", ""))):
+			if bool(d.get("arac_havada", false)):  # uçarken kaydedildi: en yakın pistte başlar
+				xf = air.spot_xf(Helipads.nearest(xf.origin))
 		else:
 			var sp := city.safe_point(xf.origin)  # eski kayıt yeni bir binanın içine düşmesin
 			xf.origin = Vector3(sp.x, xf.origin.y, sp.z)
@@ -1549,10 +1584,12 @@ func _physics_process(delta: float) -> void:
 			race.fail("Yarıştan çekildin.")
 		elif sea.job() != null and Input.is_action_just_pressed("cancel_mission"):
 			sea.job().cancel("Bıraktın.")
+		elif air.job() != null and Input.is_action_just_pressed("cancel_mission"):
+			air.job().cancel("Bıraktın.")
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt].filter(func(s: String) -> bool: return s != "")
+	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt].filter(func(s: String) -> bool: return s != "")
 	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)

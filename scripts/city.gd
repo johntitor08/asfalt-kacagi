@@ -138,6 +138,8 @@ func generate(seed_value: int) -> void:
 	Marina.build(self)
 	_core = map_rects.size()
 	Lands.build(self)
+	Helipads.build(self)
+	SkySolids.flush(self)
 	_flush_batches()
 	_compute_centers()
 	for e in map_rects:
@@ -515,6 +517,7 @@ func _building(body: StaticBody3D, c: Vector3, size: Vector3, col: Color, far :=
 func _kit(name: String, origin: Vector3, yaw: float, scale: Vector3, wall: Color, roof: Color, far := 650.0, fine := false) -> void:
 	var base := Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(scale), origin)
 	var boxy := 0.06 if name == "konteyner" else (0.45 if name.begins_with("of") and name.contains("_kat_") else 0.0)
+	SkySolids.add(name, base, BuildingKit.parts(name))
 	for pt: Dictionary in BuildingKit.parts(name):
 		if boxy > 0.0:
 			_boxy[pt.mesh] = boxy
@@ -592,8 +595,9 @@ func _make_sea() -> void:
 		var n := ceili((s + 20.0) / 18.0)
 		var step := (s + 20.0) / n
 		for k in n:
-			if absf(-10.0 + (k + 0.5) * step - Marina.Z) < 1.0:
-				continue  # iskelenin girişi
+			var kz := -10.0 + (k + 0.5) * step
+			if absf(kz - Marina.Z) < 1.0 or absf(kz - Helipads.QUAY_Z) < 1.0:
+				continue  # iskelenin ve helipistin girişi
 			_kit("rihtim", Vector3(SEA_X, 0.0, -10.0 + (k + 0.5) * step), PI * 0.5, Vector3(step / 18.0, 1.0, 1.0), Color.WHITE, Color.WHITE, 600.0)
 	else:
 		_box(Vector3(SEA_X - 0.4, 0.3, s * 0.5), Vector3(1.2, 0.6, s + 20.0), Color(0.5, 0.5, 0.48), null, 0.0, 0.0)
@@ -622,6 +626,7 @@ func _make_sea() -> void:
 			var stack := rng.randi_range(1, 3)
 			for k in stack:
 				_container(Vector3(sx - 6.0 + c * 6.0, 5.7 + 2.6 + k * 2.6, sz - 60.0 + r * 13.0), PI * 0.5, _pick(CONTAINERS))
+			SkySolids.box(Transform3D(), Vector3(sx - 6.0 + c * 6.0, 7.0 + stack * 1.3, sz - 60.0 + r * 13.0), Vector3(2.45, stack * 2.6, 12.2))
 	map_rects.append([Rect2(sx - 11.0, sz - 82.0, 22.0, 157.0), Color(0.3, 0.12, 0.1)])
 
 	# dalgakıran ve deniz feneri
@@ -657,10 +662,13 @@ func _make_bounds() -> void:
 	var e := ROAD_W * 0.5 + 1.0
 	var l := s + e * 2.0 + 2.0
 	var body := _body()
-	for spec in [[Vector3(s * 0.5, 0.75, -e), Vector3(l, 1.5, 1.0)], [Vector3(s * 0.5, 0.75, s + e), Vector3(l, 1.5, 1.0)],
-			[Vector3(-e, 0.75, s * 0.5), Vector3(1.0, 1.5, l)],
-			[Vector3(s + e, 0.75, (Marina.Z - 2.2 + s * 0.5 - l * 0.5) * 0.5), Vector3(1.0, 1.5, Marina.Z - 2.2 - (s * 0.5 - l * 0.5))],
-			[Vector3(s + e, 0.75, (Marina.Z + 2.2 + s * 0.5 + l * 0.5) * 0.5), Vector3(1.0, 1.5, s * 0.5 + l * 0.5 - Marina.Z - 2.2)]]:
+	var specs := [[Vector3(s * 0.5, 0.75, -e), Vector3(l, 1.5, 1.0)], [Vector3(s * 0.5, 0.75, s + e), Vector3(l, 1.5, 1.0)],
+			[Vector3(-e, 0.75, s * 0.5), Vector3(1.0, 1.5, l)]]
+	var from := s * 0.5 - l * 0.5  # doğu duvarı iskelenin ve helipistin girişinde açıktır
+	for to: float in [Helipads.QUAY_Z - 2.2, Marina.Z - 2.2, s * 0.5 + l * 0.5]:
+		specs.append([Vector3(s + e, 0.75, (from + to) * 0.5), Vector3(1.0, 1.5, to - from)])
+		from = to + 4.4
+	for spec: Array in specs:
 		_col_box(body, spec[0], spec[1])
 		if _kit_on and (spec[0] as Vector3).x > s:  # doğu sınırı rıhtım boyunca: görüntüsü rıhtım parçalarında (dikmeler)
 			continue

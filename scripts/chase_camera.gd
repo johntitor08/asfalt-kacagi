@@ -4,6 +4,7 @@ extends Node3D
 ## Yayayken fare/sağ çubuk ile serbest omuz kamerası. SpringArm sayesinde binalara girmez.
 
 const CAR_PITCH := -0.227  # ~ -13 derece
+const AIR_PITCH := -0.3     # helikopterde biraz daha yukarıdan: aşağısı görünsün
 
 const PITCH_UP := 1.05  # en çok bu kadar yukarı bakılır (60°): tepedeki helikoptere nişan alınabilsin
 var target: Node3D
@@ -103,19 +104,22 @@ func _process(delta: float) -> void:
 		_mouse_idle = 0.0
 	elif target is Vehicle:
 		var car := target as Vehicle
+		var rest := CAR_PITCH if car.air == null else AIR_PITCH
 		var fwd := -t.basis.z
 		var desired := atan2(-fwd.x, -fwd.z)
 		if Input.is_action_pressed("look_back"):
 			yaw = desired + PI
-			_pitch = CAR_PITCH
+			_pitch = rest
 		elif _mouse_idle > 1.5:
 			yaw = lerp_angle(yaw, desired, 1.0 - exp(-delta * 5.0))
-			_pitch = lerpf(_pitch, CAR_PITCH, 1.0 - exp(-delta * 4.0))
+			_pitch = lerpf(_pitch, rest, 1.0 - exp(-delta * 4.0))
 		# büyük araçlarda (minibüs, kamyon) kamera daha yüksek ve uzak
 		var cs: Vector4 = car.spec.col
 		var size_k := clampf(float(car.spec.len) / 4.4, 1.0, 1.8) if car.moto == null else 0.72
 		if car.boat:
 			size_k *= 1.12
+		elif car.air:  # kuyruğu uzun
+			size_k = 1.85
 		global_position = t.origin + Vector3.UP * (1.4 + maxf(cs.y - 1.1, 0.0) * 0.8)
 		var k := clampf(car.linear_velocity.length() / 45.0, 0.0, 1.0)
 		_cam.fov = lerpf(_cam.fov, lerpf(68.0, 86.0, k), 1.0 - exp(-delta * 3.0))
@@ -124,7 +128,7 @@ func _process(delta: float) -> void:
 		_aim_k = move_toward(_aim_k, 1.0 if aim_mode else 0.0, delta * 6.0)
 		global_position = t.origin + Vector3.UP * lerpf(1.6, 1.55, _aim_k)
 		_cam.fov = lerpf(_cam.fov, lerpf(70.0, 52.0, _aim_k), 1.0 - exp(-delta * 8.0))
-		_arm.spring_length = lerpf(_arm.spring_length, lerpf(4.0, 2.3, _aim_k), 1.0 - exp(-delta * 8.0))
+		_arm.spring_length = lerpf(_arm.spring_length, lerpf(9.0 if target is OnFoot and (target as OnFoot).sky else 4.0, 2.3, _aim_k), 1.0 - exp(-delta * 8.0))
 	if _pitch > 0.0 and not showcase:  # yukarı bakarken (helikoptere nişan) kamera yere ve aracın içine girmesin
 		global_position += Vector3.UP * _pitch * (2.6 if target is Vehicle else 0.5)
 	rotation = Vector3(0.0, yaw, 0.0)

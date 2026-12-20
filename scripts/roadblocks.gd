@@ -50,7 +50,7 @@ func _physics_process(delta: float) -> void:
 		_cd = FIRST_DELAY
 	_was_on = on
 	_cd -= 0.5
-	if not on or _cd > 0.0 or not is_instance_valid(game.player):
+	if not on or _cd > 0.0 or not is_instance_valid(game.player) or game.player.air:
 		return
 	if game.player.linear_velocity.length() < MIN_SPEED:
 		return

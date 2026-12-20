@@ -198,7 +198,7 @@ func _physics_process(delta: float) -> void:
 	for k in _cd.keys():
 		_cd[k] = float(_cd[k]) - delta
 	var car := game.player
-	if game.game_state != "play" or not is_instance_valid(car) or car.is_destroyed:
+	if game.game_state != "play" or not is_instance_valid(car) or car.is_destroyed or car.air:
 		_prev.clear()
 		return
 	var p := car.global_position

@@ -100,7 +100,7 @@ func _physics_process(_delta: float) -> void:
 			game.hud.show_message("Bu %s Liman ihracatının listesinde: rıhtıma getirirsen %s." % [car.type_name().to_lower(), Economy.fmt(price_for(car))])
 	var mpos := marker.global_position
 	if is_instance_valid(car):
-		var d := car.global_position.distance_to(mpos)
+		var d := car.global_position.distance_to(mpos) if car.air == null else INF
 		if d > 14.0:
 			_used = false
 		elif d < 6.0 and not _used and car.linear_velocity.length() < 4.0:

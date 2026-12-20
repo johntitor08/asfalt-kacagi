@@ -304,6 +304,8 @@ class MapView extends Control:
 			[Sea.COLOR, "Tekne / deniz turu"],
 			[SeaFishing.COLOR, "Balık sürüsü / balık hali"],
 			[SeaRescue.COLOR, "Denizde yardım çağrısı"],
+			[Air.COLOR, "Helipist / hava turu"],
+			[AirRescue.COLOR, "Hava ambulansı: yaralı / pist"],
 			[Ferry.COLOR, "Feribot iskelesi"],
 			[FerrisWheel.COLOR, "Dönme dolap"],
 			[Spa.COLOR, "Kaplıca"],
@@ -316,15 +318,15 @@ class MapView extends Control:
 			draw_rect(Rect2(px, y - 12, 12, 12), it[0])
 			draw_rect(Rect2(px, y - 12, 12, 12), Color(0, 0, 0, 0.8), false, 1.5)
 			draw_string(font, Vector2(px + 24, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.92, 0.92, 0.92))
-			y += 14.8
+			y += 14.0
 		y += 8.0
 		draw_string(font, Vector2(px, y), "MAHALLELER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))
 		y += 21.0
-		for d in City.DISTRICTS:
-			draw_rect(Rect2(px, y - 11, 12, 12), d.map)
-			draw_string(font, Vector2(px + 24, y), d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.92, 0.92, 0.92))
-			draw_string(font, Vector2(px + 124, y), d.tag, HORIZONTAL_ALIGNMENT_LEFT, 182, 12, Color(1, 1, 1, 0.55))
-			y += 18.5
+		for k in City.DISTRICTS.size():  # iki sütun
+			var d: Dictionary = City.DISTRICTS[k]
+			var at := Vector2(px + (k % 2) * 150.0, y + floorf(k / 2.0) * 18.0)
+			draw_rect(Rect2(at.x, at.y - 11, 12, 12), d.map)
+			draw_string(font, at + Vector2(24, 0), d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.92, 0.92, 0.92))
 		var help := "Tekerlek / + -: yakınlaştır\nSürükle / WASD: kaydır\nSol tık: hedef noktası koy\nSağ tık: hedef noktasını kaldır\nM / Esc: kapat"
 		var hy := size.y - 124.0
 		for line in help.split("\n"):

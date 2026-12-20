@@ -4,6 +4,7 @@ extends Humanoid
 ## çarpışması yoktur (her oyuncunun canını kendi bilgisayarı hesaplar).
 
 var look: HumanModel
+var chute: Parachute
 
 
 func _ready() -> void:
@@ -26,10 +27,17 @@ func apply_net(s: Dictionary, delta: float) -> void:
 	if down != is_down:
 		is_down = down
 		_set_pose(down)
+	var hung := flags & NetState.CHUTE != 0
+	if hung and chute == null:
+		chute = Parachute.new()
+		_visual.add_child(chute)
+	elif not hung and chute != null:
+		chute.drop()
+		chute = null
 	if int(s.weapon) != _gun_kind:
 		set_weapon(int(s.weapon))
 	_visual.rotation.y = lerp_angle(_visual.rotation.y, (s.rot as Quaternion).get_euler().y, 1.0 - exp(-delta * 14.0))
-	animate(delta, 0.0 if down else Vector2(vel.x, vel.z).length())
+	animate(delta, 0.0 if down or hung else Vector2(vel.x, vel.z).length())
 
 
 func _on_step(speed: float) -> void:

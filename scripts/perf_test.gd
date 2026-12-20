@@ -1,5 +1,5 @@
 extends Node
-## --perf-test: oyunun hızını ölçer (pencere gerekir; dikey eşleme ve kare sınırı kapatılır). Altı sahnede
+## --perf-test: oyunun hızını ölçer (pencere gerekir; dikey eşleme ve kare sınırı kapatılır). Sekiz sahnede (ikisi helikopterden)
 ## ortalama kare süresi, %99'luk kare, betik/fizik/çizim süreleri ve çizim çağrıları yazılır.
 ## --perf-ayrinti ve Godot'ya -d eklenirse her sahnede en çok süre alan işlevler de yazılır.
 
@@ -45,6 +45,8 @@ func _run() -> void:
 	await _scene("Liman", Vector2i(16, 5), Vector2i(16, 6))
 	await _scene("Mercan", Vector2i(31, 6), Vector2i(32, 6))
 	await _scene("Karcam", Vector2i(47, 6), Vector2i(48, 6))
+	await _sky_scene("Havadan", Vector3(1150, 90, 560), Vector3.LEFT)
+	await _sky_scene("Tavandan", Vector3(1150, 165, 560), Vector3.LEFT)
 	print("[perf] dugum %d, bellek %.0f MB, ekran karti bellegi %.0f MB" % [Performance.get_monitor(Performance.OBJECT_NODE_COUNT), Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0])
 	get_tree().quit()
 
@@ -56,6 +58,16 @@ func _scene(n: String, a: Vector2i, b: Vector2i) -> void:
 	print("[perf] %-12s %8.2f %8.2f %8.2f %8.2f %8.2f %8.2f %8d %7d %9d" % [n, r.frame, r.p99, r.script, r.phys, r.rcpu, r.gpu, r.calls, r.objs, r.prims])
 	if detail:
 		await _profile()
+
+
+## Helikopterle havada asılı: şehrin çoğu kadrajda.
+func _sky_scene(n: String, at: Vector3, dir: Vector3) -> void:
+	game.apply_state({"aracta": true, "arac_tur": "heli", "saat": 15.0, "arac_konum": game.air.spot_xf(0), "hava_isleri": {"lisans": true}})
+	await _wait(3.0)
+	game.player.place(Transform3D(Basis.looking_at(dir), at))
+	await _wait(3.0)
+	var r := await _measure(SECS)
+	print("[perf] %-12s %8.2f %8.2f %8.2f %8.2f %8.2f %8.2f %8d %7d %9d" % [n, r.frame, r.p99, r.script, r.phys, r.rcpu, r.gpu, r.calls, r.objs, r.prims])
 
 
 func _measure(secs: float) -> Dictionary:

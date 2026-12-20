@@ -103,7 +103,7 @@ func _physics_process(delta: float) -> void:
 		return
 	if not active:
 		var car := game.player
-		if not marker.visible or not is_instance_valid(car):
+		if not marker.visible or not is_instance_valid(car) or car.air:
 			_used = false
 			return
 		var d := Vector2(car.global_position.x - marker.global_position.x, car.global_position.z - marker.global_position.z).length()

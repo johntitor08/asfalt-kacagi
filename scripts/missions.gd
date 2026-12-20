@@ -149,6 +149,9 @@ func _check_givers(t: Node3D) -> void:
 		if i == Type.RACE and not game.in_car():
 			_hint("Bu görev için bir araç lazım.")
 			return
+		if game.in_car() and game.player.air:
+			_hint("Görevlere helikopterle başlanmaz. İn, yürüyerek ya da araçla gel.")
+			return
 		start(i)
 		return
 

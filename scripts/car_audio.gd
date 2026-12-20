@@ -68,7 +68,7 @@ func _process(delta: float) -> void:
 	_freq = lerpf(_freq, target_f, 1.0 - exp(-delta * 10.0))
 	_load = lerpf(_load, target_load, 1.0 - exp(-delta * 8.0))
 
-	var engine_on := is_instance_valid(car) and not car.is_destroyed
+	var engine_on := is_instance_valid(car) and not car.is_destroyed and car.air == null  # helikopterin sesi HeliRig'de
 	_gain = lerpf(_gain, 1.0 if engine_on else 0.0, 1.0 - exp(-delta * 6.0))
 	var inc := _freq / _rate
 	var amp := (0.5 + _load * 0.5) * _gain

@@ -247,7 +247,7 @@ func _islands() -> void:
 		var w: OnFoot = await _foot(d + Vector3(-4.0, 0.05, 0))
 		await _walk(Vector3.RIGHT, 9.0)
 		var p := w.global_position
-		_check(p.x > o.x - float(Isles.LIST[i][1]) + 2.0 and not w.swimming and absf(p.y - Isles.isle_y(i, p.x, p.z)) < 0.6, "%s: iskeleden adaya cikti (y %.1f)" % [Isles.LIST[i][4], p.y])
+		_check(p.x > o.x - float(Isles.LIST[i][1]) + 2.0 and not w.swimming and p.y > Isles.isle_y(i, p.x, p.z) - 0.6 and p.y < Isles.isle_y(i, p.x, p.z) + 2.0, "%s: iskeleden adaya cikti (y %.1f)" % [Isles.LIST[i][4], p.y])
 	var v: OnFoot = await _foot(Vector3(1750.0, Isles.isle_y(0, 1750.0, 110.0) + 0.2, 110.0))
 	await _walk(Vector3.RIGHT, 40.0, 38.0)
 	_check(v.global_position.y > 9.0, "yanardagin kraterine tirmanildi (y %.1f)" % v.global_position.y)

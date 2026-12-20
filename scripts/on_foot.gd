@@ -22,7 +22,22 @@ const SWIM_FAST := 4.0
 const SWIM_IN := -0.55
 const SWIM_Y := -1.12          # yüzerken ayak hizası (baş suyun üstünde kalır)
 const CLIMB_TIME := 0.5
+const STEP := 0.26             # zıplamadan çıkılan en yüksek basamak
 var swimming := false
+
+## Serbest düşüş ve paraşüt: havadaki helikopterden atlayınca (ya da yüksekten düşünce) başlar. Boşluk paraşütü
+## açar; açılmazsa yere yaklaşınca kendiliğinden açılır. Açıkken gidilen yöne süzülür, Boşluk frenler.
+signal touched_down(at: Vector3, speed: float)
+const FALL_TOP := 44.0         # serbest düşüşte en yüksek hız
+const CHUTE_MIN := 5.0         # bundan alçakta paraşüt açılmaz
+const CHUTE_SINK := 4.6
+const SAFE_FALL := 13.0        # bu hıza kadar düşüş can yakmaz
+var sky := false
+var chute: Parachute
+var gap := 0.0                 # ayakların altındaki boşluk (sky iken)
+var jump_height := 0.0         # atlanan yükseklik
+var _heading := 0.0
+
 var _climb := {}
 var _stroke := 0.0
 
@@ -160,7 +175,10 @@ func _physics_process(delta: float) -> void:
 	if not _car_anim.is_empty():
 		_update_car_anim(delta)
 		return
-	check_vehicle_hits(delta)
+	if not sky:
+		check_vehicle_hits(delta)
+	elif is_down or is_destroyed:
+		_end_sky()
 	if is_down and not is_destroyed and BoatRig.is_water(global_position) and global_position.y < SWIM_IN:
 		is_down = false  # suya düşen yerde yatamaz
 		_set_pose(false)
@@ -182,6 +200,9 @@ func _physics_process(delta: float) -> void:
 	var dir := Vector3(inp.x, 0.0, inp.y).rotated(Vector3.UP, yaw)
 	if _in_sea(delta, dir):
 		return
+	if sky or (velocity.y < -19.0 and not is_on_floor()):
+		_in_sky(delta, dir)
+		return
 	var spd := RUN * run_k if Input.is_action_pressed("sprint") else WALK
 	if strafe:
 		spd = 2.6
@@ -190,6 +211,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z = hv.z
 	if is_on_floor():
 		velocity.y = 0.0
+		_step_up(hv, delta)
 		if controls_enabled and Input.is_action_just_pressed("handbrake"):
 			velocity.y = 6.0
 	else:
@@ -223,6 +245,9 @@ func _in_sea(delta: float, dir: Vector3) -> bool:
 		if swimming:
 			_set_swimming(false)
 		return false
+	if sky:
+		touched_down.emit(global_position, -velocity.y)
+		_end_sky()
 	if not swimming:
 		_set_swimming(true)
 	var speed := (SWIM_FAST if Input.is_action_pressed("sprint") else SWIM) * run_k
@@ -270,3 +295,107 @@ func _try_climb(dir: Vector3) -> bool:
 		_set_swimming(false)
 		return true
 	return false
+
+
+## Kaldırım gibi alçak basamağa zıplamadan çıkar.
+func _step_up(hv: Vector3, delta: float) -> void:
+	if hv.length() < 0.6 or not test_move(global_transform, hv * delta):
+		return
+	var up := Vector3.UP * STEP
+	var fwd := hv.normalized() * 0.13
+	if test_move(global_transform, up) or test_move(global_transform.translated(up), fwd):
+		return
+	var hit := KinematicCollision3D.new()
+	if not test_move(global_transform.translated(up + fwd), -up, hit) or hit.get_normal().y < 0.6:
+		return
+	global_position += up + fwd + hit.get_travel()
+
+
+# ---------------------------------------------------------------- serbest düşüş, paraşüt
+
+## Havada araçtan ayrılır: verilen hızla düşmeye başlar.
+func skydive(vel: Vector3) -> void:
+	sky = true
+	velocity = vel
+	_heading = atan2(-vel.x, -vel.z) if Vector2(vel.x, vel.z).length() > 1.0 else _visual.rotation.y
+	_measure_gap()
+	jump_height = gap
+
+
+func _measure_gap() -> void:
+	var p := global_position
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(p + Vector3.UP * 0.3, p + Vector3.DOWN * 300.0, 1))
+	var top := 0.0 if BoatRig.is_water(p) else -1.0
+	if not hit.is_empty():
+		top = maxf(top, (hit.position as Vector3).y)
+	gap = p.y - top
+
+
+func open_chute() -> void:
+	if chute != null or not sky:
+		return
+	chute = Parachute.new()
+	_visual.add_child(chute)
+	Sfx.play("ball", global_position, 2.0, 0.55, 10.0)
+	_heading = atan2(-velocity.x, -velocity.z) if Vector2(velocity.x, velocity.z).length() > 1.0 else _heading
+
+
+func _in_sky(delta: float, dir: Vector3) -> void:
+	if not sky:
+		skydive(velocity)
+	_measure_gap()
+	var press := controls_enabled and Input.is_action_just_pressed("handbrake")
+	if chute == null:
+		velocity.y = maxf(velocity.y - GRAVITY * 0.7 * delta, -FALL_TOP)
+		var hv := Vector3(velocity.x, 0.0, velocity.z).lerp(dir * 15.0, 1.0 - exp(-delta * 0.9))
+		velocity = Vector3(hv.x, velocity.y, hv.z)
+		face_dir(hv, delta, 3.0)
+		# yere yaklaşınca kendiliğinden açılır: hızlı düşen daha yüksekte
+		var auto := gap < clampf(-velocity.y * 1.15, 12.0, 46.0) and velocity.y < -9.0
+		if (press or auto) and gap > CHUTE_MIN:
+			open_chute()
+	else:
+		var brake := controls_enabled and Input.is_action_pressed("handbrake")
+		var fast := controls_enabled and Input.is_action_pressed("sprint")
+		if dir.length() > 0.1:
+			_heading = lerp_angle(_heading, atan2(-dir.x, -dir.z), 1.0 - exp(-delta * 1.8))
+		var run := (3.0 + 7.0 * dir.length()) * (0.35 if brake else 1.0)
+		var sink := CHUTE_SINK * (0.55 if brake else (1.9 if fast else 1.0))
+		var want := Vector3.FORWARD.rotated(Vector3.UP, _heading) * run
+		var hv := Vector3(velocity.x, 0.0, velocity.z).lerp(want, 1.0 - exp(-delta * 1.7))
+		velocity = Vector3(hv.x, lerpf(velocity.y, -sink, 1.0 - exp(-delta * 3.2)), hv.z)
+		_visual.rotation.y = _heading
+	var lean := -1.25 if chute == null else -0.1
+	_visual.rotation.x = lerpf(_visual.rotation.x, lean, 1.0 - exp(-delta * 4.0))
+	_visual.position.y = lerpf(_visual.position.y, 0.7 if chute == null else 0.0, 1.0 - exp(-delta * 4.0))
+	animate(delta, 0.0)
+	var down := -velocity.y
+	move_and_slide()
+	if is_on_floor():
+		_touch(down)
+
+
+func _touch(down: float) -> void:
+	_end_sky()
+	velocity *= 0.3
+	Sfx.play("step", global_position, 0.0, 0.7, 6.0)
+	if down > SAFE_FALL and not is_destroyed:
+		health -= (down - SAFE_FALL) * 5.5
+		hurt.emit((down - SAFE_FALL) * 5.5)
+		is_down = true
+		_down_t = 1.6
+		_set_pose(true)
+		if health <= 0.0:
+			health = 0.0
+			is_destroyed = true
+			died.emit()
+	touched_down.emit(global_position, down)
+
+
+func _end_sky() -> void:
+	sky = false
+	if chute != null:
+		chute.drop()
+	chute = null
+	_visual.rotation.x = 0.0
+	_visual.position.y = 0.0

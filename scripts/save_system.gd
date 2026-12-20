@@ -83,6 +83,8 @@ func block_reason() -> String:
 		return "Aranırken kayıt yapılamaz. Önce polisi atlat."
 	if game.sea.race.active or game.sea.rescue.active:
 		return "Deniz işi sürerken kayıt yapılamaz."
+	if game.air.job() != null:
+		return "Hava işi sürerken kayıt yapılamaz."
 	if game.missions.active:
 		return "Görev sürerken kayıt yapılamaz."
 	return ""

@@ -29,8 +29,11 @@ const TYPES := {
 	# tekneler (BoatRig): steer = dönüş hızı (rad/sn), grip = yana kaymayı kesme hızı, draft = su çekimi
 	"motorboat": {"name": "Sürat teknesi", "upper": "SÜRAT TEKNESİ", "mass": 1400.0, "engine": 8300.0, "max": 31.0, "len": 6.2, "wid": 2.35, "wr": 0.3, "wx": 0.9, "wz": 2.0, "steer": 1.25, "grip": 1.5, "dur": 0.8, "pitch": 0.92, "ai": 1.0, "col": Vector4(2.2, 1.1, 6.1, -0.25), "draft": 0.4},
 	"fisher": {"name": "Balıkçı teknesi", "upper": "BALIKÇI TEKNESİ", "mass": 4200.0, "engine": 9800.0, "max": 13.5, "len": 8.2, "wid": 3.0, "wr": 0.3, "wx": 1.2, "wz": 2.8, "steer": 0.75, "grip": 2.2, "dur": 0.4, "pitch": 0.5, "ai": 1.0, "col": Vector4(2.9, 1.5, 8.0, -0.25), "draft": 0.55},
+	# helikopter (HeliRig): steer = dönüş hızı (rad/sn), grip = yana kaymayı kesme hızı
+	"heli": {"name": "Helikopter", "upper": "HELİKOPTER", "mass": 1100.0, "engine": 9000.0, "max": 44.0, "len": 4.4, "wid": 2.4, "wr": 0.3, "wx": 0.9, "wz": 1.5, "steer": 1.35, "grip": 1.4, "dur": 1.25, "pitch": 1.0, "ai": 1.0, "col": Vector4(2.1, 2.6, 4.3, -0.2)},
 }
 const BOAT_TYPES := ["motorboat", "fisher"]  # TYPE_ORDER'da yoklar: trafik, ihracat ve ağ sırası değişmesin
+const AIR_TYPES := ["heli"]                  # bunlar da TYPE_ORDER'da yok
 const TYPE_ORDER := ["sedan", "hatch", "sport", "taxi", "pickup", "van", "truck", "moto"]
 const TAXI_YELLOW := Color(0.98, 0.76, 0.08)
 
@@ -90,6 +93,7 @@ const WHEELIE_FLIP := 1.3     # rad: ön teker bundan çok kalkarsa geriye devri
 const WHEELIE_POINT := 1.05   # rad: denge noktası; altında ön teker iner, üstünde devrilmeye gider
 var moto: MotoRig
 var boat: BoatRig            # tekne türlerinde; fiziği ve görüntüsü ondadır
+var air: HeliRig             # helikopterde; uçuşu ve görüntüsü ondadır
 var wheelie := 0.0            # ön tekerin kalkma açısı (rad)
 var _wheelie_v := 0.0
 var _drag_k := 1.0            # hafif araçta hava ve yuvarlanma direnci (kuvvetler kütleden bağımsız yazılı)
@@ -263,7 +267,7 @@ func _ready() -> void:
 	_drag_k = 0.3 if type == "moto" else 1.0
 	wheel_r = spec.wr
 	var wx: float = spec.wx
-	if BOAT_TYPES.has(type):
+	if BOAT_TYPES.has(type) or AIR_TYPES.has(type):
 		pass
 	elif type == "truck":
 		for z in [-2.65, 1.55, 2.75]:
@@ -321,7 +325,7 @@ func _add_box(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 	bm.material = mat
 	mi.mesh = bm
 	mi.position = pos
-	(boat.tilt if boat else self).add_child(mi)  # teknenin parçaları dalgada onunla sallanır
+	(boat.tilt if boat else (air.tilt if air else self)).add_child(mi)  # teknenin parçaları dalgada onunla sallanır
 	return mi
 
 
@@ -344,6 +348,10 @@ func _build() -> void:
 		boat = BoatRig.new()
 		add_child(boat)
 		model = boat.build(self)
+	elif AIR_TYPES.has(type):
+		air = HeliRig.new()
+		add_child(air)
+		model = air.build(self)
 	else:
 		model = ModelSet.build_car(self) if ModelSet.kenney else CarModel.build(self, _body_mat)
 	_model = model
@@ -376,8 +384,8 @@ func _build() -> void:
 	_head_mat = _glow(Color(1.0, 0.97, 0.85), 2.0)
 	var lamp := Vector3(0.45, 0.15, 0.05)
 	var lamps: Dictionary = model.get("lamps", {})
-	if moto or boat:
-		pass  # lambaları MotoRig / BoatRig koyar
+	if moto or boat or air:
+		pass  # lambaları MotoRig / BoatRig / HeliRig koyar
 	elif lamps.get("head", []).size() == 2:  # hazır modelin kendi farlarının üstüne ince parlayan kapak
 		for b: AABB in lamps.head:
 			_add_box(Vector3(b.size.x + 0.02, b.size.y + 0.02, 0.03), Vector3(b.get_center().x, b.get_center().y, b.position.z - 0.005), _head_mat)
@@ -400,6 +408,8 @@ func _build() -> void:
 		moto.add_lamps(_head_mat, _brake_mat, _headlight)
 	elif boat:
 		boat.add_lamps(_head_mat, _brake_mat, _headlight)
+	elif air:
+		air.add_lamps(_head_mat, _brake_mat, _headlight)
 	elif lamps.get("tail", []).size() == 2:
 		for b: AABB in lamps.tail:
 			_add_box(Vector3(b.size.x + 0.02, b.size.y + 0.02, 0.03), Vector3(b.get_center().x, b.get_center().y, b.end.z + 0.005), _brake_mat)
@@ -498,6 +508,8 @@ func _build() -> void:
 	_smoke.position = Vector3(0, 0.7 if type != "truck" else 2.2, -len_half() + 0.7)
 	if boat:  # motor kıçta
 		_smoke.position = Vector3(0, 0.6, len_half() - 0.5)
+	elif air:
+		_smoke.position = Vector3(0, 1.4, 1.6)
 	var sm := SphereMesh.new()
 	sm.radius = 0.35
 	sm.height = 0.7
@@ -527,6 +539,11 @@ func _physics_process(delta: float) -> void:
 	if boat:
 		boat.physics(delta)
 		_smoke.emitting = health < 35.0 and boat.sunk < 0.4
+		_prev_vel = linear_velocity
+		return
+	if air:
+		air.physics(delta)
+		_smoke.emitting = health < 35.0
 		_prev_vel = linear_velocity
 		return
 	var b := global_transform.basis
@@ -727,6 +744,8 @@ func steer_amount() -> float:
 
 
 func braking() -> bool:
+	if air:
+		return false  # Boşluk tırmanıştır
 	return _net_brake if remote else (throttle < -0.1 and forward_speed > 0.5) or handbrake
 
 
@@ -845,6 +864,8 @@ func door_amount() -> float:
 func seat_local(passenger := false) -> Vector3:
 	if boat:
 		return boat.feet(passenger)
+	if air:
+		return air.feet(passenger)
 	if moto and ModelSet.kenney:  # hazır karakterin bacakları kısa: kalçası yerden 0.45 m'de
 		return (seat2_pos if passenger else seat_pos) - Vector3(0, 0.45, 0)
 	return (seat2_pos if passenger else seat_pos) - Vector3(0, 0.92, 0)
@@ -894,6 +915,8 @@ func seat_officers(n: int) -> void:
 func _seat_model(look: HumanModel, rng: RandomNumberGenerator, passenger: bool) -> HumanModel:
 	if boat:
 		return boat.make_crew(look, rng, passenger)
+	if air:
+		return air.make_crew(look, rng, passenger)
 	if moto:
 		var r := HumanModel.rider(look, rng)
 		r.position = seat_local(passenger) - Vector3(0, moto.position.y, 0)
@@ -923,7 +946,7 @@ func _update_cabin(delta: float) -> void:
 	var st := _steer / maxf(float(spec.steer), 0.1)
 	if _steer_wheel:
 		_steer_wheel.rotation.y = -st * 2.2
-	if moto == null and boat == null and is_instance_valid(driver) and absf(st - _pose_steer) > 0.04:
+	if moto == null and boat == null and air == null and is_instance_valid(driver) and absf(st - _pose_steer) > 0.04:
 		_pose_steer = st
 		driver.walk_pose(0.0, 0.0)
 		driver.seat_pose(1.0, st)
@@ -946,6 +969,8 @@ func obstacle_car() -> Vehicle:
 
 
 func reset_upright() -> void:
+	if air and not air.landed:
+		return
 	var fwd := -global_transform.basis.z
 	fwd.y = 0.0
 	if fwd.length() < 0.1:
@@ -985,6 +1010,8 @@ func repair_and_paint(c: Color) -> void:
 	repair_tires()
 	body_color = c
 	_body_mat.albedo_color = c
+	if air:
+		air.paint(c)
 	ModelSet.set_paint(_paint, c)
 
 
@@ -1020,6 +1047,8 @@ func _explode() -> void:
 	_body_mat.albedo_color = Color(0.07, 0.07, 0.07)
 	_body_mat.metallic = 0.0
 	ModelSet.set_burnt(_paint)
+	if air:
+		air.burn()
 	var light := OmniLight3D.new()
 	light.light_color = Color(1.0, 0.55, 0.2)
 	light.light_energy = 10.0

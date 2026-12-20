@@ -82,7 +82,7 @@ static func spent(mods: Dictionary) -> int:
 func _physics_process(_delta: float) -> void:
 	var was := open
 	open = false
-	if game.game_state != "play" or not is_instance_valid(game.player):
+	if game.game_state != "play" or not is_instance_valid(game.player) or game.player.air:
 		return
 	var car := game.player
 	var d := Vector2(car.global_position.x - marker.global_position.x, car.global_position.z - marker.global_position.z).length()

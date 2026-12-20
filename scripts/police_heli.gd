@@ -1,6 +1,7 @@
 class_name PoliceHeli
 extends Node3D
 ## Polis helikopteri: 4 yıldızdan itibaren gelir, seni havadan izler.
+##  - Sen de uçuyorsan 3 yıldızda gelir ve senin yüksekliğine çıkar.
 ##  - Gördüğü sürece aranma bitmez. Binalar görüşünü keser; hızlı gidip köşe dönünce izini kaybeder,
 ##    seni son gördüğü yerin çevresinde arar.
 ##  - Gece yalnızca ışıldağının aydınlattığı yeri (ve çok yakınını) görür; ışıldağın yetişme hızı sınırlıdır.
@@ -14,6 +15,7 @@ const MODEL := "res://assets/models/hava/polis_helikopteri.glb"
 const LAYER := 8                # yalnızca oyuncunun mermileri görür (Combat.MASK)
 const COLOR := Color(0.55, 0.85, 1.0)
 const MIN_STARS := 4
+const AIR_STARS := 3            # oyuncu uçuyorsa daha erken gelir: yerdeki polis yetişemez
 const FIRST_DELAY := 8.0
 const FUEL := 100.0             # bu kadar saniye kalır
 const REFUEL := 50.0            # sonra bu kadar saniye yoktur
@@ -136,8 +138,9 @@ func _count_escape(stars: int) -> void:
 
 
 func _wait(delta: float, stars: int, me: Node3D) -> void:
-	cooldown = maxf(cooldown - delta, FIRST_DELAY if stars < MIN_STARS else 0.0)
-	if stars < MIN_STARS or cooldown > 0.0 or game.game_state != "play" or bad_weather():
+	var need := AIR_STARS if game.air.flying() else MIN_STARS
+	cooldown = maxf(cooldown - delta, FIRST_DELAY if stars < need else 0.0)
+	if stars < need or cooldown > 0.0 or game.game_state != "play" or bad_weather():
 		return
 	var back := -TargetUtil.velocity(me)
 	back.y = 0.0
@@ -250,8 +253,8 @@ func _hunt(delta: float, stars: int, me: Node3D) -> void:
 		_search_t += delta
 		_search_a += delta * 1.1
 		aim = known + Vector3(cos(_search_a), 0.0, sin(_search_a)) * (10.0 + 30.0 * (0.5 - 0.5 * cos(_search_t * 0.35)))
-	aim.y = 0.0
-	light_pos = Vector3(light_pos.x, 0.0, light_pos.z).move_toward(aim, BEAM_SPEED * delta)
+	aim.y = known.y if game.air.flying() else 0.0
+	light_pos = Vector3(light_pos.x, aim.y, light_pos.z).move_toward(aim, BEAM_SPEED * delta)
 
 	if stars >= 5 and sees:
 		_shot_cd -= delta
@@ -281,6 +284,8 @@ func _steer(delta: float, dest: Vector3, lead: Vector3) -> void:
 		for k: float in [0.0, 0.5, 1.0, 1.7]:
 			_roof = maxf(_roof, _height_at(p + f * k))
 	var need := maxf(CRUISE, _roof + ROOF_GAP)
+	if flying() and game.air.flying():
+		need = maxf(need, minf(known.y + 10.0, HeliRig.CEILING))
 	if p.y < need - 4.0:  # çatıyı aşamadan önce ileri gitme
 		want *= clampf(1.0 - (need - 4.0 - p.y) / 18.0, 0.0, 1.0)
 	var h := Vector3(vel.x, 0.0, vel.z).move_toward(want, ACCEL * delta)
@@ -563,7 +568,7 @@ func _update_light() -> void:
 	_beam.global_transform = Transform3D(Basis(x * r, y * d, x.cross(y) * r), src + dir * d * 0.5)
 	var fog := 1.0 + Weather.fog + Weather.rain * 0.5
 	_beam_mat.set_shader_parameter("guc", 0.11 * fog)
-	_disc.visible = up.y > 0.7
+	_disc.visible = up.y > 0.7 and not (hit.is_empty() and game.air.flying())
 	if _disc.visible:
 		_disc.global_transform = Transform3D(Basis.from_scale(Vector3(r, 1.0, r)), end + Vector3.UP * 0.07)
 	_disc_mat.set_shader_parameter("guc", 0.08 if WebPort.compat() else 0.12)

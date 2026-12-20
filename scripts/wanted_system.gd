@@ -181,6 +181,7 @@ func _physics_process(delta: float) -> void:
 			seen = true
 	var pspeed := TargetUtil.velocity(player).length()
 	var on_foot := TargetUtil.on_foot(player)
+	var flying := player is Vehicle and (player as Vehicle).air != null
 	for c in police:
 		var ai := c.ai as PoliceAI
 		if not ai.is_active() or ai.dismounted:
@@ -188,7 +189,7 @@ func _physics_process(delta: float) -> void:
 		nearest = minf(nearest, ai.dist_to_player)
 		if ai.sees_player and ai.dist_to_player < 70.0 + stars * 15.0:
 			seen = true
-		if stars == 0 and _crime_cd <= 0.0 and ai.sees_player and ai.dist_to_player < 45.0 and pspeed > 30.0:
+		if stars == 0 and _crime_cd <= 0.0 and not flying and ai.sees_player and ai.dist_to_player < 45.0 and pspeed > 30.0:
 			_crime_cd = 5.0
 			add_heat(1.0, "Polisin önünde aşırı hız yaptın!")
 

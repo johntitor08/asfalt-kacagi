@@ -37,13 +37,13 @@ static func build(c: City) -> void:
 
 
 ## Rıhtım parçasının kaldırıldığı yer: iki yanı beton, ortası iskele girişi (babalar araçları durdurur).
-static func _quay_gap(c: City, body: StaticBody3D) -> void:
+static func _quay_gap(c: City, body: StaticBody3D, at := Z) -> void:
 	for s in [-1.0, 1.0]:
-		c._box(Vector3(X - 0.75, -0.45, Z + s * 5.65), Vector3(1.6, 1.34, 6.6), CONCRETE, null, 0.0, 600.0)
-		c._box(Vector3(X - 0.1, 0.235, Z + s * 5.65), Vector3(0.22, 0.03, 6.6), Color(0.85, 0.66, 0.1), null, 0.0, 300.0)
-		c._cyl(Vector3(X - 0.75, 0.0, Z + s * 4.0), 0.22, 0.75, Color(0.12, 0.12, 0.13), null, 300.0)
+		c._box(Vector3(X - 0.75, -0.45, at + s * 5.65), Vector3(1.6, 1.34, 6.6), CONCRETE, null, 0.0, 600.0)
+		c._box(Vector3(X - 0.1, 0.235, at + s * 5.65), Vector3(0.22, 0.03, 6.6), Color(0.85, 0.66, 0.1), null, 0.0, 300.0)
+		c._cyl(Vector3(X - 0.75, 0.0, at + s * 4.0), 0.22, 0.75, Color(0.12, 0.12, 0.13), null, 300.0)
 	for z in [-2.0, -0.7, 0.7, 2.0]:
-		c._cyl(Vector3(X - 1.6, 0.0, Z + z), 0.13, 0.95, Color(0.85, 0.66, 0.1), body, 300.0)
+		c._cyl(Vector3(X - 1.6, 0.0, at + z), 0.13, 0.95, Color(0.85, 0.66, 0.1), body, 300.0)
 
 
 static func _deck(c: City, body: StaticBody3D, center: Vector3, size: Vector2) -> void:
