@@ -293,6 +293,7 @@ static func _foam_mesh(size: float, flat: bool) -> Mesh:
 		var q := QuadMesh.new()
 		q.size = Vector2(size, size)
 		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		mat.billboard_keep_scale = true  # henüz doğmamış taneciğin boyu sıfırdır; yoksa siyah leke olarak çizilir
 		m = q
 	m.material = mat
 	_foam_meshes[key] = m
@@ -412,6 +413,7 @@ static func splash(parent: Node, p: Vector3, k := 1.0) -> void:
 	mat.albedo_color = Color(FOAM.r, FOAM.g, FOAM.b, 0.8)
 	mat.albedo_texture = soft_dot()
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.billboard_keep_scale = true  # henüz doğmamış taneciğin boyu sıfırdır; yoksa siyah leke olarak çizilir
 	q.material = mat
 	c.mesh = q
 	c.position = p

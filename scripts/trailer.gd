@@ -13,8 +13,9 @@ const FPS := 60
 const PAD := 10                  # sahnenin başına ve sonuna kurgu payı (kare)
 const BAR := 4.0 * 60.0 / 102.0  # synthwave ölçüsü (sn)
 const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
-## Sahne süreleri (sn); kurgudaki sıra fragman.py'dedir (14: motosiklet, 15-16: ev).
-const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2]
+## Sahne süreleri (sn); kurgudaki sıra fragman.py'dedir (14: motosiklet, 15-16: ev, 17-18: deniz, 19-20: Poyraz).
+const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2,
+	BAR * 2, CBAR * 2, BAR * 2, BAR * 2]
 
 var game: Game
 var shot := 1
@@ -80,7 +81,10 @@ func _run() -> void:
 			(n as WorldMarker).visible = false
 	game.weather.set_state("acik", true, 99.0)
 	for n: Node in game.city.find_children("*", "GeometryInstance3D", true, false):
-		(n as GeometryInstance3D).visibility_range_end = 0.0  # uzak ayrıntılar da görünsün
+		var g := n as GeometryInstance3D
+		if g.visibility_range_begin > 0.0:  # uzaktaki kutu konteynerler: ayrıntılısı her uzaklıkta çizilecek
+			g.visible = false
+		g.visibility_range_end = 0.0  # uzak ayrıntılar da görünsün
 	await _wait(0.5)
 	cam.make_current()
 	await call("_shot_%d" % shot)
@@ -213,6 +217,28 @@ func _drive(v: Vehicle, fn: Callable, t: float, flags := 0, slip := 0.0) -> void
 	v.global_transform = Transform3D(basis, p + Vector3.UP * _ride(v))
 	v.throttle = 0.8
 	v.apply_net({"flags": flags, "vel": vel, "health": 100.0, "steer": steer})
+
+
+## Tekneyi fn(t) yolunda yürütür; yunuslama, yatma ve köpük BoatRig'indir.
+func _sail(v: Vehicle, fn: Callable, t: float, flags := 0) -> void:
+	var p: Vector3 = fn.call(t)
+	var a: Vector3 = fn.call(t - 0.1)
+	var b: Vector3 = fn.call(t + 0.1)
+	var vel := (b - a) / 0.2
+	var dir := vel.normalized()
+	var lat := ((b - 2.0 * p + a) / 0.01).dot(dir.cross(Vector3.UP))
+	v.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP), Vector3(p.x, BoatRig.FLOAT, p.z))
+	v.throttle = 0.9
+	v.apply_net({"flags": flags, "vel": vel, "health": 100.0, "steer": clampf(-lat * 0.07, -1.0, 1.0)})
+
+
+## Sahneyi perde kapalıyken biraz önceden yürütür: teknelerin arkasındaki iz oluşmuş olur.
+func _lead_in(secs: float) -> void:
+	var t := -secs
+	while t < 0.0:
+		_tick.call(t)
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
 
 
 ## Verilen doğru parçasının çevresindeki trafiği kaldırır.
@@ -749,3 +775,100 @@ func _shot_16() -> void:
 		var c: Array = cuts[i]
 		var u := clampf(q - i, 0.0, 1.0)
 		_home_look(c[0], float(c[1]) + 0.12 * u, c[2], float(c[3]) - 0.5 * u, 52.0)
+
+
+## Deniz: sürat teknesi marinadan açılır, arkada şehir.
+func _shot_17() -> void:
+	_time(16.9)
+	_fog = 0.4
+	var a := Vector3(City.SEA_X + 78.0, 0, Marina.Z + 26.0)
+	var boat := _stage(a, "motorboat", RED)
+	boat.set_driver(game._player_look)
+	await _wait(2.5)
+	_script(boat)
+	var fn := func(t: float) -> Vector3: return a + Vector3(23.0 * t, 0, 9.0 * sin(t * 0.75))
+	_tick = func(t: float) -> void:
+		_sail(boat, fn, t)
+		var p: Vector3 = fn.call(t)
+		var u := _ease(t / 5.0)
+		_look(p + Vector3(lerpf(10.0, 5.0, u), lerpf(1.3, 3.2, u), lerpf(4.4, 6.4, u)), p + Vector3(lerpf(-2.0, -0.6, u), lerpf(1.6, 1.0, u), 0), lerpf(52.0, 62.0, u))
+	await _lead_in(3.0)
+	_title("DENİZE AÇIL", 0.4)
+
+
+## Sahil polisi: akşam, yanardağ adasının çevresinde tekne kovalamacası.
+func _shot_18() -> void:
+	_time(17.55)
+	_fog = 0.4
+	var c: Vector3 = Isles.LIST[0][0]
+	var fn := func(t: float) -> Vector3:
+		var w := 2.75 - t * 0.27
+		return c + Vector3(cos(w), 0, sin(w)) * (100.0 + 3.0 * sin(t * 1.6))
+	var boat := _stage(fn.call(0.0), "motorboat", RED)
+	boat.set_driver(game._player_look)
+	var cops: Array[Vehicle] = []
+	for i in 3:
+		var v := _car("motorboat", Color(0.1, 0.22, 0.5), true)
+		v.seat_officers(2)
+		cops.append(v)
+	await _wait(2.5)
+	_script(boat)
+	_tick = func(t: float) -> void:
+		_sail(boat, fn, t)
+		for i in cops.size():
+			var lag := 0.42 + i * 0.27
+			var off := [4.0, -4.5, 1.0][i] as float
+			_sail(cops[i], func(q: float) -> Vector3:
+				var p: Vector3 = fn.call(q - lag)
+				return p + (p - c).normalized() * (off + 1.2 * sin(q * 1.9 + i * 2.0)), t, NetState.SIREN | NetState.POLICE)
+		var p: Vector3 = fn.call(t)
+		var out := (p - c).normalized()
+		var fwd := (fn.call(t + 0.1) as Vector3 - p).normalized()
+		var u := _ease(t / 3.5)
+		_look(p + fwd * lerpf(7.5, 4.5, u) + out * lerpf(7.5, 10.0, u) + Vector3.UP * lerpf(1.4, 2.8, u), p - fwd * 4.0 - out * 5.0 + Vector3.UP * lerpf(2.8, 3.4, u), 66.0)
+	await _lead_in(3.0)
+	_title("DENİZDE DE PEŞİNDELER", 0.15)
+
+
+## Mercan: denizden sahil şehrine ve dönme dolaba yaklaşan kamera.
+func _shot_19() -> void:
+	_time(7.9)
+	_fog = 0.35
+	_stage(game.city.lane_point(Vector2i(30, 7), Vector2i(30, 6), 20.0), "hatch", Color(0.95, 0.8, 0.3))
+	await _wait(3.0)
+	_title("YENİ KITA: POYRAZ", 0.4)
+	var x := City.COAST_X
+	_tick = func(t: float) -> void:
+		var u := t / 5.0
+		_look(Vector3(x - 135.0 + 100.0 * u, 27.0 - 13.0 * u, 345.0 + 62.0 * u), Vector3(x + 40.0, 9.0, 430.0).lerp(Lands.WHEEL + Vector3(0, 13.0, 0), u), 56.0)
+
+
+## Karçam: karlı kasaba yolunda sürüş, ikinci ölçüde kaplıca.
+func _shot_20() -> void:
+	_time(16.2)
+	_fog = 0.5
+	var z := 6 * City.BLOCK + City.LANE
+	var a := Vector3(46 * City.BLOCK + 16.0, 0, z)
+	var car := _stage(a, "pickup", Color(0.85, 0.2, 0.1))
+	await _wait(1.5)
+	game._exit_car(true)  # oyuncu ikinci ölçüde havuzdadır
+	await _wait(0.3)
+	game.walker.global_position = Lands.SPA + Vector3(2.0, Lands.SPA_DECK + 0.2, 9.0)
+	game.poyraz.spa.enter()
+	game.daynight.rate = 1.0
+	await _wait(2.5)
+	_script(car)
+	_no_traffic()
+	_clear(a - Vector3(40, 0, 0), a + Vector3(160, 0, 0), 7.0)
+	var fn := func(t: float) -> Vector3: return a + Vector3(19.0 * t, 0, 0.3 * sin(t * 1.4))
+	_title("KARLI DAĞLARA ÇIK", 0.3)
+	_tick = func(t: float) -> void:
+		_drive(car, fn, t)
+		var p: Vector3 = fn.call(t)
+		var q := t - PAD / 60.0
+		if q < BAR:
+			var u := _ease(q / BAR)
+			_look(p + Vector3(lerpf(8.5, 6.5, u), lerpf(1.0, 2.0, u), lerpf(-5.4, -3.4, u)), p + Vector3(-2.0, 1.4, -0.6), 62.0)
+		else:
+			var u := (q - BAR) / BAR
+			_look(Lands.SPA + Vector3(17.0 - 3.5 * u, 5.2 - 1.2 * u, 16.0 - 4.5 * u), Lands.SPA + Vector3(8.0, 1.9, -2.0), 60.0)

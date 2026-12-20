@@ -2,7 +2,7 @@
 
 blender -b --factory-startup -P tools/blender/fragman.py -- <sahne klasörü> <müzik klasörü> <çıktı.mp4>
 
-Sahne klasöründe s1.avi..s16.avi ve s1.log..s16.log bulunur; log'daki "[fragman] basla K" satırı
+Sahne klasöründe s1.avi..s20.avi ve s1.log..s20.log bulunur; log'daki "[fragman] basla K" satırı
 sahnenin videonun kaçıncı karesinde başladığını söyler.
 """
 import re
@@ -17,9 +17,10 @@ BAR = 4 * 60 / 102
 CBAR = 4 * 60 / 140
 TAIL = 2.0
 # [sahne, süre, sahne sesinin düzeyi] (müziğin altında kalır; kovalamaca ve rampa öne çıkar)
-ORDER = [(1, BAR * 2, 0.25), (2, BAR * 2, 0.7), (3, BAR, 0.4), (4, BAR, 0.4), (5, BAR * 2, 0.7),
-         (6, CBAR * 2, 0.75), (7, CBAR * 2, 0.75), (14, CBAR * 2, 0.8), (8, CBAR * 2, 0.9), (9, CBAR * 2, 1.0),
-         (10, BAR * 2, 0.9), (11, BAR * 2, 0.8), (15, BAR * 2, 0.6), (16, BAR * 2, 0.6), (12, BAR * 2, 0.6), (13, BAR * 2 + TAIL, 0.15)]
+ORDER = [(1, BAR * 2, 0.25), (2, BAR * 2, 0.7), (3, BAR, 0.4), (4, BAR, 0.4), (17, BAR * 2, 0.6), (5, BAR * 2, 0.7),
+         (6, CBAR * 2, 0.75), (7, CBAR * 2, 0.75), (14, CBAR * 2, 0.8), (18, CBAR * 2, 0.7), (8, CBAR * 2, 0.9), (9, CBAR * 2, 1.0),
+         (10, BAR * 2, 0.9), (19, BAR * 2, 0.4), (20, BAR * 2, 0.6), (11, BAR * 2, 0.8), (15, BAR * 2, 0.6), (16, BAR * 2, 0.6),
+         (12, BAR * 2, 0.6), (13, BAR * 2 + TAIL, 0.15)]
 
 src, music, out = sys.argv[sys.argv.index("--") + 1:]
 sc = bpy.context.scene
@@ -71,10 +72,10 @@ for i, (n, dur, vol) in enumerate(ORDER):
     t += dur
 end = frame(t)
 
-# müzik: synthwave'in ilk yarısı, kovalamaca (8 ölçülük döngü ve başından 2 ölçü), synthwave'in son 12 ölçüsü
-t1, t2, t3 = BAR * 8, BAR * 8 + CBAR * 10, BAR * 20 + CBAR * 10
-parts = [("synthwave", 0.0, 0.0, t1, 0.85), ("chase", t1, 0.0, CBAR * 8, 0.95), ("chase", t1 + CBAR * 8, 0.0, CBAR * 2, 0.95),
-         ("synthwave", t2, BAR * 4, t3 - t2, 0.9)]
+# müzik: synthwave'in ilk 10 ölçüsü, kovalamaca (8 ölçülük döngü ve başından 4 ölçü), synthwave'in son 14 ölçüsü
+t1, t2, t3 = BAR * 10, BAR * 10 + CBAR * 12, BAR * 24 + CBAR * 12
+parts = [("synthwave", 0.0, 0.0, t1, 0.85), ("chase", t1, 0.0, CBAR * 8, 0.95), ("chase", t1 + CBAR * 8, 0.0, CBAR * 4, 0.95),
+         ("synthwave", t2, BAR * 2, t3 - t2, 0.9)]
 for k, (name, at, skip, length, vol) in enumerate(parts):
     s = strips.new_sound(f"m{k}", f"{music}/{name}.wav", channel=5 + k % 2, frame_start=1)
     a, n = frame(at), frame(at + length) - frame(at)
