@@ -25,6 +25,8 @@ const TYPES := {
 	"pickup": {"name": "Pikap", "upper": "PİKAP", "mass": 1700.0, "engine": 9800.0, "max": 43.0, "len": 5.0, "wid": 2.05, "wr": 0.42, "wx": 0.88, "wz": 1.65, "steer": 0.5, "grip": 1.42, "dur": 0.8, "pitch": 0.82, "ai": 0.95, "col": Vector4(2.0, 1.4, 5.0, 0.5)},
 	"van": {"name": "Minibüs", "upper": "MİNİBÜS", "mass": 2100.0, "engine": 10800.0, "max": 37.0, "len": 5.2, "wid": 2.1, "wr": 0.38, "wx": 0.9, "wz": 1.8, "steer": 0.48, "grip": 1.38, "dur": 0.75, "pitch": 0.78, "ai": 0.85, "col": Vector4(2.05, 2.0, 5.2, 0.75)},
 	"truck": {"name": "Kamyon", "upper": "KAMYON", "mass": 5200.0, "engine": 27000.0, "max": 31.0, "len": 7.6, "wid": 2.45, "wr": 0.5, "wx": 1.02, "wz": 0.0, "steer": 0.44, "grip": 1.32, "dur": 0.4, "pitch": 0.58, "ai": 0.75, "col": Vector4(2.45, 2.9, 7.6, 1.15)},
+	# itfaiye (FireDept): TYPE_ORDER'da yok, ağda kamyon gibi görünür
+	"itfaiye": {"name": "İtfaiye aracı", "upper": "İTFAİYE ARACI", "mass": 5600.0, "engine": 29000.0, "max": 36.0, "len": 7.4, "wid": 2.45, "wr": 0.48, "wx": 1.0, "wz": 0.0, "steer": 0.46, "grip": 1.4, "dur": 0.45, "pitch": 0.62, "ai": 0.8, "col": Vector4(2.45, 2.9, 7.4, 1.15)},
 	"moto": {"name": "Motosiklet", "upper": "MOTOSİKLET", "mass": 240.0, "engine": 2700.0, "max": 58.0, "len": 2.05, "wid": 0.78, "wr": 0.31, "wx": 0.2, "wz": 0.7, "steer": 0.5, "grip": 1.65, "dur": 0.75, "pitch": 1.5, "ai": 1.0, "col": Vector4(0.6, 0.9, 2.0, 0.05)},
 	# tekneler (BoatRig): steer = dönüş hızı (rad/sn), grip = yana kaymayı kesme hızı, draft = su çekimi
 	"motorboat": {"name": "Sürat teknesi", "upper": "SÜRAT TEKNESİ", "mass": 1400.0, "engine": 8300.0, "max": 31.0, "len": 6.2, "wid": 2.35, "wr": 0.3, "wx": 0.9, "wz": 2.0, "steer": 1.25, "grip": 1.5, "dur": 0.8, "pitch": 0.92, "ai": 1.0, "col": Vector4(2.2, 1.1, 6.1, -0.25), "draft": 0.4},
@@ -34,8 +36,10 @@ const TYPES := {
 }
 const BOAT_TYPES := ["motorboat", "fisher"]  # TYPE_ORDER'da yoklar: trafik, ihracat ve ağ sırası değişmesin
 const AIR_TYPES := ["heli"]                  # bunlar da TYPE_ORDER'da yok
+const BIG_TYPES := ["truck", "itfaiye"]      # uzun gövdeli, yüksek kabinli araçlar
 const TYPE_ORDER := ["sedan", "hatch", "sport", "taxi", "pickup", "van", "truck", "moto"]
 const TAXI_YELLOW := Color(0.98, 0.76, 0.08)
+const FIRE_RED := Color(0.78, 0.1, 0.05)
 
 static var _fast: Array[Vehicle] = []
 static var _fast_frame := -1
@@ -113,6 +117,7 @@ var health := 100.0
 var is_destroyed := false
 var forward_speed := 0.0
 var siren_on := false
+var cannon: Node3D             # itfaiye aracının su topu (modelde "cannon"; yoksa null)
 var grounded_wheels := 0
 
 var engine_pitch := 1.0
@@ -163,6 +168,8 @@ func configure(t: String, for_ai := false) -> Vehicle:
 	tune(for_ai)
 	if type == "taxi":
 		body_color = TAXI_YELLOW
+	elif type == "itfaiye":
+		body_color = FIRE_RED
 	return self
 
 
@@ -269,6 +276,10 @@ func _ready() -> void:
 	var wx: float = spec.wx
 	if BOAT_TYPES.has(type) or AIR_TYPES.has(type):
 		pass
+	elif type == "itfaiye":
+		for z in [-2.4, 1.95]:
+			wheel_pos.append(Vector3(-wx, -0.2, z))
+			wheel_pos.append(Vector3(wx, -0.2, z))
 	elif type == "truck":
 		for z in [-2.65, 1.55, 2.75]:
 			wheel_pos.append(Vector3(-wx, -0.2, z))
@@ -279,7 +290,7 @@ func _ready() -> void:
 			wheel_pos.append(Vector3(-wx, -0.2, z))
 			wheel_pos.append(Vector3(wx, -0.2, z))
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0, -0.4 if type != "truck" else -0.25, 0.3 if type == "truck" else 0.0)
+	center_of_mass = Vector3(0, -0.25 if BIG_TYPES.has(type) else -0.4, 0.3 if type == "truck" else (-0.2 if type == "itfaiye" else 0.0))
 	angular_damp = 0.8
 	can_sleep = false
 	continuous_cd = true
@@ -417,9 +428,10 @@ func _build() -> void:
 		_add_box(lamp, Vector3(-lights.hx, lights.by, bz), _brake_mat)
 		_add_box(lamp, Vector3(lights.hx, lights.by, bz), _brake_mat)
 
-	if is_police:
+	cannon = find_child("cannon", true, false) as Node3D
+	if is_police or type == "itfaiye":
 		_light_red = _glow(Color(1.0, 0.1, 0.1), 0.2)
-		_light_blue = _glow(Color(0.1, 0.3, 1.0), 0.2)
+		_light_blue = _glow(Color(0.1, 0.3, 1.0) if is_police else Color(1.0, 0.25, 0.08), 0.2)
 		if model.has("bar"):  # hazır modelin tepe lambasının üstüne yanıp sönen lambalar
 			var bar: Vector3 = model["bar"]
 			var bs: Vector3 = model["bar_size"]
@@ -505,7 +517,7 @@ func _build() -> void:
 	_smoke.emitting = false
 	_smoke.amount = 24
 	_smoke.lifetime = 1.6
-	_smoke.position = Vector3(0, 0.7 if type != "truck" else 2.2, -len_half() + 0.7)
+	_smoke.position = Vector3(0, 2.2 if BIG_TYPES.has(type) else 0.7, -len_half() + 0.7)
 	if boat:  # motor kıçta
 		_smoke.position = Vector3(0, 0.6, len_half() - 0.5)
 	elif air:
@@ -663,7 +675,7 @@ func _physics_process(delta: float) -> void:
 	if grounded_wheels > 0:
 		apply_central_force(-up * spd * spd * 1.2 * _drag_k)
 
-	if type == "truck" or type == "van":
+	if BIG_TYPES.has(type) or type == "van":
 		apply_central_force(-linear_velocity * spd * 0.25)  # büyük gövde: daha çok hava direnci
 	if up.y < 0.3:
 		_flip_time += delta
@@ -818,14 +830,14 @@ func _process(delta: float) -> void:
 			if not (handbrake and i >= 2):  # el freni arka tekerleri kilitler
 				_spins[i].rotation.x = _roll
 	var n := DayNightCycle.night
-	if is_police and _light_red:
+	if _light_red:
 		if siren_on:
 			_siren_t += delta
 			var ph := fmod(_siren_t * 4.0, 2.0) < 1.0
 			_light_red.emission_energy_multiplier = 8.0 if ph else 0.2
 			_light_blue.emission_energy_multiplier = 0.2 if ph else 8.0
 			_siren_light.visible = n > 0.1
-			_siren_light.light_color = Color(1.0, 0.15, 0.1) if ph else Color(0.15, 0.35, 1.0)
+			_siren_light.light_color = Color(1.0, 0.15, 0.1) if ph else (Color(0.15, 0.35, 1.0) if is_police else Color(1.0, 0.8, 0.6))
 			_siren_light.light_energy = 3.0 * n
 		else:
 			_light_red.emission_energy_multiplier = 0.2

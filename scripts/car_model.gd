@@ -237,7 +237,7 @@ static func _build(v: Vehicle, body: StandardMaterial3D) -> Dictionary:
 			return d
 		"van":
 			return _van(v, body)
-		"truck":
+		"truck", "itfaiye":
 			return _truck(v, body)
 		_:
 			var d := _car(v, body, {

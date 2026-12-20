@@ -15,7 +15,7 @@ const BLENDER_CAR_DIR := "res://assets/models/araclar/"
 const CHAR_DIR := "res://assets/kenney/characters/"
 const CAR_FILES := {
 	"sedan": "sedan", "hatch": "hatchback-sports", "sport": "sedan-sports", "taxi": "taxi",
-	"pickup": "truck", "van": "van", "truck": "delivery",
+	"pickup": "truck", "van": "van", "truck": "delivery", "itfaiye": "itfaiye",
 }
 const POLICE_CAR := "police"
 ## Kaldırım yayaları (polis ve oyuncunun modeli bu listede yok).
@@ -110,7 +110,7 @@ static func build_car(v: Vehicle) -> Dictionary:
 	# gelen araçta yanlış okunuyor ve boya rengi bozuluyordu.
 	var own := mat.duplicate() as ShaderMaterial
 	own.set_shader_parameter("paint_to", Vector3(v.body_color.r, v.body_color.g, v.body_color.b))
-	own.set_shader_parameter("recolor", 0.0 if (v.is_police or v.type == "taxi") else 1.0)
+	own.set_shader_parameter("recolor", 0.0 if (v.is_police or v.type == "taxi" or v.type == "itfaiye") else 1.0)
 	var paint: Array[MeshInstance3D] = []
 	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		mi.material_override = own
@@ -217,6 +217,8 @@ static func _lamps(file: String, body: MeshInstance3D) -> Dictionary:
 		var cy := (a.y + b.y + c.y) / 3.0
 		var key := ""
 		if file == POLICE_CAR and col.s > 0.5 and cy > h_top * 0.82 and ((col.h > 0.55 and col.h < 0.7) or col.h < 0.05 or col.h > 0.97):
+			key = "bar"
+		elif file == "itfaiye" and col.s > 0.85 and col.v > 0.9 and cy > h_top * 0.82 and (col.h < 0.02 or col.h > 0.97):
 			key = "bar"
 		elif cy > h_top * 0.75:
 			continue

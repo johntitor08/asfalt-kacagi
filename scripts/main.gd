@@ -24,6 +24,7 @@ extends Node3D
 ##   --perf-test [--perf-ayrinti] : kare süresi ölçümü (pencere gerekir)
 ##   --land-test / --land-shot : Poyraz kıtası, adalar, feribot, dönme dolap, kaplıca, silah ustası, keşif testi / görüntüleri
 ##   --story-test / --story-shot : hikâye modu (konuşma, bölümler, seçim, kayıt) testi / ekran görüntüleri
+##   --fire-test / --fire-shot : itfaiye (araç, su topu, yangın çağrıları) testi / ekran görüntüleri
 ##   --life-test / --life-shot : yaşam simülasyonu (ihtiyaçlar, ev, eşyalar, komşular, meslek) testi / ekran görüntüleri
 ##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
 ##   --door-test / --door-shot : insan ve araç modelleri, araçtan inme/binme animasyonu
@@ -88,6 +89,7 @@ var cassettes: Cassettes
 var tuning: Tuning
 var cash_van: CashVan
 var vigilante: Vigilante
+var fire: FireDept
 var stunts: StuntJumps
 var drift: Drift
 var tricks: MotoTricks
@@ -298,6 +300,11 @@ func _ready() -> void:
 	vigilante.game = self
 	vigilante.city = city
 	add_child(vigilante)
+	fire = FireDept.new()
+	fire.game = self
+	fire.city = city
+	fire.enabled = not test_mode
+	add_child(fire)
 	stunts = StuntJumps.new()
 	stunts.game = self
 	stunts.city = city
@@ -533,6 +540,11 @@ func _ready() -> void:
 		ldt.set("game", self)
 		ldt.set("shot_mode", args.has("--land-shot"))
 		add_child(ldt)
+	if args.has("--fire-test") or args.has("--fire-shot"):
+		var frt: Node = load("res://scripts/fire_test.gd").new()
+		frt.set("game", self)
+		frt.set("shot_mode", args.has("--fire-shot"))
+		add_child(frt)
 	if args.has("--story-test") or args.has("--story-shot"):
 		var syt: Node = load("res://scripts/story_test.gd").new()
 		syt.set("game", self)
@@ -745,7 +757,7 @@ func _spawn_player_car(xf := Transform3D(), color := START_COLOR, health := 100.
 	fwd.y = 0.0
 	if fwd.length() < 0.1:
 		fwd = Vector3.FORWARD
-	car.transform = Transform3D(Basis.looking_at(fwd.normalized(), Vector3.UP), xf.origin + Vector3.UP * (0.3 if vtype != "truck" else 0.5))
+	car.transform = Transform3D(Basis.looking_at(fwd.normalized(), Vector3.UP), xf.origin + Vector3.UP * (0.5 if Vehicle.BIG_TYPES.has(vtype) else 0.3))
 	add_child(car)
 	car.reset_physics_interpolation()
 	car.health = clampf(health, 10.0, 100.0)
@@ -1259,7 +1271,7 @@ func _default_stats() -> Dictionary:
 		"moto_rekor": 0, "moto_kazanc": 0, "moto_makas": 0, "moto_teker": 0.0, "moto_dusme": 0, "maas": 0,
 		"gunluk": 0, "lastik_patlak": 0, "barikat_gecis": 0, "kacak": 0, "kacak_kazanc": 0, "heli_dusurme": 0, "balik": 0, "balik_kazanc": 0, "balik_rekor": 0.0, "deniz_tur": 0, "deniz_kurtarma": 0, "deniz_kazanc": 0, "deniz_kasa": 0, "heli_atlatma": 0, "foto": 0, "foto_cekim": 0,
 		"feribot": 0, "kaplica": 0, "dolap": 0, "usta": 0,
-		"hikaye_kazanc": 0,
+		"hikaye_kazanc": 0, "itfaiye_sondurulen": 0, "itfaiye_kazanc": 0, "itfaiye_seviye": 0,
 		"parasut": 0, "hava_tur": 0, "hava_ambulans": 0, "hava_kazanc": 0}
 
 
@@ -1457,6 +1469,7 @@ func apply_state(d: Dictionary) -> void:
 	race.reset()
 	taxi.reset()
 	vigilante.reset()
+	fire.reset()
 	cash_van.reset()
 	snatch.reset()
 	drift.reset()
@@ -1608,7 +1621,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, story.prompt].filter(func(s: String) -> bool: return s != "")
+	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, story.prompt, fire.prompt].filter(func(s: String) -> bool: return s != "")
 	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)
@@ -1618,6 +1631,8 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(p) and p.siren_on:
 			nearest = minf(nearest, p.global_position.distance_to(t.global_position))
 	audio.siren_level = clampf(1.0 - nearest / 170.0, 0.0, 1.0)
+	if in_car() and player.siren_on and not player.is_police:  # itfaiye aracının kendi sireni
+		audio.siren_level = maxf(audio.siren_level, 0.55)
 
 	_cleanup_t -= delta
 	if _cleanup_t <= 0.0:

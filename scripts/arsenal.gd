@@ -58,7 +58,7 @@ func armed() -> bool:
 
 
 func can_fire_here() -> bool:
-	return armed() and not game.poyraz.busy() and (not game.in_car() or W[current].car) and not (is_instance_valid(game.walker) and game.walker.swimming)
+	return armed() and not game.poyraz.busy() and not game.fire.has_cannon() and (not game.in_car() or W[current].car) and not (is_instance_valid(game.walker) and game.walker.swimming)
 
 
 func total_ammo(i: int) -> int:

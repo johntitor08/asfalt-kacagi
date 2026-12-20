@@ -31,7 +31,7 @@ static func pack(s: Dictionary) -> PackedByteArray:
 	var bike: bool = s.type == "moto"
 	var boat := Vehicle.BOAT_TYPES.find(s.type)
 	var air := Vehicle.AIR_TYPES.find(s.type)
-	b.encode_u8(1, boat if boat >= 0 else air if air >= 0 else maxi(Vehicle.TYPE_ORDER.find("hatch" if bike else s.type), 0))
+	b.encode_u8(1, boat if boat >= 0 else air if air >= 0 else maxi(Vehicle.TYPE_ORDER.find("hatch" if bike else ("truck" if s.type == "itfaiye" else s.type)), 0))
 	b.encode_u16(2, int(s.flags) | (MOTO if bike else 0) | (BOAT if boat >= 0 else 0) | (AIR if air >= 0 else 0))
 	b.encode_u32(4, int(s.t) & 0xFFFFFFFF)
 	b.encode_u32(8, (s.color as Color).to_rgba32())

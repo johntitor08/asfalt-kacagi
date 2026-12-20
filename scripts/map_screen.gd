@@ -293,6 +293,7 @@ class MapView extends Control:
 			[Tuning.COLOR, "Modifiye atölyesi"],
 			[CashVan.COLOR, "Para nakil aracı / çanta"],
 			[Vigilante.COLOR, "Kanunsuz: şüpheli"],
+			[FireDept.COLOR, "İtfaiye / yangın"],
 			[Snatch.COLOR, "Kapkaç: hırsız / çanta"],
 			[StuntJumps.COLOR, "Atlama rampası"],
 			[SpeedCameras.COLOR, "Hız kamerası"],

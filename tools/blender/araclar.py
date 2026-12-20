@@ -50,6 +50,8 @@ PALETTE = [
     ("PolisMavi", (0.08, 0.25, 0.95)),
     ("Kasa", (0.86, 0.87, 0.87)),
     ("Ic", (0.16, 0.15, 0.15)),
+    ("Itfaiye", (0.78, 0.14, 0.04)),     # ton 0.022: stop sanılmasın (stop < 0.015)
+    ("ItfaiyeKoyu", (0.45, 0.07, 0.03)),
 ]
 GRID = 8
 CELL = 8
@@ -557,6 +559,84 @@ def truck(p, c):
     p.box((-0.75, 2.0, 1.56), (0.1, 1.6, 0.1), "Krom")  # egzoz bacası
 
 
+def fire(p, c):
+    """İtfaiye aracı: önde kabin, arkada kepenkli ekipman gövdesi, tavanda merdiven ve tepe lambası."""
+    L, W = c["L"], c["W"]
+    hw = W / 2 - 0.05
+    cz0, cz1 = 1.45, L / 2 - 0.1
+    prof = [(1.45, 1.35), (3.15, 1.35), (3.55, 1.25)]
+    lower_body(p, c, cz0, cz1, prof, (2.4,))
+    rs = cabin(p, c, prof, [(1.5, 0.1, 2.68), (2.95, 0.1, 2.68), (3.47, 0.07, None)], {0}, caps=("R", "Cam"))
+    pillar(p, rs[1], rs[2], w=0.11)
+    for s in (1, -1):  # kabinin arka yan paneli
+        p.box((s * (hw - 0.1 + 0.006), 1.95, 1.8), (0.014, 1.3, 0.62), "P")
+        p.box((s * (hw - 0.1 + 0.006), 1.0, 2.5), (0.016, 0.12, 2.0), "Beyaz")  # kabin şeridi
+    door_lines(p, hw, (3.0, 2.15), c["sill"] + 0.3, 1.3, handles=(2.3,), hy=1.2)
+    # tepe lambası (oyun kırmızı yüzlerden yerini bulur)
+    p.box((0, 2.72, 2.45), (1.6, 0.08, 0.36), "Koyu")
+    for s in (1, -1):
+        p.box((s * 0.4, 2.82, 2.45), (0.72, 0.14, 0.3), "PolisKirmizi")
+    # şasi ve ekipman gövdesi
+    p.box((0, 0.78, -0.3), (1.2, 0.28, 6.4), "Koyu")
+    bz0, bz1 = -L / 2 + 0.05, 1.38
+    blen = bz1 - bz0
+    bm = (bz0 + bz1) / 2
+    p.box((0, 1.78, bm), (W - 0.1, 1.9, blen), "P")
+    p.box((0, 2.75, bm), (W - 0.06, 0.06, blen + 0.04), "PK")
+    for s in (1, -1):
+        x = s * (W / 2 - 0.05)
+        p.box((x + s * 0.004, 1.02, bm), (0.012, 0.13, blen), "Beyaz")
+        p.box((x + s * 0.004, 0.94, bm), (0.012, 0.03, blen), "Koyu")
+        for k in range(3):  # kepenkli dolaplar
+            z = bz0 + 0.35 + k * (blen - 0.7) / 3 + (blen - 0.7) / 6
+            p.box((x + s * 0.006, 1.95, z), (0.012, 1.3, (blen - 0.9) / 3), "Jant")
+            for j in range(6):
+                p.box((x + s * 0.012, 1.4 + j * 0.2, z), (0.008, 0.025, (blen - 0.9) / 3), "Koyu")
+            p.box((x + s * 0.016, 1.36, z), (0.02, 0.05, 0.3), "Krom")
+        for k in range(4):  # yan yansıtıcı
+            p.box((x + s * 0.008, 0.88, bz0 + 0.5 + k * 1.3), (0.01, 0.06, 0.12), "Sinyal")
+        p.box((s * 1.02, 1.08, -2.05), (0.3, 0.05, 1.4), "Koyu")  # çamurluk
+    # tavan merdiveni
+    for s in (1, -1):
+        p.beam((s * 0.42, 2.92, bz0 + 0.1), (s * 0.42, 2.92, 0.2), 0.06, 0.06, "Krom")
+        for z in (bz0 + 0.4, -1.0, 0.0):
+            p.box((s * 0.42, 2.83, z), (0.05, 0.12, 0.05), "Koyu")
+    z = bz0 + 0.25
+    while z < 0.15:
+        p.box((0, 2.92, z), (0.84, 0.035, 0.045), "Krom")
+        z += 0.36
+    # arka: basamak, tutamaklar, lambalar
+    p.box((0, 0.6, bz0 - 0.12), (W - 0.4, 0.06, 0.3), "Koyu")
+    for s in (1, -1):
+        p.box((s * 0.95, 1.9, bz0 - 0.02), (0.05, 1.4, 0.04), "Krom")
+        p.box((s * 0.85, 0.95, bz0 - 0.015), (0.28, 0.24, 0.03), "Stop")
+        p.box((s * 0.85, 1.2, bz0 - 0.015), (0.28, 0.1, 0.03), "Sinyal")
+    p.box((0, 1.78, bz0 - 0.01), (0.9, 1.3, 0.02), "Jant")
+    p.box((0, 0.95, bz0 - 0.02), (0.5, 0.12, 0.02), "Plaka")
+    p.box((0, 0.7, bz0 - 0.03), (W - 0.1, 0.14, 0.06), "Tampon")
+    # ön
+    for s in (1, -1):
+        p.box((s * 0.85, 0.95, cz1 + 0.01), (0.3, 0.16, 0.06), "Far")
+        p.box((s * (hw - 0.12), 0.72, L / 2 - 0.03), (0.14, 0.06, 0.06), "Sinyal")
+        p.box((s * 0.55, 1.22, cz1 + 0.02), (0.16, 0.1, 0.04), "PolisKirmizi")  # ızgara flaşörleri
+    p.box((0, 1.05, cz1 + 0.01), (1.1, 0.32, 0.05), "Koyu")
+    for i in range(4):
+        p.box((0, 0.93 + i * 0.08, cz1 + 0.035), (1.0, 0.02, 0.02), "Krom")
+    p.box((0, 0.62, L / 2 - 0.08), (W - 0.12, 0.26, 0.2), "Krom")
+    p.box((0, 0.6, L / 2 + 0.03), (0.46, 0.11, 0.012), "Plaka")
+    for s in (1, -1):  # aynalar
+        p.beam((s * (hw - 0.05), 2.05, 3.25), (s * (W / 2 - 0.04), 2.05, 3.25), 0.03, 0.03, "Koyu")
+        p.box((s * (W / 2 - 0.04), 1.95, 3.25), (0.06, 0.34, 0.14), "Koyu")
+
+
+def fire_cannon(p, c):
+    """Su topu (ayrı nesne "cannon": oyun onu döndürür). Kökü dönme ekseni, namlu +Z'ye bakar."""
+    p.cyl((0, 0.08, 0), 0.26, 0.16, "y", "Koyu", seg=14)
+    p.cyl((0, 0.22, 0), 0.16, 0.14, "y", "Krom", seg=12)
+    p.beam((0, 0.32, -0.12), (0, 0.42, 0.95), 0.13, 0.13, "Krom")
+    p.cyl((0, 0.43, 1.0), 0.09, 0.14, "z", "Koyu", seg=10)
+
+
 # ------------------------------------------------------------------ tekerlek
 
 def wheel(car, mat, name, center, side):
@@ -587,6 +667,8 @@ CARS = {
     "truck": dict(build=pickup, L=5.0, W=2.05, wr=0.42, wx=0.88, axles=(-1.65, 1.65), sill=0.42, tire_w=0.28),
     "van": dict(build=van, L=5.2, W=2.1, wr=0.38, wx=0.9, axles=(-1.8, 1.8), sill=0.35),
     "delivery": dict(build=truck, L=7.6, W=2.45, wr=0.5, wx=1.02, axles=(-1.55, 2.65), sill=0.55, tire_w=0.32),
+    "itfaiye": dict(build=fire, paint="Itfaiye", paint_dark="ItfaiyeKoyu", L=7.4, W=2.45, wr=0.48, wx=1.0, axles=(-1.95, 2.4), sill=0.55, tire_w=0.32,
+                    extra=("cannon", fire_cannon, (0, 2.78, 0.95))),
 }
 
 
@@ -597,6 +679,11 @@ def build(name):
     p = Part(car)
     car["build"](p, car)
     p.to_object("body", mat)
+    if "extra" in car:
+        nm, fn, at = car["extra"]
+        q = Part(car)
+        fn(q, car)
+        q.to_object(nm, mat, at)
     for a in car["axles"]:
         fb = "front" if a > 0 else "back"
         for side, lr in ((1, "left"), (-1, "right")):

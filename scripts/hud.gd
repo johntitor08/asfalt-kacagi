@@ -344,6 +344,8 @@ func _process(delta: float) -> void:
 				job = game.race
 			elif game.vigilante.active:
 				job = game.vigilante
+			elif game.fire.active:
+				job = game.fire
 			elif game.bounty.active:
 				job = game.bounty
 			elif game.smuggling.active:
@@ -390,6 +392,7 @@ func _process(delta: float) -> void:
 		blips.append([game.tuning.marker.global_position, Tuning.COLOR, 6.0, false])
 		blips.append_array(game.cash_van.blips())
 		blips.append_array(game.vigilante.blips())
+		blips.append_array(game.fire.blips())
 		blips.append_array(game.snatch.blips())
 		blips.append_array(game.stunts.blips())
 		blips.append_array(game.moto_park.blips())
@@ -647,6 +650,9 @@ func _update_route(delta: float) -> void:
 	elif game and game.story.target() != Vector3.INF:
 		dest = game.story.target()
 		route_color = Story.COLOR
+	elif game and game.fire.target() != Vector3.INF:
+		dest = game.fire.target()
+		route_color = FireDept.COLOR
 	elif game and game.race.has_target:
 		dest = game.race.target_pos
 		route_color = StreetRace.COLOR

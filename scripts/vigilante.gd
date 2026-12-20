@@ -49,7 +49,7 @@ func _block_reason() -> String:
 		return "Kanunsuz görevi için bir polis aracına bin."
 	if game.wanted.stars > 0:
 		return "Aranırken kanunsuz görevi alınamaz."
-	if game.story.active or game.missions.active or game.race.active or game.bounty.active or game.smuggling.active:
+	if game.story.active or game.missions.active or game.race.active or game.bounty.active or game.smuggling.active or game.fire.active:
 		return "Önce şu anki işini bitir."
 	if game.taxi.carrying:
 		return "Önce yolcunu bırak."
@@ -147,7 +147,7 @@ func _physics_process(delta: float) -> void:
 	if game.game_state != "play":
 		return
 	if not active:
-		if Input.is_action_just_pressed("vigilante") and not (game.snatch and game.snatch.state == "carry"):
+		if Input.is_action_just_pressed("vigilante") and not (game.snatch and game.snatch.state == "carry") and not game.fire.has_cannon():
 			start()
 		return
 	var car := game.player
