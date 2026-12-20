@@ -82,6 +82,11 @@ class MapView extends Control:
 		fit = maxf(minf(vs.x - 420.0, vs.y - 120.0) / (s + 60.0), 0.1)
 		zoom = fit
 		cam = Vector2(s * 0.5 + 170.0 / zoom, s * 0.5)  # sağdaki açıklama paneli için sola kaydır
+		var t := game.current_target()
+		if is_instance_valid(t) and t.global_position.x > City.SEA_X + 250.0:  # denizde ya da Poyraz'da: oyuncunun çevresi
+			var east := t.global_position.x > City.MID_SEA
+			zoom = fit * (0.62 if east else 1.0)
+			cam = Vector2((2780.0 if east else 1500.0) + 170.0 / zoom, s * 0.5)
 
 	func to_world(sp: Vector2) -> Vector2:
 		return (sp - size * 0.5) / zoom + cam
@@ -91,7 +96,7 @@ class MapView extends Control:
 
 	func zoom_by(k: float, at: Vector2) -> void:
 		var before := to_world(at)
-		zoom = clampf(zoom * k, fit * 0.7, 4.0)  # fit her zaman pozitif
+		zoom = clampf(zoom * k, fit * 0.3, 4.0)  # fit her zaman pozitif
 		cam += before - to_world(at)
 
 	func _gui_input(e: InputEvent) -> void:
@@ -143,7 +148,7 @@ class MapView extends Control:
 		if absf(tr) > 0.2:
 			zoom_by(1.0 + tr * delta * 1.5, size * 0.5)
 		var s := city.extent()
-		cam = cam.clamp(Vector2(-300, -300), Vector2(s + 700, s + 300))
+		cam = cam.clamp(Vector2(-300, -300), Vector2(Lands.EDGE.end.x + 500.0, s + 300))
 		queue_redraw()
 
 	func _draw() -> void:
@@ -152,18 +157,20 @@ class MapView extends Control:
 		var view_r := Rect2(to_world(Vector2.ZERO), size / zoom).abs()
 		draw_set_transform(size * 0.5 - cam * zoom, 0.0, Vector2(zoom, zoom))
 		for w: Rect2 in city.map_water:
-			if w.size.x > 500.0:
-				draw_rect(w, WATER)
+			if w.size.x > 500.0:  # haritanın kenarına kadar uzanır
+				draw_rect(Rect2(w.position.x, -2000.0, w.size.x, 6000.0), WATER)
+		draw_rect(Rect2(City.COAST_X, -2000.0, Lands.SNOW_X - City.COAST_X, 6000.0), Color(0.2, 0.27, 0.16))
+		draw_rect(Rect2(Lands.SNOW_X, -2000.0, 3000.0, 6000.0), Color(0.4, 0.44, 0.49))
 		var bs := City.BLOCK - City.ROAD_W
 		var hw := City.ROAD_W * 0.5
-		for i in City.GRID:
-			for j in City.GRID:
-				var r := Rect2(i * City.BLOCK + hw, j * City.BLOCK + hw, bs, bs)
-				var d := City.district_of_block(Vector2i(i, j))
-				var col: Color = City.DISTRICTS[d].map
-				if city.park_blocks.has(Vector2i(i, j)):
-					col = Color(0.24, 0.44, 0.22)
-				draw_rect(r, col)
+		for n: Rect2i in City.NETS:
+			for i in range(n.position.x, n.end.x):
+				for j in range(n.position.y, n.end.y):
+					var bk := Vector2i(i, j)
+					var col: Color = City.DISTRICTS[City.district_of_block(bk)].map
+					if city.park_blocks.has(bk) or city.land_parks.has(bk):
+						col = Color(0.24, 0.44, 0.22)
+					draw_rect(Rect2(i * City.BLOCK + hw, j * City.BLOCK + hw, bs, bs), col)
 		for e in city.map_rects:
 			var r: Rect2 = e[0]
 			if view_r.intersects(r):
@@ -175,11 +182,14 @@ class MapView extends Control:
 			draw_circle(e[0], e[1], e[2])
 		for e in city.sea_rects:
 			draw_rect(e[0], e[1])
-		var ext := city.extent()
-		for i in City.GRID + 1:
-			var x := i * City.BLOCK
-			draw_line(Vector2(x, -hw), Vector2(x, ext + hw), ROAD, City.ROAD_W)
-			draw_line(Vector2(-hw, x), Vector2(ext + hw, x), ROAD, City.ROAD_W)
+		for n: Rect2i in City.NETS:
+			var lo := Vector2(n.position) * City.BLOCK
+			var hi := Vector2(n.end) * City.BLOCK
+			for i in n.size.x + 1:
+				if n.size.y > 0:
+					draw_line(Vector2(lo.x + i * City.BLOCK, lo.y - hw), Vector2(lo.x + i * City.BLOCK, hi.y + hw), ROAD, City.ROAD_W)
+			for j in n.size.y + 1:
+				draw_line(Vector2(lo.x - hw, lo.y + j * City.BLOCK), Vector2(hi.x + hw, lo.y + j * City.BLOCK), ROAD, City.ROAD_W)
 		# rota
 		var route := game.hud.route
 		if route.size() >= 2:
@@ -194,15 +204,20 @@ class MapView extends Control:
 		for d in City.DISTRICTS.size():
 			var c := to_screen(city.district_centers[d])
 			var nm: String = City.DISTRICTS[d].upper
-			var fs := 30
+			var fs := clampi(roundi(30.0 * zoom / fit), 14, 30)
 			draw_string_outline(font, c + Vector2(-300, 0), nm, HORIZONTAL_ALIGNMENT_CENTER, 600, fs, 8, Color(0, 0, 0, 0.7))
 			draw_string(font, c + Vector2(-300, 0), nm, HORIZONTAL_ALIGNMENT_CENTER, 600, fs, Color(1, 1, 1, 0.92))
-		for lm in city.landmarks + Sea.PLACES:
+		var known := game.poyraz.explore.found
+		for lm: Array in game.poyraz.explore.places:
 			var p: Vector3 = lm[0]
 			var sp := to_screen(Vector2(p.x, p.z))
-			draw_circle(sp, 4.0, Color(1, 1, 1, 0.9))
-			draw_string_outline(font, sp + Vector2(8, 5), lm[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color(0, 0, 0, 0.8))
-			draw_string(font, sp + Vector2(8, 5), lm[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.95, 0.95, 0.9))
+			var seen := known.has(lm[1]) or city.landmarks.any(func(q: Array) -> bool: return q[1] == lm[1])
+			draw_circle(sp, 4.0, Color(1, 1, 1, 0.9) if seen else Explore.COLOR)
+			if zoom < fit * 0.5 and not seen:
+				continue
+			var nm: String = lm[1] if seen else "?"
+			draw_string_outline(font, sp + Vector2(8, 5), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color(0, 0, 0, 0.8))
+			draw_string(font, sp + Vector2(8, 5), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.95, 0.95, 0.9) if seen else Explore.COLOR)
 
 		var hud := game.hud
 		for b in hud.blips:
@@ -252,11 +267,13 @@ class MapView extends Control:
 		draw_string(font, Vector2(px, y), "HARİTA", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color.WHITE)
 		y += 34.0
 		var dname := "—"
-		var sh := city.extent()
-		if hover.x >= 0.0 and hover.y >= 0.0 and hover.x <= sh and hover.y <= sh:
-			dname = city.district_name(city.district_at(Vector3(hover.x, 0, hover.y)))
-		elif hover.x > City.SEA_X:
+		var hb := Vector2i(floori(hover.x / City.BLOCK), floori(hover.y / City.BLOCK))
+		if City.is_block(hb):
+			dname = city.district_name(City.district_of_block(hb))
+		elif City.is_sea(Vector3(hover.x, 0, hover.y)):
 			dname = "Deniz"
+		elif hover.x > City.COAST_X:
+			dname = "Poyraz kıtası"
 		draw_string(font, Vector2(px, y), "İmleç: " + dname, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.8, 0.45))
 		y += 40.0
 		var items := [
@@ -287,22 +304,27 @@ class MapView extends Control:
 			[Sea.COLOR, "Tekne / deniz turu"],
 			[SeaFishing.COLOR, "Balık sürüsü / balık hali"],
 			[SeaRescue.COLOR, "Denizde yardım çağrısı"],
+			[Ferry.COLOR, "Feribot iskelesi"],
+			[FerrisWheel.COLOR, "Dönme dolap"],
+			[Spa.COLOR, "Kaplıca"],
+			[Gunsmith.COLOR, "Silah ustası"],
+			[Explore.COLOR, "Keşfedilmemiş yer / kadim eser"],
 			[Color(1.0, 1.0, 0.55), "Taksi yolcusu / hedefi"],
 			[Color(0.3, 0.5, 1.0), "Polis"],
 		]
 		for it in items:
 			draw_rect(Rect2(px, y - 12, 12, 12), it[0])
 			draw_rect(Rect2(px, y - 12, 12, 12), Color(0, 0, 0, 0.8), false, 1.5)
-			draw_string(font, Vector2(px + 24, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.92, 0.92, 0.92))
-			y += 16.2
-		y += 10.0
+			draw_string(font, Vector2(px + 24, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.92, 0.92, 0.92))
+			y += 14.8
+		y += 8.0
 		draw_string(font, Vector2(px, y), "MAHALLELER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))
-		y += 26.0
+		y += 21.0
 		for d in City.DISTRICTS:
-			draw_rect(Rect2(px, y - 13, 14, 14), d.map)
-			draw_string(font, Vector2(px + 26, y), d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(0.92, 0.92, 0.92))
+			draw_rect(Rect2(px, y - 11, 12, 12), d.map)
+			draw_string(font, Vector2(px + 24, y), d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.92, 0.92, 0.92))
 			draw_string(font, Vector2(px + 124, y), d.tag, HORIZONTAL_ALIGNMENT_LEFT, 182, 12, Color(1, 1, 1, 0.55))
-			y += 23.0
+			y += 18.5
 		var help := "Tekerlek / + -: yakınlaştır\nSürükle / WASD: kaydır\nSol tık: hedef noktası koy\nSağ tık: hedef noktasını kaldır\nM / Esc: kapat"
 		var hy := size.y - 124.0
 		for line in help.split("\n"):

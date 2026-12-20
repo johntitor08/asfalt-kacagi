@@ -16,6 +16,8 @@ const SPOTS := [
 	[Vector2i(13, 5), Vector2i(13, 6), 34.0, Color(0.85, 0.08, 0.08)],
 	[Vector2i(12, 12), Vector2i(13, 12), 34.0, Color(0.12, 0.12, 0.14)],
 	[Vector2i(3, 12), Vector2i(4, 12), 34.0, Color(0.2, 0.6, 0.3)],
+	[Vector2i(30, 5), Vector2i(30, 6), 30.0, Color(0.95, 0.85, 0.2)],   # Mercan kordonu
+	[Vector2i(47, 6), Vector2i(48, 6), 34.0, Color(0.85, 0.3, 0.1)],    # Karçam
 ]
 
 var game: Game

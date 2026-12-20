@@ -19,14 +19,25 @@ const LANE := 3.4
 const CURB_H := 0.2
 const CHUNK := 4
 
-enum { MERKEZ, CARSI, LIMAN, SANAYI, BAHCE }
+enum { MERKEZ, CARSI, LIMAN, SANAYI, BAHCE, MERCAN, KARCAM, GECIT, DENIZ }
 const DISTRICTS := [
 	{"name": "Merkez", "upper": "MERKEZ", "tag": "gökdelenler ve meydan", "map": Color(0.45, 0.47, 0.54), "walk": Color(0.55, 0.55, 0.53), "ped": 1.0},
 	{"name": "Eski Çarşı", "upper": "ESKİ ÇARŞI", "tag": "dar cepheler, tezgâhlar ve saat kulesi", "map": Color(0.62, 0.5, 0.4), "walk": Color(0.6, 0.55, 0.47), "ped": 1.4},
 	{"name": "Liman", "upper": "LİMAN", "tag": "konteynerler, vinçler ve deniz", "map": Color(0.4, 0.5, 0.58), "walk": Color(0.47, 0.48, 0.5), "ped": 0.35},
 	{"name": "Sanayi", "upper": "SANAYİ", "tag": "fabrikalar ve bacalar", "map": Color(0.52, 0.48, 0.42), "walk": Color(0.45, 0.44, 0.42), "ped": 0.3},
 	{"name": "Yeşiltepe", "upper": "YEŞİLTEPE", "tag": "bahçeli evler ve gölet", "map": Color(0.42, 0.55, 0.4), "walk": Color(0.62, 0.62, 0.6), "ped": 0.55},
+	# Poyraz kıtası (Lands) ve aradaki deniz
+	{"name": "Mercan", "upper": "MERCAN", "tag": "plaj, kordon, dönme dolap", "map": Color(0.66, 0.6, 0.48), "walk": Color(0.72, 0.67, 0.58), "ped": 1.0},
+	{"name": "Karçam", "upper": "KARÇAM", "tag": "karlı dağ kasabası ve kaplıca", "map": Color(0.68, 0.74, 0.8), "walk": Color(0.74, 0.77, 0.8), "ped": 0.5},
+	{"name": "Poyraz Yolu", "upper": "POYRAZ YOLU", "tag": "sahilden dağlara", "map": Color(0.46, 0.5, 0.48), "walk": Color(0.6, 0.6, 0.6), "ped": 0.0},
+	{"name": "Açık Deniz", "upper": "AÇIK DENİZ", "tag": "adalar, balık ve kaçakçılar", "map": Color(0.12, 0.25, 0.36), "walk": Color(0.6, 0.6, 0.6), "ped": 0.0},
 ]
+## Yol ağının parçaları (kavşak dikdörtgenleri, uçlar dahil): ana şehir, Mercan, Poyraz Yolu, Karçam.
+const NETS := [Rect2i(0, 0, GRID, GRID), Rect2i(30, 3, 8, 8), Rect2i(38, 6, 8, 0), Rect2i(46, 4, 5, 4)]
+const GATE_W := Vector2i(38, 6)   # Poyraz Yolu'nun Mercan ve Karçam uçları
+const GATE_E := Vector2i(46, 6)
+const COAST_X := 30 * BLOCK - 19.0   # Poyraz kıtasının kıyısı (kordonun deniz tarafı)
+const MID_SEA := 1610.0              # bundan doğusu Poyraz tarafına sayılır
 const DOWNTOWN := Vector2(7.5, 6.0)  # blok koordinatında gökdelenlerin merkezi
 const TOWER_BLOCK := Vector2i(7, 6)
 const PLAZA_BLOCK := Vector2i(5, 5)
@@ -72,6 +83,15 @@ var landmarks: Array = []      # [Vector3, ad]
 var photo_spots: Array = []    # fotoğraf avı: [bakılacak nokta, ad, isabet payı (m), en uzak çekim (m)]
 var district_centers: Array[Vector2] = []  # her mahallenin harita üzerindeki yazı yeri (dünya x,z)
 var chimneys := PackedVector3Array()
+var land_parks: Array[Vector2i] = []   # Poyraz kıtasındaki park blokları
+var pal_wall: Array = PASTEL           # Lands evleri kendi renkleriyle kurar
+var pal_roof: Array = HOUSE_ROOFS
+var pal_row: Array = WARM
+var pal_tile: Array = TILES
+var pal_grass := Color(0.22, 0.42, 0.18)
+var pal_lot := Color(0.28, 0.46, 0.22)
+var tree_cb := Callable()              # Lands: palmiye ya da çam diker
+var _core := 0                         # ana şehrin map_rects sayısı (parmak izi yalnızca bunlardan)
 var _cells := {}  # blok -> o bloktaki map_rects (mini harita için hızlı sorgu)
 var _kit_on := false  # Blender bina modelleri kullanılıyor mu
 var _trees_on := false  # hazır low-poly ağaç modelleri kullanılıyor mu
@@ -112,6 +132,8 @@ func generate(seed_value: int) -> void:
 	_make_sea()
 	_make_bounds()
 	Marina.build(self)
+	_core = map_rects.size()
+	Lands.build(self)
 	_flush_batches()
 	_compute_centers()
 	for e in map_rects:
@@ -126,8 +148,8 @@ func generate(seed_value: int) -> void:
 ## Yerleşimin parmak izi (bina tabanları, yarım metreye yuvarlanmış): her derlemede aynı çıkmalı.
 func fingerprint() -> int:
 	var v := PackedInt32Array()
-	for e in map_rects:
-		var r: Rect2 = e[0]
+	for k in _core:
+		var r: Rect2 = map_rects[k][0]
 		v.append_array([roundi(r.position.x * 2.0), roundi(r.position.y * 2.0), roundi(r.size.x * 2.0), roundi(r.size.y * 2.0)])
 	return hash(v)
 
@@ -147,6 +169,8 @@ func rects_near(p: Vector3, radius: float) -> Array:
 # ---------------------------------------------------------------- mahalle sorguları
 
 static func district_of_block(b: Vector2i) -> int:
+	if b.x >= 30:
+		return MERCAN if b.x < 38 else (GECIT if b.x < 46 else KARCAM)
 	if b.x >= 12 and b.y <= 9:
 		return LIMAN
 	if (b.x >= 10 and b.y >= 11) or b.x >= 12:
@@ -159,7 +183,24 @@ static func district_of_block(b: Vector2i) -> int:
 
 
 static func block_at(p: Vector3) -> Vector2i:
+	if p.x > MID_SEA:
+		var bx := clampi(floori(p.x / BLOCK), 30, 50)
+		var bz := floori(p.z / BLOCK)
+		if bx < 38:
+			return Vector2i(bx, clampi(bz, 3, 10))
+		return Vector2i(bx, clampi(bz, 4, 7) if bx >= 46 else clampi(bz, 5, 6))
 	return Vector2i(clampi(floori(p.x / BLOCK), 0, GRID - 1), clampi(floori(p.z / BLOCK), 0, GRID - 1))
+
+
+## Kaldırımlı bir şehir bloğu mu (ana şehir, Mercan, Karçam)?
+static func is_block(b: Vector2i) -> bool:
+	if b.x < 30:
+		return b.x >= 0 and b.y >= 0 and b.x < GRID and b.y < GRID
+	return (b.x < 38 and b.y >= 3 and b.y < 11) or (b.x >= 46 and b.x < 51 and b.y >= 4 and b.y < 8)
+
+
+static func is_sea(p: Vector3) -> bool:
+	return p.x > SEA_X and p.x < COAST_X
 
 
 func district_at(p: Vector3) -> int:
@@ -171,7 +212,7 @@ func district_name(d: int) -> String:
 
 
 func ped_weight(b: Vector2i) -> float:
-	return float(DISTRICTS[district_of_block(b)].ped)
+	return float(DISTRICTS[district_of_block(b)].ped) if is_block(b) else 0.0
 
 
 func _compute_centers() -> void:
@@ -188,6 +229,10 @@ func _compute_centers() -> void:
 	district_centers.clear()
 	for d in DISTRICTS.size():
 		district_centers.append(sums[d] / maxf(counts[d], 1))
+	district_centers[MERCAN] = Vector2(34.0, 7.0) * BLOCK
+	district_centers[KARCAM] = Vector2(48.5, 6.0) * BLOCK
+	district_centers[GECIT] = Vector2(42.0, 5.4) * BLOCK
+	district_centers[DENIZ] = Vector2(MID_SEA, 9.0 * BLOCK)
 	district_centers[MERKEZ] = (DOWNTOWN + Vector2(0.0, -1.5)) * BLOCK
 	district_centers[CARSI] = Vector2(2.5, 0.75) * BLOCK
 	district_centers[BAHCE] = Vector2(7.0, 12.6) * BLOCK
@@ -304,7 +349,7 @@ void fragment() {
 
 ## Bir süs nesnesini MultiMesh partisine ekler (4x4 blokluk parçalara ayrılır, uzakta gizlenir).
 func _inst(mesh: Mesh, xf: Transform3D, col := Color.WHITE, far := 520.0, whole := false) -> void:
-	var ch := Vector2i(clampi(floori(xf.origin.x / (BLOCK * CHUNK)), -1, GRID / CHUNK + 3), clampi(floori(xf.origin.z / (BLOCK * CHUNK)), -1, GRID / CHUNK))
+	var ch := Vector2i(clampi(floori(xf.origin.x / (BLOCK * CHUNK)), -1, GRID / CHUNK + 10), clampi(floori(xf.origin.z / (BLOCK * CHUNK)), -1, GRID / CHUNK))
 	if whole:  # şehrin tek yerinde toplanan parçalar (ofis katları): parçaya bölünmez, tek çizim grubu
 		ch = Vector2i(-9, -9)
 	var key := "%d|%d|%d|%d" % [mesh.get_instance_id(), ch.x, ch.y, int(far)]
@@ -455,19 +500,19 @@ func _make_ground() -> void:
 	water.collision_layer = WATER_LAYER
 	water.collision_mask = 0
 	add_child(water)
-	_col_box(water, Vector3(SEA_X + 700.0, -0.5, s * 0.5), Vector3(1400.0, 1.0, s + 1600.0))
+	_col_box(water, Vector3((SEA_X + COAST_X) * 0.5, -0.5, s * 0.5), Vector3(COAST_X - SEA_X, 1.0, s + 1600.0))
 
 
 func _make_sea() -> void:
 	var s := extent()
 	var w := MeshInstance3D.new()
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(1400.0, s + 1600.0)
+	pm.size = Vector2(COAST_X - SEA_X, s + 1600.0)
 	pm.material = _water_mat
 	w.mesh = pm
-	w.position = Vector3(SEA_X + 700.0, -0.02, s * 0.5)
+	w.position = Vector3((SEA_X + COAST_X) * 0.5, -0.02, s * 0.5)
 	add_child(w)
-	map_water.append(Rect2(SEA_X, -800.0, 1400.0, s + 1600.0))
+	map_water.append(Rect2(SEA_X, -800.0, COAST_X - SEA_X, s + 1600.0))
 	var body := _body()
 	# rıhtım kenarı ve babalar
 	if _kit_on:  # 18 m'lik rıhtım parçaları: kenar taşı, usturmaçalar, baba, zincirli dikmeler (deniz +X)
@@ -583,8 +628,11 @@ func _make_block(i: int, j: int) -> void:
 
 
 func _park(b: Vector2i, g: Vector3, inner: float, body: StaticBody3D, trees := Vector2i(7, 13)) -> void:
-	park_blocks.append(b)
-	_box(g + Vector3(0, 0.05, 0), Vector3(inner, 0.1, inner), Color(0.22, 0.42, 0.18), null, 0.0, 0.0)
+	if b.x < GRID:
+		park_blocks.append(b)
+	else:
+		land_parks.append(b)
+	_box(g + Vector3(0, 0.05, 0), Vector3(inner, 0.1, inner), pal_grass, null, 0.0, 0.0)
 	for k in rng.randi_range(trees.x, trees.y):
 		_tree(g + Vector3(rng.randf_range(-inner * 0.45, inner * 0.45), 0.0, rng.randf_range(-inner * 0.45, inner * 0.45)), body)
 
@@ -594,6 +642,9 @@ func _tree(p: Vector3, body: StaticBody3D, scale_k := 1.0) -> void:
 	# Şehir her oyuncuda aynı kurulmalı (online): hazır ağaç olsa da olmasa da rng'den aynı sayıda değer çekilir.
 	var r1 := rng.randf()
 	var r2 := rng.randf()
+	if tree_cb.is_valid():
+		tree_cb.call(p, r1, r2, scale_k)
+		return
 	if _trees_on:  # beş hazır ağaçtan biri, rastgele yöne dönük ve boyda (ortalama ~7 m)
 		var ms := lerpf(0.75, 1.15, r1) * scale_k * 0.85
 		var xf := Transform3D(Basis(Vector3.UP, r2 * TAU) * Basis.from_scale(Vector3(ms, ms, ms)), p)
@@ -845,15 +896,15 @@ func _row(g: Vector3, inner: float, depth: float, side: int, body: StaticBody3D,
 			out = Vector3(1, 0, 0)
 		var along_x := side < 2
 		if kit_name != "":
-			var col := _pick(WARM)
+			var col := _pick(pal_row)
 			var ks := BuildingKit.size(kit_name)
 			_solid(body, pos, size, col)
-			_kit(kit_name, pos, atan2(out.x, out.z), Vector3((w - 0.12) / ks.x, 1.0, depth / ks.z), col, _pick(TILES), 650.0)
+			_kit(kit_name, pos, atan2(out.x, out.z), Vector3((w - 0.12) / ks.x, 1.0, depth / ks.z), col, _pick(pal_tile), 650.0)
 		else:
-			_building(body, pos, size, _pick(WARM), 650.0)
+			_building(body, pos, size, _pick(pal_row), 650.0)
 			var roof_h := rng.randf_range(2.0, 3.2)
 			var rs := Vector3(depth + 0.7, roof_h, w + 0.2)
-			_prism(pos + Vector3.UP * h, rs, _pick(TILES), PI * 0.5 if along_x else 0.0)
+			_prism(pos + Vector3.UP * h, rs, _pick(pal_tile), PI * 0.5 if along_x else 0.0)
 		if stalls and rng.randf() < 0.35 and w > 6.5 and kit_name != "cs_8":  # kafenin kendi tentesi var
 			_stall(pos + out * (depth * 0.5), out, w * 0.72, body)
 		t += w
@@ -1220,7 +1271,7 @@ func _bahce(b: Vector2i, g: Vector3, inner: float, body: StaticBody3D) -> void:
 
 
 func _house(lc: Vector3, lx: float, lz: float, street: Vector3, body: StaticBody3D) -> void:
-	_box(lc + Vector3(0, 0.04, 0), Vector3(lx - 0.4, 0.08, lz - 0.4), Color(0.28, 0.46, 0.22), null, 0.0, 450.0)
+	_box(lc + Vector3(0, 0.04, 0), Vector3(lx - 0.4, 0.08, lz - 0.4), pal_lot, null, 0.0, 450.0)
 	map_rects.append([Rect2(lc.x - lx * 0.5 + 0.2, lc.z - lz * 0.5 + 0.2, lx - 0.4, lz - 0.4), Color(0.33, 0.48, 0.3)])
 	# çit (yol tarafında kapı boşluğu)
 	var hedge := Color(0.16, 0.34, 0.14)
@@ -1255,7 +1306,7 @@ func _hedge_box(lc: Vector3, lx: float, lz: float, hx: float, hz: float, gate_si
 func _garden_fence(lc: Vector3, lx: float, lz: float, hx: float, hz: float, gate_side: float, body: StaticBody3D) -> void:
 	var r := rng.randf()
 	var kind: String = "cit_cali" if r < 0.5 else ("cit_ahsap" if r < 0.8 else "cit_tas")
-	var col := Color(0.95, 0.95, 0.92) if rng.randf() < 0.7 else _pick(PASTEL)
+	var col := Color(0.95, 0.95, 0.92) if rng.randf() < 0.7 else _pick(pal_wall)
 	var runs: Array = []  # [a, b] uçları
 	for sz in [-1.0, 1.0]:
 		runs.append([lc + Vector3(-hx, 0, sz * hz), lc + Vector3(hx, 0, sz * hz)])
@@ -1289,9 +1340,9 @@ func _house_kit(lc: Vector3, lx: float, lz: float, street: Vector3, body: Static
 	var fz := minf(lz - 5.0, ks.x * 1.1) * rng.randf_range(0.92, 1.0)   # cephe eni (dünya z)
 	var fx := minf(lx * 0.45, ks.z * 1.1) * rng.randf_range(0.92, 1.0)  # derinlik (dünya x)
 	var hc := lc + Vector3(-street.x * rng.randf_range(0.5, 2.0), 0, rng.randf_range(-0.8, 0.8))
-	var col := _pick(PASTEL)
+	var col := _pick(pal_wall)
 	_solid(body, hc, Vector3(fx, ks.y, fz), col)
-	_kit(nm, hc, PI * 0.5 if street.x > 0.0 else -PI * 0.5, Vector3(fz / ks.x, 1.0, fx / ks.z), col, _pick(HOUSE_ROOFS), 600.0)
+	_kit(nm, hc, PI * 0.5 if street.x > 0.0 else -PI * 0.5, Vector3(fz / ks.x, 1.0, fx / ks.z), col, _pick(pal_roof), 600.0)
 
 
 func _house_box(lc: Vector3, lx: float, lz: float, street: Vector3, body: StaticBody3D) -> void:
@@ -1299,10 +1350,10 @@ func _house_box(lc: Vector3, lx: float, lz: float, street: Vector3, body: Static
 	var d := minf(lx, lz) * rng.randf_range(0.4, 0.5)
 	var h := rng.randf_range(5.5, 8.0)
 	var hc := lc + Vector3(-street.x * rng.randf_range(0.5, 2.5), 0, rng.randf_range(-1.5, 1.5))
-	_building(body, hc, Vector3(w, h, d), _pick(PASTEL), 600.0)
+	_building(body, hc, Vector3(w, h, d), _pick(pal_wall), 600.0)
 	var ridge_x := rng.randf() < 0.5
 	var rs := Vector3((d if ridge_x else w) + 1.0, rng.randf_range(2.2, 3.4), (w if ridge_x else d) + 1.0)
-	_prism(hc + Vector3.UP * h, rs, _pick(HOUSE_ROOFS), PI * 0.5 if ridge_x else 0.0, 600.0)
+	_prism(hc + Vector3.UP * h, rs, _pick(pal_roof), PI * 0.5 if ridge_x else 0.0, 600.0)
 	if rng.randf() < 0.4:
 		_cyl(hc + Vector3(w * 0.25, h, d * 0.15), 0.45, 2.6, Color(0.45, 0.25, 0.2), null, 400.0)
 
@@ -1314,7 +1365,7 @@ func _pond(b: Vector2i, g: Vector3, inner: float, body: StaticBody3D) -> void:
 		_kit("golet", g, 0.0, Vector3.ONE, Color.WHITE, Color.WHITE, 500.0)
 		var ga := deg_to_rad(15.0)
 		var gp := g + Vector3(cos(ga), 0, sin(ga)) * 20.5
-		_kit("kameriye", gp, PI - ga, Vector3.ONE, Color(0.95, 0.94, 0.9), _pick(HOUSE_ROOFS), 450.0)
+		_kit("kameriye", gp, PI - ga, Vector3.ONE, Color(0.95, 0.94, 0.9), _pick(pal_roof), 450.0)
 		_col_cyl(body, gp, 2.7, 2.7)
 	else:
 		_cyl(g, 15.5, 0.2, Color(0.55, 0.52, 0.48))
@@ -1351,8 +1402,32 @@ func node_pos(n: Vector2i) -> Vector3:
 	return Vector3(n.x * BLOCK, 0.0, n.y * BLOCK)
 
 
+## Nokta yol ağının hangi parçasına yakın (NETS dizini)?
+func net_of(p: Vector3) -> int:
+	if p.x < MID_SEA:
+		return 0
+	var best := 1
+	var bd := INF
+	for k in [1, 3, 2]:  # eşitlikte şehirler yoldan önce gelir
+		var r: Rect2i = NETS[k]
+		var dx := maxf(maxf(r.position.x * BLOCK - p.x, p.x - r.end.x * BLOCK), 0.0)
+		var dz := maxf(maxf(r.position.y * BLOCK - p.z, p.z - r.end.y * BLOCK), 0.0)
+		if dx * dx + dz * dz < bd:
+			bd = dx * dx + dz * dz
+			best = k
+	return best
+
+
 func is_valid_node(n: Vector2i) -> bool:
-	return n.x >= 0 and n.y >= 0 and n.x <= GRID and n.y <= GRID
+	for r: Rect2i in NETS:
+		if n.x >= r.position.x and n.y >= r.position.y and n.x <= r.end.x and n.y <= r.end.y:
+			return true
+	return false
+
+
+## İki kavşak arası Poyraz Yolu'nda mı (hızlı gidilen düz yol)?
+static func on_highway(a: Vector2i, b: Vector2i) -> bool:
+	return a.y == GATE_W.y and b.y == GATE_W.y and mini(a.x, b.x) >= GATE_W.x and maxi(a.x, b.x) <= GATE_E.x
 
 
 func neighbors(n: Vector2i) -> Array[Vector2i]:
@@ -1365,7 +1440,24 @@ func neighbors(n: Vector2i) -> Array[Vector2i]:
 
 
 func nearest_node(p: Vector3) -> Vector2i:
-	return Vector2i(clampi(roundi(p.x / BLOCK), 0, GRID), clampi(roundi(p.z / BLOCK), 0, GRID))
+	var r: Rect2i = NETS[net_of(p)]
+	return Vector2i(clampi(roundi(p.x / BLOCK), r.position.x, r.end.x), clampi(roundi(p.z / BLOCK), r.position.y, r.end.y))
+
+
+## a'dan b'ye giderken sıradaki kavşak (önce uzak olan eksen; Mercan - Karçam arası Poyraz Yolu'ndan).
+func step_toward(a: Vector2i, b: Vector2i) -> Vector2i:
+	var t := b
+	if a.x >= 30 and b.x >= 30:
+		if a.x > GATE_W.x and a.x < GATE_E.x:
+			return a + Vector2i(signi(b.x - a.x), 0)
+		if a.x <= GATE_W.x and b.x > GATE_W.x:
+			t = GATE_W if a != GATE_W else GATE_W + Vector2i(1, 0)
+		elif a.x >= GATE_E.x and b.x < GATE_E.x:
+			t = GATE_E if a != GATE_E else GATE_E - Vector2i(1, 0)
+	var d := t - a
+	if absi(d.x) >= absi(d.y):
+		return a + Vector2i(signi(d.x), 0)
+	return a + Vector2i(0, signi(d.y))
 
 
 func manhattan(a: Vector2i, b: Vector2i) -> int:
@@ -1381,14 +1473,19 @@ func segment_ends(p: Vector3) -> Array[Vector2i]:
 	var dz := absf(p.z - rz * BLOCK)
 	var dx := absf(p.x - rx * BLOCK)
 	var out: Array[Vector2i] = []
-	if dz <= dx:
-		var row := clampi(rz, 0, GRID)
-		out.append(Vector2i(clampi(floori(fx), 0, GRID), row))
-		out.append(Vector2i(clampi(ceili(fx), 0, GRID), row))
+	var r: Rect2i = NETS[net_of(p)]
+	var x0 := r.position.x
+	var x1 := r.end.x
+	var z0 := r.position.y
+	var z1 := r.end.y
+	if dz <= dx or z0 == z1:
+		var row := clampi(rz, z0, z1)
+		out.append(Vector2i(clampi(floori(fx), x0, x1), row))
+		out.append(Vector2i(clampi(ceili(fx), x0, x1), row))
 	else:
-		var colm := clampi(rx, 0, GRID)
-		out.append(Vector2i(colm, clampi(floori(fz), 0, GRID)))
-		out.append(Vector2i(colm, clampi(ceili(fz), 0, GRID)))
+		var colm := clampi(rx, x0, x1)
+		out.append(Vector2i(colm, clampi(floori(fz), z0, z1)))
+		out.append(Vector2i(colm, clampi(ceili(fz), z0, z1)))
 	return out
 
 
@@ -1412,12 +1509,12 @@ func curb_sign_xf(a: Vector2i, b: Vector2i, along: float) -> Transform3D:
 
 ## Noktayı en yakın yol çizgisinin üzerine taşır (diğer koordinat korunur, şehir içine sıkıştırılır).
 func road_projection(p: Vector3) -> Vector3:
-	var s := extent()
-	var x := clampf(p.x, 0.0, s)
-	var z := clampf(p.z, 0.0, s)
-	var rx := clampf(roundf(x / BLOCK), 0, GRID) * BLOCK
-	var rz := clampf(roundf(z / BLOCK), 0, GRID) * BLOCK
-	if absf(z - rz) <= absf(x - rx):
+	var n: Rect2i = NETS[net_of(p)]
+	var x := clampf(p.x, n.position.x * BLOCK, n.end.x * BLOCK)
+	var z := clampf(p.z, n.position.y * BLOCK, n.end.y * BLOCK)
+	var rx := clampf(roundf(x / BLOCK), n.position.x, n.end.x) * BLOCK
+	var rz := clampf(roundf(z / BLOCK), n.position.y, n.end.y) * BLOCK
+	if absf(z - rz) <= absf(x - rx) or n.size.y == 0:
 		return Vector3(x, 0.0, rz)
 	return Vector3(rx, 0.0, z)
 
@@ -1430,7 +1527,8 @@ func safe_point(p: Vector3, sidewalk := false) -> Vector3:
 	var rx := roundf(p.x / BLOCK) * BLOCK
 	var rz := roundf(p.z / BLOCK) * BLOCK
 	if absf(p.x - rx) <= lim or absf(p.z - rz) <= lim:
-		return p
+		if p.x < MID_SEA or road_projection(p).distance_to(Vector3(p.x, 0.0, p.z)) <= lim + 1.0:
+			return p
 	var r := road_projection(p)
 	var side := (p - r)
 	side.y = 0.0
@@ -1440,6 +1538,29 @@ func safe_point(p: Vector3, sidewalk := false) -> Vector3:
 
 ## GPS rotası: kavşaklar üzerinden, en az dönüşle giden kısa yol (ızgarada L biçimli).
 func gps_route(from: Vector3, to: Vector3) -> PackedVector3Array:
+	var na := net_of(from)
+	var nb := net_of(to)
+	if na == nb or na == 0 or nb == 0:
+		return _net_route(from, to)
+	# Mercan (1) - Poyraz Yolu (2) - Karçam (3): uçlardaki kavşaklardan geçer
+	var via: Array[Vector3] = []
+	if mini(na, nb) == 1:
+		via.append(node_pos(GATE_W))
+	if maxi(na, nb) == 3:
+		via.append(node_pos(GATE_E))
+	if na > nb:
+		via.reverse()
+	var out := PackedVector3Array([from])
+	var at := from
+	for v: Vector3 in via + [to]:
+		var leg := _net_route(at, v) if v == to or at == from else PackedVector3Array([at, v])
+		for k in range(1, leg.size()):
+			out.append(leg[k])
+		at = v
+	return out
+
+
+func _net_route(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var a := road_projection(from)
 	var b := road_projection(to)
 	var pts := PackedVector3Array([from])
@@ -1472,8 +1593,13 @@ func gps_route(from: Vector3, to: Vector3) -> PackedVector3Array:
 func random_spawn(center: Vector3, min_d: float, max_d: float, avoid: Array) -> Dictionary:
 	var cn := nearest_node(center)
 	var r := ceili(max_d / BLOCK) + 1
-	for attempt in 40:
-		var a := Vector2i(clampi(cn.x + rng.randi_range(-r, r), 0, GRID), clampi(cn.y + rng.randi_range(-r, r), 0, GRID))
+	var land := center.x > MID_SEA
+	for attempt in (200 if land else 40):
+		var a := cn + Vector2i(rng.randi_range(-r, r), rng.randi_range(-r, r))
+		if not land:
+			a = a.clamp(Vector2i.ZERO, Vector2i(GRID, GRID))
+		elif not is_valid_node(a):
+			continue
 		var nb := neighbors(a)
 		var b: Vector2i = nb[rng.randi() % nb.size()]
 		var p := lane_point(a, b, rng.randf_range(15.0, BLOCK - 15.0))

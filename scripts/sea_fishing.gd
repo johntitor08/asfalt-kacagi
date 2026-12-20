@@ -21,11 +21,12 @@ const BIG := 20.0             # bu ağırlığın üstündekiler yalnızca açı
 const JUNK := ["eski bir çizme", "yosun", "delik bir kova", "paslı bir teneke"]
 const JUNK_CHANCE := 0.09
 const BOTTLE_CHANCE := 0.16
-const SPOTS := [Vector2(150, 45), Vector2(265, 215), Vector2(430, 20), Vector2(570, 250), Vector2(300, 420), Vector2(530, 560), Vector2(160, 880), Vector2(370, 900), Vector2(560, 800)]
+const SPOTS := [Vector2(150, 45), Vector2(265, 215), Vector2(430, 20), Vector2(570, 250), Vector2(300, 420), Vector2(530, 560), Vector2(160, 880), Vector2(370, 900), Vector2(560, 800),
+	Vector2(740, 420), Vector2(800, 650), Vector2(500, 960), Vector2(760, -120), Vector2(250, 1250)]
 const ACTIVE_SPOTS := 4
 const SPOT_R := 16.0
 const SPOT_LIFE := 240.0
-const PIERS := [Marina.HEAD + Vector3(3.2, 0.0, -2.0), Marina.ISLAND_DOCK + Vector3(-7.4, 0.0, 0.0)]
+const PIERS := [Marina.HEAD + Vector3(3.2, 0.0, -2.0), Marina.ISLAND_DOCK + Vector3(-7.4, 0.0, 0.0), Lands.PIER + Vector3(-7.4, 0.0, 2.6)]
 const PIER_R := 2.6
 const CAP := 12
 const CAP_FISHER := 30

@@ -58,7 +58,7 @@ func armed() -> bool:
 
 
 func can_fire_here() -> bool:
-	return armed() and (not game.in_car() or W[current].car) and not (is_instance_valid(game.walker) and game.walker.swimming)
+	return armed() and not game.poyraz.busy() and (not game.in_car() or W[current].car) and not (is_instance_valid(game.walker) and game.walker.swimming)
 
 
 func total_ammo(i: int) -> int:
@@ -208,7 +208,7 @@ func fire(aim_point := Vector3.INF) -> void:
 			stop = hit["position"]
 			var victim := hit["collider"] as Humanoid
 			var was_alive := victim != null and not victim.is_destroyed
-			var kind := Combat.apply(hit, float(w.dmg), muzzle)
+			var kind := Combat.apply(hit, float(w.dmg) * game.poyraz.smith.mult(current), muzzle)
 			Combat.impact(fx, stop, kind)
 			if kind == "cop" or kind == "ped":
 				if was_alive and victim.is_destroyed:

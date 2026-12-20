@@ -227,8 +227,5 @@ func _route_target(delta: float) -> Vector3:
 		var d := pnode - _route
 		if d == Vector2i.ZERO:
 			return player.global_position
-		if absi(d.x) >= absi(d.y):
-			_route += Vector2i(signi(d.x), 0)
-		else:
-			_route += Vector2i(0, signi(d.y))
+		_route = city.step_toward(_route, pnode)
 	return city.node_pos(_route)

@@ -248,6 +248,7 @@ func _open(scr: String) -> void:
 	_clear()
 	_status.text = ""
 	_side.text = ""
+	_side.add_theme_font_size_override("font_size", 18 if scr == "root" and mode != "main" else 20)
 	_daily.text = ""
 	match scr:
 		"root":
@@ -263,6 +264,10 @@ func _open(scr: String) -> void:
 			_settings()
 		"online":
 			_online()
+		"basarim":
+			_sub.text = "başarımlar ve unvan"
+			_button("Geri", _open.bind("root"))
+			_side.text = game.achievements.menu_text()
 	_focus_first.call_deferred()
 
 
@@ -287,6 +292,7 @@ func _pause_root() -> void:
 	_button("Devam et", resume)
 	if not game.home.inside:
 		_button("Harita", func() -> void: game.map.open())
+	_button("Başarımlar (%s)" % game.achievements.title(), _open.bind("basarim"))
 	_button("Kaydet", _open.bind("save"))
 	_button("Kayıt yükle", _open.bind("load"))
 	_button("Ayarlar", _open.bind("settings"))
@@ -303,7 +309,7 @@ func _pause_root() -> void:
 func stats_text() -> String:
 	var s := game.stats
 	var tur: Array = s.get("gorev_tur", [0, 0, 0, 0])
-	return "İSTATİSTİKLER\n\nOynama süresi: %s\nTamamlanan görev: %d\n    kurye %d · hırsızlık %d · soygun %d · zamana karşı %d\nGörevlerden kazanç: %s\nTaksi seferi: %d   ·   taksiden kazanç: %s\nSokak yarışı: %d   ·   birincilik: %d   ·   kazanç: %s\nİşletme: %d/%d   ·   saatlik gelir: %s   ·   toplam: %s\nİhraç edilen araç: %d   ·   kazanç: %s\nBugünün ihracat listesi: %s\nKayıp kaset: %d/%d   ·   modifiyeye harcanan: %s\nPara nakil: %d soygun, %s   ·   kanunsuz: seviye %d, %s\nDrift rekoru: %s puan   ·   driftten kazanç: %s\nMotosiklet: rekor %s puan   ·   makas: %d   ·   en uzun tek teker: %.1f sn   ·   kazanç: %s\nAtlama rampası: %d/%d   ·   en uzun atlayış: %d m\nKapkaç: %d çanta sahibine, %d kendine   ·   kazanç: %s\nHız kamerası: %d/%d   ·   en yüksek ölçüm: %d km/sa\nÖdül avı: %d kaçak   ·   kazanç: %s   ·   günlük görev: %d\nKaçakçılık: %d teslim, %s   ·   aşılan barikat: %d   ·   albüm: %d/%d\nSokak dostları: %d/%d   ·   sevilen hayvan: %d   ·   bardak oyunu: %s\nEv hayatı: %s   ·   maaş: %s   ·   gerçekleşen istek: %d\nDeniz: %d balık (en ağırı %.1f kg, %d/%d tür), %s   ·   %d kurtarma, %d tur, %s\nÇalınan araç: %d   ·   sürülen türler: %d/%d   ·   yol: %.1f km\nPolis helikopteri: %d kez atlatıldı, %d kez düşürüldü\nYakalanma: %d   ·   hastanelik: %d   ·   hurdaya dönen araç: %d" % [
+	return "İSTATİSTİKLER\n\nOynama süresi: %s\nTamamlanan görev: %d\n    kurye %d · hırsızlık %d · soygun %d · zamana karşı %d\nGörevlerden kazanç: %s\nTaksi seferi: %d   ·   taksiden kazanç: %s\nSokak yarışı: %d   ·   birincilik: %d   ·   kazanç: %s\nİşletme: %d/%d   ·   saatlik gelir: %s   ·   toplam: %s\nİhraç edilen araç: %d   ·   kazanç: %s\nBugünün ihracat listesi: %s\nKayıp kaset: %d/%d   ·   modifiyeye harcanan: %s\nPara nakil: %d soygun, %s   ·   kanunsuz: seviye %d, %s\nDrift rekoru: %s puan   ·   driftten kazanç: %s\nMotosiklet: rekor %s puan   ·   makas: %d   ·   en uzun tek teker: %.1f sn   ·   kazanç: %s\nAtlama rampası: %d/%d   ·   en uzun atlayış: %d m\nKapkaç: %d çanta sahibine, %d kendine   ·   kazanç: %s\nHız kamerası: %d/%d   ·   en yüksek ölçüm: %d km/sa\nÖdül avı: %d kaçak   ·   kazanç: %s   ·   günlük görev: %d\nKaçakçılık: %d teslim, %s   ·   aşılan barikat: %d   ·   albüm: %d/%d\nSokak dostları: %d/%d   ·   sevilen hayvan: %d   ·   bardak oyunu: %s\nEv hayatı: %s   ·   maaş: %s   ·   gerçekleşen istek: %d\nDeniz: %d balık (en ağırı %.1f kg, %d/%d tür), %s   ·   %d kurtarma, %d tur, %s\nKeşif: %d/%d yer   ·   kadim eser: %d/%d   ·   feribot: %d\nÇalınan araç: %d   ·   sürülen türler: %d/%d   ·   yol: %.1f km\nPolis helikopteri: %d kez atlatıldı, %d kez düşürüldü\nYakalanma: %d   ·   hastanelik: %d   ·   hurdaya dönen araç: %d" % [
 		SaveSystem.fmt_time(game.play_time), int(s.gorev), int(tur[0]), int(tur[1]), int(tur[2]), int(tur[3]),
 		Economy.fmt(int(s.kazanc)), int(s.get("taksi", 0)), Economy.fmt(int(s.get("taksi_kazanc", 0))), int(s.get("yaris", 0)), int(s.get("yaris_birinci", 0)), Economy.fmt(int(s.get("yaris_kazanc", 0))),
 		game.business.owned_count(), Business.LIST.size(), Economy.fmt(game.business.hourly_total(game.daynight.hours)), Economy.fmt(int(s.get("isletme_kazanc", 0))),
@@ -318,6 +324,7 @@ func stats_text() -> String:
 		game.street.friends.size(), StreetLife.FRIENDS.size(), int(s.get("hayvan_sev", 0)), Economy.fmt(int(s.get("bardak_kazanc", 0))),
 		game.life.job_title() if game.life.job != "" else "işsiz", Economy.fmt(int(s.get("maas", 0))), game.life.wishes_done,
 		int(s.get("balik", 0)), float(s.get("balik_rekor", 0.0)), game.sea.fishing.seen.size(), SeaFishing.SPECIES.size(), Economy.fmt(int(s.get("balik_kazanc", 0))), int(s.get("deniz_kurtarma", 0)), int(s.get("deniz_tur", 0)), Economy.fmt(int(s.get("deniz_kazanc", 0))),
+		game.poyraz.explore.found.size(), game.poyraz.explore.places.size(), game.poyraz.explore.relics.size(), Explore.RELICS.size(), int(s.get("feribot", 0)),
 		int(s.calinan), _types_driven(), Vehicle.TYPE_ORDER.size(), float(s.km), int(s.get("heli_atlatma", 0)), int(s.get("heli_dusurme", 0)), int(s.yakalanma), int(s.yaralanma), int(s.hurda)]
 
 

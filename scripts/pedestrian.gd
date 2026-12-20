@@ -262,7 +262,7 @@ func _pick_goal() -> void:
 			opts.append([corner_pos(posmod(_corner + st, 4)), _block, posmod(_corner + st, 4)])
 	for axis in (0 if mid else 2):  # köşedeyse yolun karşısındaki iki köşe de seçenek
 		var nb := _block + (Vector2i(int(o.x), 0) if axis == 0 else Vector2i(0, int(o.y)))
-		if nb.x < 0 or nb.y < 0 or nb.x >= City.GRID or nb.y >= City.GRID:
+		if not City.is_block(nb):
 			continue
 		var no := Vector2(-o.x, o.y) if axis == 0 else Vector2(o.x, -o.y)
 		var k := CORNERS.find(no)
@@ -299,8 +299,7 @@ func _look_for_threats() -> void:
 
 
 func _resnap() -> void:
-	_block = Vector2i(clampi(floori(global_position.x / City.BLOCK), 0, City.GRID - 1),
-		clampi(floori(global_position.z / City.BLOCK), 0, City.GRID - 1))
+	_block = City.block_at(global_position)
 	var best := 0
 	var bd := INF
 	for k in 4:

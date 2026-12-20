@@ -96,6 +96,8 @@ func _drive_lane(delta: float, speed_target: float) -> void:
 	_steer_to(a + dir * look + right * City.LANE)
 
 	var desired := speed_target
+	if City.on_highway(from_node, to_node):
+		desired *= 1.7  # Poyraz Yolu: kavşaksız, hızlı
 	var turning := (next_node - to_node) != (to_node - from_node)
 	if turning and remaining < 25.0:
 		desired = minf(desired, 6.5)

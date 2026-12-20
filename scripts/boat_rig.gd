@@ -29,7 +29,7 @@ var _was_in := false
 
 
 static func is_water(p: Vector3) -> bool:
-	return p.x > City.SEA_X
+	return City.is_sea(p)
 
 
 static func dynamic_material(body: MeshInstance3D, file: String, c: Color) -> ShaderMaterial:
@@ -191,9 +191,17 @@ func physics(delta: float) -> void:
 	in_water = wet >= 2
 	v.grounded_wheels = 0
 	if not in_water:
+		if v.global_position.y < 1.6 and v.global_position.x > City.MID_SEA:  # karaya savrulmuş
+			v.apply_central_force(-v.linear_velocity * Vector3(1, 0, 1) * m * 3.5)
 		v._steer = move_toward(v._steer, 0.0, delta * 3.0)
 		return
 
+	# sığlık (yalnızca kıtanın yatık kumsalı; adalar diktir): kumsala oturan tekne sürtünerek durur, yalnızca geri çıkabilir
+	var shoal := Isles.height(v.global_position.x, v.global_position.z) if absf(v.global_position.x - City.COAST_X + 60.0) < 60.0 else -9.0
+	if shoal > -0.35:
+		v.apply_central_force(-v.linear_velocity * Vector3(1, 0, 1) * m * (3.5 if thr >= -0.05 else 0.3))
+		if thr > 0.0:
+			thr = 0.0
 	var top := v.max_speed
 	var acc := v.engine_force / m
 	var a := -spd * 0.02

@@ -6,18 +6,24 @@ extends Node3D
 
 const COLOR := Color(0.3, 0.8, 1.0)
 const CRATE_COLOR := Color(0.95, 0.72, 0.3)
-const PLACES := [[Vector3(City.SEA_X + 30.0, 0, Marina.Z), "Marina"], [Marina.ISLAND, "Martı Adası"]]
-## Teknelerin dolaşabildiği alan (rıhtımdan doğuya).
-const EAST := City.SEA_X + 640.0
-const NORTH := -240.0
-const SOUTH := 1240.0
-## [tür, X ve Z'ye (iskele ekseni) göre yer, baktığı yön, renk]. Sonuncusu adadaki iskelede.
+const PLACES := [[Vector3(City.SEA_X + 30.0, 0, Marina.Z), "Marina"], [Marina.ISLAND, "Martı Adası"],
+	[Isles.LIST[0][0], Isles.LIST[0][4]], [Isles.LIST[1][0], Isles.LIST[1][4]], [Isles.LIST[2][0], Isles.LIST[2][4]]]
+## Teknelerin dolaşabildiği alan (rıhtımdan Poyraz kıyısına).
+const EAST := City.COAST_X
+const NORTH := -380.0
+const SOUTH := 1480.0
+## [tür, X ve Z'ye (iskele ekseni) göre yer, baktığı yön, renk]. İlk dördü Marina'da, sonrakiler adalarda ve Mercan'da.
 const MOORINGS := [
 	["motorboat", Vector3(19.2, 0, -7.6), Vector3(0, 0, -1), Color(0.85, 0.12, 0.1)],
 	["motorboat", Vector3(33.2, 0, 7.6), Vector3(0, 0, 1), Color(0.95, 0.6, 0.08)],
 	["fisher", Vector3(47.7, 0, -8.6), Vector3(0, 0, -1), Color(0.1, 0.4, 0.7)],
 	["motorboat", Vector3(33.2, 0, -7.6), Vector3(0, 0, -1), Color(0.1, 0.55, 0.5)],
 	["motorboat", Vector3(355.0, 0, 386.2), Vector3(-1, 0, 0), Color(0.25, 0.6, 0.2)],
+	["motorboat", Vector3(Lands.PIER.x - 4.0 - City.SEA_X, 0, 420.0 - 7.6 - Marina.Z), Vector3(-1, 0, 0), Color(0.95, 0.95, 0.95)],
+	["fisher", Vector3(Lands.PIER.x - 4.0 - City.SEA_X, 0, 420.0 + 8.2 - Marina.Z), Vector3(-1, 0, 0), Color(0.75, 0.2, 0.15)],
+	["motorboat", Vector3(1800.0 - 62.0 - 10.0 - City.SEA_X, 0, 110.0 + 3.2 - Marina.Z), Vector3(-1, 0, 0), Color(0.15, 0.15, 0.17)],
+	["motorboat", Vector3(1480.0 - 32.0 - 10.0 - City.SEA_X, 0, 1080.0 + 3.2 - Marina.Z), Vector3(-1, 0, 0), Color(0.15, 0.4, 0.75)],
+	["motorboat", Vector3(1830.0 - 52.0 - 10.0 - City.SEA_X, 0, 1010.0 + 3.2 - Marina.Z), Vector3(-1, 0, 0), Color(0.5, 0.25, 0.6)],
 ]
 const NEAR := 300.0
 const FAR := 380.0
@@ -88,7 +94,7 @@ func boat() -> Vehicle:
 
 
 static func at_sea(n: Node3D) -> bool:
-	return is_instance_valid(n) and n.global_position.x > City.SEA_X + 2.0 and n.global_position.y < 0.9 and (n is Vehicle or n.global_position.y < -0.3)
+	return is_instance_valid(n) and n.global_position.x > City.SEA_X + 2.0 and n.global_position.x < City.COAST_X and n.global_position.y < 0.9 and (n is Vehicle or n.global_position.y < -0.3)
 
 
 ## HUD'un göstereceği sürmekte olan deniz işi (yoksa null).
@@ -126,7 +132,7 @@ func open_water(p: Vector3, r := 7.0) -> bool:
 	if not inside(p, r):
 		return false
 	for a: float in [0.0, 1.57, 3.14, 4.71]:
-		if Marina.island_y(p.x + cos(a) * r, p.z + sin(a) * r) > -1.2:
+		if Isles.height(p.x + cos(a) * r, p.z + sin(a) * r) > -1.2:
 			return false
 	var q := PhysicsShapeQueryParameters3D.new()
 	var sh := SphereShape3D.new()
@@ -260,7 +266,7 @@ func _physics_process(delta: float) -> void:
 ## Denizin ucuna gelen tekneyi (ve yüzeni) akıntı geri iter.
 func _limits(me: Node3D) -> void:
 	var p := me.global_position
-	if p.x < City.SEA_X + 5.0:
+	if p.x < City.SEA_X + 5.0 or p.x > City.COAST_X:
 		return
 	var push := Vector3(minf(EAST - p.x, 0.0), 0, maxf(NORTH - p.z, 0.0) + minf(SOUTH - p.z, 0.0))
 	if push == Vector3.ZERO:
@@ -355,10 +361,10 @@ func add_crate(p: Vector3, sealed: bool) -> void:
 
 
 func _fill_crates(me: Node3D) -> void:
-	if _crate_cd > 0.0 or crates.size() >= CRATES or me.global_position.x < City.SEA_X - 200.0:
+	if _crate_cd > 0.0 or crates.size() >= CRATES or me.global_position.x < City.SEA_X - 200.0 or me.global_position.x > City.COAST_X + 100.0:
 		return
 	_crate_cd = CRATE_REFILL / CRATES if crates.size() >= 4 else 0.0
-	var center := Vector3(City.SEA_X + 320.0, 0, clampf(me.global_position.z, 100.0, 900.0))
+	var center := Vector3(clampf(me.global_position.x, City.SEA_X + 320.0, City.COAST_X - 280.0), 0, clampf(me.global_position.z, 0.0, 1150.0))
 	var p := random_point(center, 20.0, 420.0, 5.0)
 	if p != Vector3.INF and p.distance_to(me.global_position) > 70.0:
 		add_crate(p, _rng.randf() < CONTRABAND)
@@ -507,7 +513,7 @@ func blips() -> Array:
 	if not is_instance_valid(me):
 		return out
 	var p := me.global_position
-	var sailing := p.x > City.SEA_X - 12.0
+	var sailing := p.x > City.SEA_X - 12.0 and p.x < City.COAST_X + 12.0
 	out.append([market.global_position, SeaFishing.COLOR if not fishing.hold.is_empty() else COLOR, 6.5, not fishing.hold.is_empty() and sailing])
 	for v: Variant in boats:
 		if is_instance_valid(v) and v != game.player and p.distance_to((v as Vehicle).global_position) < 300.0:

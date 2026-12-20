@@ -99,12 +99,13 @@ func _process(delta: float) -> void:
 	if not is_instance_valid(target):
 		return
 	var port := city != null and city.district_at(target.global_position) == City.LIMAN
-	var sea_d := absf(City.SEA_X - target.global_position.x) if city else 9999.0
+	var tx := target.global_position.x
+	var sea_d := minf(absf(City.SEA_X - tx), absf(City.COAST_X - tx)) if city else 9999.0
 	if port or sea_d < 160.0:
 		_ship_t -= delta
 		if _ship_t <= 0.0:
 			_ship_t = _rng.randf_range(35.0, 70.0)
-			Sfx.play("ship_horn", Vector3(City.SEA_X + 180.0, 8.0, target.global_position.z + _rng.randf_range(-200.0, 200.0)), 6.0, _rng.randf_range(0.95, 1.05), 120.0)
+			Sfx.play("ship_horn", Vector3(City.SEA_X + 180.0 if tx < City.MID_SEA else City.COAST_X - 180.0, 8.0, target.global_position.z + _rng.randf_range(-200.0, 200.0)), 6.0, _rng.randf_range(0.95, 1.05), 120.0)
 	if (port or night < 0.35) and rain < 0.2:
 		_bird_t -= delta
 		if _bird_t <= 0.0:

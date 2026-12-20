@@ -7,7 +7,8 @@ signal money_changed(money: int, delta: int)
 
 const START_MONEY := 500
 const SHOP_SPOTS := [[Vector2i(1, 1), Vector2i(1, 2)], [Vector2i(8, 8), Vector2i(9, 8)], [Vector2i(3, 8), Vector2i(2, 8)], [Vector2i(8, 2), Vector2i(8, 1)],
-	[Vector2i(13, 5), Vector2i(13, 6)], [Vector2i(6, 13), Vector2i(7, 13)]]
+	[Vector2i(13, 5), Vector2i(13, 6)], [Vector2i(6, 13), Vector2i(7, 13)],
+	[Vector2i(34, 5), Vector2i(35, 5)], [Vector2i(49, 7), Vector2i(50, 7)]]  # Mercan, Karçam
 const PAINTS := [Color(0.1, 0.3, 0.75), Color(0.9, 0.9, 0.92), Color(0.1, 0.1, 0.12), Color(0.15, 0.5, 0.25),
 	Color(0.9, 0.7, 0.1), Color(0.6, 0.1, 0.5), Color(0.85, 0.35, 0.1), Color(0.5, 0.52, 0.55)]
 

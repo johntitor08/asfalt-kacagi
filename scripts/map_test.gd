@@ -138,7 +138,7 @@ func _run() -> void:
 			and absf(ab.get_center().x) < 1.5 and absf(ab.get_center().z) < 1.5
 	_check(trees_ok, "agaclar dogru: %s" % ("%d hazir model (dibi zeminde, 8 m boyunda)" % BuildingKit.TREE_COUNT if BuildingKit.trees_available() else "kodla cizilen"))
 	_check(city.ped_weight(Vector2i(1, 1)) > city.ped_weight(Vector2i(13, 13)), "carsi sanayiden kalabalik")
-	_check(game.economy.shops.size() == 6 and game.arsenal.shops.size() == 3, "6 boya-tamir, 3 silahci")
+	_check(game.economy.shops.size() == 8 and game.arsenal.shops.size() == 3, "8 boya-tamir, 3 silahci")
 
 	# --- GPS rotası: ara noktalar yolda, yalnızca dik dönüşler, gereksiz uzun değil
 	var rng := RandomNumberGenerator.new()

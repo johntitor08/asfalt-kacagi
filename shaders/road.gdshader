@@ -3,6 +3,7 @@ shader_type spatial;
 // Yol çizgileri dünya koordinatından hesaplanır: yollar BLOCK katlarında.
 uniform float block = 70.0;
 uniform float road_w = 14.0;
+uniform bool highway = false;  // Poyraz Yolu: yan yol ve yaya geçidi yok, şeritler kesik çizgili
 global uniform float city_wet;  // 0 kuru, 1 sırılsıklam (Weather ayarlar)
 global uniform float city_rain; // yağmur şiddeti: su birikintilerinde halkalar
 
@@ -40,12 +41,15 @@ void fragment() {
 	bool xr = a.y < hw; // X yönünde uzanan yol
 	bool zr = a.x < hw; // Z yönünde uzanan yol
 
-	if (xr && !zr) {
+	if (highway) {
+		if (a.y > 0.1 && a.y < 0.26) col = yellow;
+		if (abs(a.y - (hw - 0.45)) < 0.09) col = white;
+	} else if (xr && !zr) {
 		if (a.y > 0.1 && a.y < 0.26) col = yellow;
 		if (abs(a.y - (hw - 0.45)) < 0.09) col = white;
 		if (a.x > hw + 0.6 && a.x < hw + 3.6 && a.y < hw - 0.7 && fract(p.y / 1.2) < 0.5) col = white;
 	}
-	if (zr && !xr) {
+	if (zr && !xr && !highway) {
 		if (a.x > 0.1 && a.x < 0.26) col = yellow;
 		if (abs(a.x - (hw - 0.45)) < 0.09) col = white;
 		if (a.y > hw + 0.6 && a.y < hw + 3.6 && a.x < hw - 0.7 && fract(p.x / 1.2) < 0.5) col = white;

@@ -370,6 +370,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.roadblocks.blips())
 		blips.append_array(game.heli.blips())
 		blips.append_array(game.sea.blips())
+		blips.append_array(game.poyraz.blips())
 		_heli.text = game.heli.status_text()
 		_heli.modulate = Color(1.0, 0.4, 0.35) if game.heli.sees else Color(1.0, 0.85, 0.45)
 		blips.append_array(game.photos.blips())
@@ -475,21 +476,23 @@ class Minimap extends Control:
 		var yaw := heading
 		var c := size * 0.5
 		var o := Vector2(p.x, p.z)
-		var ext := city.extent()
 		var hw := City.ROAD_W * 0.5
 		draw_set_transform(c, yaw, Vector2(SCALE, SCALE))
 		var view := 260.0
 		for w: Rect2 in city.map_water:
 			if w.size.x > 500.0:
 				draw_rect(Rect2(w.position - o, w.size), Color(0.12, 0.25, 0.36))
+		if p.x > City.COAST_X - view:  # Poyraz: çayır ve kar
+			draw_rect(Rect2(Vector2(City.COAST_X, -900.0) - o, Vector2(Lands.SNOW_X - City.COAST_X, 2800.0)), Color(0.2, 0.26, 0.17))
+			draw_rect(Rect2(Vector2(Lands.SNOW_X, -900.0) - o, Vector2(1400.0, 2800.0)), Color(0.42, 0.46, 0.5))
 		var pb0 := City.block_at(p)
 		var bs := City.BLOCK - City.ROAD_W
 		for i in range(pb0.x - 4, pb0.x + 5):
 			for j in range(pb0.y - 4, pb0.y + 5):
-				if i < 0 or j < 0 or i >= City.GRID or j >= City.GRID:
+				if not City.is_block(Vector2i(i, j)):
 					continue
 				var bc: Color = City.DISTRICTS[City.district_of_block(Vector2i(i, j))].map
-				if city.park_blocks.has(Vector2i(i, j)):
+				if city.park_blocks.has(Vector2i(i, j)) or city.land_parks.has(Vector2i(i, j)):
 					bc = Color(0.2, 0.4, 0.2)
 				draw_rect(Rect2(Vector2(i * City.BLOCK + hw, j * City.BLOCK + hw) - o, Vector2(bs, bs)), bc.darkened(0.25))
 		for e in city.rects_near(p, view):
@@ -506,10 +509,16 @@ class Minimap extends Control:
 				var r: Rect2 = e[0]
 				draw_rect(Rect2(r.position - o, r.size), e[1])
 		var road_col := Color(0.5, 0.5, 0.53)
-		for i in City.GRID + 1:
-			var x := i * City.BLOCK
-			draw_line(Vector2(x, -hw) - o, Vector2(x, ext + hw) - o, road_col, City.ROAD_W)
-			draw_line(Vector2(-hw, x) - o, Vector2(ext + hw, x) - o, road_col, City.ROAD_W)
+		for r: Rect2i in City.NETS:
+			var lo := Vector2(r.position) * City.BLOCK - o
+			var hi := Vector2(r.end) * City.BLOCK - o
+			if lo.x > view * 1.5 or hi.x < -view * 1.5:
+				continue
+			for i in r.size.x + 1:
+				if r.size.y > 0:
+					draw_line(Vector2(lo.x + i * City.BLOCK, lo.y - hw), Vector2(lo.x + i * City.BLOCK, hi.y + hw), road_col, City.ROAD_W)
+			for j in r.size.y + 1:
+				draw_line(Vector2(lo.x - hw, lo.y + j * City.BLOCK), Vector2(hi.x + hw, lo.y + j * City.BLOCK), road_col, City.ROAD_W)
 		if route.size() >= 2:
 			var pts := PackedVector2Array()
 			for q in route:
@@ -584,21 +593,27 @@ func _update_route(delta: float) -> void:
 	_map.route_color = route_color
 
 
-## Denizde düz çizgi; kara ile deniz arasında yol iskelenin ucundan geçer.
+## 0: ana şehir, 1: deniz, 2: Poyraz kıtası.
+static func _side_of(p: Vector3) -> int:
+	return 0 if p.x <= City.SEA_X else (1 if p.x < City.COAST_X else 2)
+
+
+## Denizde düz çizgi; kara ile deniz arasında yol iskelenin ucundan, iki kara arasında feribottan geçer.
 func _sea_route(from: Vector3, dest: Vector3) -> PackedVector3Array:
-	var a := from.x > City.SEA_X
-	var b := dest.x > City.SEA_X
-	if a and b:
-		return PackedVector3Array([from, dest])
-	if not a and not b:
-		return city.gps_route(from, dest)
-	var root := Vector3(City.SEA_X - 8.0, 0.0, Marina.Z)
-	var r := city.gps_route(from if b else root, root if b else dest)
-	if b:
-		r.append_array([Marina.HEAD, dest])
-	else:
-		r = PackedVector3Array([from, Marina.HEAD]) + r
-	return r
+	var a := _side_of(from)
+	var b := _side_of(dest)
+	if a == b:
+		return PackedVector3Array([from, dest]) if a == 1 else city.gps_route(from, dest)
+	if a != 1 and b != 1:
+		var s0: Vector3 = Ferry.STOPS[0 if a == 0 else 1][0]
+		var s1: Vector3 = Ferry.STOPS[0 if b == 0 else 1][0]
+		return city.gps_route(from, s0) + city.gps_route(s1, dest)
+	var land := a if b == 1 else b
+	var root := Vector3(City.SEA_X - 8.0, 0.0, Marina.Z) if land == 0 else Vector3(City.COAST_X + 14.0, 0.0, Lands.PIER.z)
+	var head := Marina.HEAD if land == 0 else Lands.PIER
+	if b == 1:
+		return city.gps_route(from, root) + PackedVector3Array([head, dest])
+	return PackedVector3Array([from, head]) + city.gps_route(root, dest)
 
 
 ## Yeni bir mahalleye girince adını gösterir.
@@ -606,8 +621,14 @@ func _update_district() -> void:
 	if city == null or not is_instance_valid(target):
 		return
 	var d := city.district_at(target.global_position)
-	if target.global_position.x > City.SEA_X - 4.0:
-		d = City.LIMAN
+	var p := target.global_position
+	if City.is_sea(p):
+		if p.x < City.SEA_X + 72.0:
+			d = City.LIMAN
+		elif p.x > City.COAST_X - 86.0 and p.z > 3.0 * City.BLOCK - 20.0 and p.z < 11.0 * City.BLOCK + 20.0:
+			d = City.MERCAN
+		else:
+			d = City.DENIZ
 	_map.district_text = city.district_name(d)
 	if d == district:
 		return
@@ -638,9 +659,11 @@ func _update_weapon() -> void:
 	var a := arsenal
 	if a.armed():
 		var w: Dictionary = Arsenal.W[a.current]
-		var t := "%s   %d | %d" % [w.name, a.mag[a.current], a.reserve[a.current]]
+		var t := "%s%s   %d | %d" % [w.name, game.poyraz.smith.tag(a.current) if game else "", a.mag[a.current], a.reserve[a.current]]
 		if a.reloading > 0.0:
 			t = "%s   ŞARJÖR DEĞİŞİYOR..." % w.name
+		elif game and game.poyraz.busy():
+			t = "%s   (kılıfta)" % w.name
 		elif not a.can_fire_here():
 			t = "%s   (%s kullanılamaz)" % [w.name, "suda" if is_instance_valid(game.walker) and game.walker.swimming else "araçtan"]
 		_weapon.text = t

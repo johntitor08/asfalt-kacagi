@@ -20,6 +20,8 @@ extends Node3D
 ##   --heli-test / --heli-shot : polis helikopteri (takip, ışıldak, saklanma, düşürme) testi / ekran görüntüleri
 ##   --moto-test / --moto-shot : motosiklet (sürüş, yatma, tek teker, makas, düşme, park yerleri) testi / ekran görüntüleri
 ##   --sea-test / --sea-shot : deniz (tekneler, yüzme, deniz turu, balık, kurtarma, sahil polisi) testi / ekran görüntüleri
+##   --perf-test [--perf-ayrinti] : kare süresi ölçümü (pencere gerekir)
+##   --land-test / --land-shot : Poyraz kıtası, adalar, feribot, dönme dolap, kaplıca, silah ustası, keşif testi / görüntüleri
 ##   --life-test / --life-shot : yaşam simülasyonu (ihtiyaçlar, ev, eşyalar, komşular, meslek) testi / ekran görüntüleri
 ##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
 ##   --door-test / --door-shot : insan ve araç modelleri, araçtan inme/binme animasyonu
@@ -50,6 +52,10 @@ const TRAFFIC_MIX := [
 	[15, 5, 1, 2, 20, 22, 35, 5],   # Liman
 	[15, 5, 1, 2, 25, 20, 32, 5],   # Sanayi
 	[30, 30, 10, 5, 15, 10, 0, 12],  # Yeşiltepe
+	[25, 28, 14, 14, 8, 12, 0, 22],  # Mercan
+	[25, 35, 2, 3, 22, 24, 4, 1],    # Karçam
+	[26, 22, 9, 3, 18, 14, 20, 6],   # Poyraz Yolu
+	[1, 0, 0, 0, 0, 0, 0, 0],        # Açık deniz
 ]
 const SPORT_COLORS := [Color(0.85, 0.08, 0.08), Color(0.95, 0.8, 0.1), Color(0.35, 0.85, 0.2), Color(0.1, 0.3, 0.85), Color(0.95, 0.45, 0.05), Color(0.1, 0.1, 0.1)]
 const VAN_COLORS := [Color(0.95, 0.95, 0.95), Color(0.95, 0.75, 0.1), Color(0.75, 0.75, 0.78), Color(0.2, 0.35, 0.6)]
@@ -85,6 +91,8 @@ var drift: Drift
 var tricks: MotoTricks
 var moto_park: MotoPark
 var sea: Sea
+var poyraz: Poyraz
+var achievements: Achievements
 var snatch: Snatch
 var bounty: Bounty
 var cameras: SpeedCameras
@@ -305,6 +313,14 @@ func _ready() -> void:
 	sea.city = city
 	sea.enabled = not test_mode
 	add_child(sea)
+	poyraz = Poyraz.new()
+	poyraz.game = self
+	poyraz.city = city
+	add_child(poyraz)
+	achievements = Achievements.new()
+	achievements.game = self
+	achievements.enabled = not test_mode
+	add_child(achievements)
 	snatch = Snatch.new()
 	snatch.game = self
 	add_child(snatch)
@@ -491,6 +507,16 @@ func _ready() -> void:
 		set_.set("game", self)
 		set_.set("shot_mode", args.has("--sea-shot"))
 		add_child(set_)
+	if args.has("--land-test") or args.has("--land-shot"):
+		var ldt: Node = load("res://scripts/lands_test.gd").new()
+		ldt.set("game", self)
+		ldt.set("shot_mode", args.has("--land-shot"))
+		add_child(ldt)
+	if args.has("--perf-test"):
+		var pft: Node = load("res://scripts/perf_test.gd").new()
+		pft.set("game", self)
+		pft.set("detail", args.has("--perf-ayrinti"))
+		add_child(pft)
 	if args.has("--life-test") or args.has("--life-shot"):
 		var lft: Node = load("res://scripts/life_test.gd").new()
 		lft.set("game", self)
@@ -1187,13 +1213,17 @@ func _default_stats() -> Dictionary:
 		"drift_puan": 0, "rampa_atlayis": 0, "kamera_gecis": 0, "kamera_rekor": 0, "kacis": 0, "odul_avi": 0, "odul_kazanc": 0,
 		"hayvan_sev": 0, "bardak_kazanc": 0, "sokak_alis": 0,
 		"moto_rekor": 0, "moto_kazanc": 0, "moto_makas": 0, "moto_teker": 0.0, "moto_dusme": 0, "maas": 0,
-		"gunluk": 0, "lastik_patlak": 0, "barikat_gecis": 0, "kacak": 0, "kacak_kazanc": 0, "heli_dusurme": 0, "balik": 0, "balik_kazanc": 0, "balik_rekor": 0.0, "deniz_tur": 0, "deniz_kurtarma": 0, "deniz_kazanc": 0, "deniz_kasa": 0, "heli_atlatma": 0, "foto": 0, "foto_cekim": 0}
+		"gunluk": 0, "lastik_patlak": 0, "barikat_gecis": 0, "kacak": 0, "kacak_kazanc": 0, "heli_dusurme": 0, "balik": 0, "balik_kazanc": 0, "balik_rekor": 0.0, "deniz_tur": 0, "deniz_kurtarma": 0, "deniz_kazanc": 0, "deniz_kasa": 0, "heli_atlatma": 0, "foto": 0, "foto_cekim": 0,
+		"feribot": 0, "kaplica": 0, "dolap": 0, "usta": 0}
 
 
 ## Büyük haritadan hedef noktası (dünya x, z). Şehrin dışındaysa sınıra çekilir.
 func set_waypoint(w: Vector2) -> void:
 	var s := city.extent()
-	if w.x > City.SEA_X + 8.0:  # denizde bir nokta
+	if w.x > City.COAST_X:  # Poyraz kıtası
+		var e := Lands.EDGE
+		waypoint = Vector3(minf(w.x, e.end.x), City.CURB_H, clampf(w.y, e.position.y, e.end.y))
+	elif w.x > City.SEA_X + 8.0:  # denizde bir nokta
 		waypoint = Vector3(minf(w.x, Sea.EAST), 0.0, clampf(w.y, Sea.NORTH, Sea.SOUTH))
 	else:
 		waypoint = Vector3(clampf(w.x, 0.0, s), City.CURB_H, clampf(w.y, 0.0, s))
@@ -1349,6 +1379,8 @@ func capture_state() -> Dictionary:
 		"sokak": street.get_state(),
 		"yasam": life.get_state(),
 		"deniz": sea.get_state(),
+		"poyraz": poyraz.get_state(),
+		"basarim": achievements.done.duplicate(),
 	}
 	if in_car():
 		d["arac_konum"] = player.global_transform
@@ -1380,6 +1412,7 @@ func apply_state(d: Dictionary) -> void:
 	tricks.reset()
 	moto_park.reset()
 	sea.reset()
+	poyraz.reset()
 	bounty.reset()
 	smuggling.reset()
 	street.reset()
@@ -1429,6 +1462,8 @@ func apply_state(d: Dictionary) -> void:
 	street.set_state(d.get("sokak", {}))
 	life.set_state(d.get("yasam", null))
 	sea.set_state(d.get("deniz", {}))
+	poyraz.set_state(d.get("poyraz", {}))
+	achievements.set_state(d.get("basarim", null))
 	refresh_look()
 	_last_stars = 0
 	_peak_stars = 0
@@ -1459,6 +1494,8 @@ func refresh_look() -> void:
 
 
 func _respawn(text: String) -> void:
+	var t := current_target()
+	var far := is_instance_valid(t) and t.global_position.x > City.MID_SEA  # Poyraz tarafında: Mercan'dan devam
 	hud.hide_big()
 	roadblocks.reset()
 	heli.reset()
@@ -1470,7 +1507,10 @@ func _respawn(text: String) -> void:
 		player.queue_free()
 	player = null
 	_walker_health = 100.0
-	_spawn_player_car()
+	var xf := Transform3D()
+	if far:
+		xf = Transform3D(Basis.looking_at(Vector3.RIGHT, Vector3.UP), city.lane_point(Vector2i(32, 6), Vector2i(33, 6), 20.0) + Vector3.UP * 0.9)
+	_spawn_player_car(xf)
 	game_state = "play"
 	hud.show_message(text)
 
@@ -1492,7 +1532,7 @@ func _physics_process(delta: float) -> void:
 			Sfx.play("checkpoint", Vector3.INF, -4.0)
 		if is_instance_valid(player):
 			stats["km"] += absf(player.forward_speed) * delta / 1000.0
-		if _enter_cd <= 0.0 and not street.playing() and Input.is_action_just_pressed("interact"):
+		if _enter_cd <= 0.0 and not street.playing() and not poyraz.busy() and Input.is_action_just_pressed("interact"):
 			_enter_cd = 0.6
 			if is_instance_valid(player):
 				_exit_car()
@@ -1508,7 +1548,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	var tips: Array = [_enter_prompt(), street.prompt, home.prompt, sea.prompt].filter(func(s: String) -> bool: return s != "")
+	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt].filter(func(s: String) -> bool: return s != "")
 	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)

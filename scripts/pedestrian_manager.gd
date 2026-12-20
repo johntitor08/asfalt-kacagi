@@ -36,7 +36,11 @@ func _physics_process(delta: float) -> void:
 
 	var pb := Vector2i(floori(ppos.x / City.BLOCK), floori(ppos.z / City.BLOCK))
 	for k in mini(COUNT - peds.size(), 4):
-		var block := Vector2i(clampi(pb.x + rng.randi_range(-2, 2), 0, City.GRID - 1), clampi(pb.y + rng.randi_range(-2, 2), 0, City.GRID - 1))
+		var block := pb + Vector2i(rng.randi_range(-2, 2), rng.randi_range(-2, 2))
+		if ppos.x < City.MID_SEA:
+			block = block.clamp(Vector2i.ZERO, Vector2i(City.GRID - 1, City.GRID - 1))
+		elif not City.is_block(block):
+			continue
 		if rng.randf() * 1.4 > city.ped_weight(block):  # mahalleye göre yoğunluk (çarşı kalabalık, sanayi tenha)
 			continue
 		var corner := rng.randi() % 4

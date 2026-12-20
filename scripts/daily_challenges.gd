@@ -29,6 +29,8 @@ const POOL := [
 	{"id": "makas", "stat": "moto_makas", "n": 8, "ad": "Motosikletle %s makas at (hızla araçların dibinden geç)", "odul": 700},
 	{"id": "balik", "stat": "balik", "n": 4, "ad": "Denizde %s balık tut (Marina'dan tekne al)", "odul": 600},
 	{"id": "kurtarma", "stat": "deniz_kurtarma", "n": 1, "ad": "Denizde yardım çağıran birini kurtar", "odul": 800},
+	{"id": "kaplica", "stat": "kaplica", "n": 1, "ad": "Karçam kaplıcasında dinlen (Liman'dan feribotla geç)", "odul": 700},
+	{"id": "feribot", "stat": "feribot", "n": 2, "ad": "Feribotla %s kez boğazı geç", "odul": 600},
 	{"id": "hayvan", "stat": "hayvan_sev", "n": 3, "ad": "%s sokak hayvanı sev (E)", "odul": 400},
 ]
 

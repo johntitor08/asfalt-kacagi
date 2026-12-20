@@ -140,11 +140,13 @@ func _spawn_passenger(center: Vector3) -> void:
 	var dir: Vector3 = info["dir"]
 	var right := dir.cross(Vector3.UP)
 	var p: Vector3 = info["pos"] + right * 4.6
-	var edge := City.GRID * City.BLOCK
-	if p.x < 0.0 or p.z < 0.0 or p.x > edge or p.z > edge:
+	if not City.is_block(Vector2i(floori(p.x / City.BLOCK), floori(p.z / City.BLOCK))):
 		# şehrin kenar yolu: dış taraf şehir sınırının dışında, yolcu oradan arabaya yürüyemez
 		right = -right
 		p = info["pos"] + right * (4.6 + 2.0 * City.LANE)  # karşı şerit boyunca öbür kaldırıma
+		if not City.is_block(Vector2i(floori(p.x / City.BLOCK), floori(p.z / City.BLOCK))):
+			_spawn_cd = 0.2  # Poyraz Yolu: kaldırım yok
+			return
 	if not _clear_spot(p):
 		_spawn_cd = 0.2  # başka bir yer dene
 		return
@@ -228,6 +230,10 @@ func _pick_destination(from: Vector3) -> void:
 
 func _sidewalk_near(center: Vector3, min_d: float, max_d: float) -> Vector3:
 	var info := city.random_spawn(center, min_d, max_d, [])
+	for k in 12:  # Poyraz Yolu'nun kenarında inilmez
+		if info.is_empty() or city.district_at(info["pos"]) != City.GECIT:
+			break
+		info = city.random_spawn(center, min_d, max_d, [])
 	if info.is_empty():
 		info = city.random_spawn(center, 0.0, max_d * 2.0 + 100.0, [])
 	if info.is_empty():
