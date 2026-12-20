@@ -2,7 +2,7 @@
 
 blender -b --factory-startup -P tools/blender/fragman.py -- <sahne klasörü> <müzik klasörü> <çıktı.mp4>
 
-Sahne klasöründe s1.avi..s13.avi ve s1.log..s13.log bulunur; log'daki "[fragman] basla K" satırı
+Sahne klasöründe s1.avi..s16.avi ve s1.log..s16.log bulunur; log'daki "[fragman] basla K" satırı
 sahnenin videonun kaçıncı karesinde başladığını söyler.
 """
 import re
@@ -16,9 +16,10 @@ PAD = 10
 BAR = 4 * 60 / 102
 CBAR = 4 * 60 / 140
 TAIL = 2.0
-LENGTHS = [BAR * 2, BAR * 2, BAR, BAR, BAR * 2] + [CBAR * 2] * 4 + [BAR * 2] * 3 + [BAR * 2 + TAIL]
-# sahne seslerinin düzeyi (müziğin altında kalır; kovalamaca ve rampa öne çıkar)
-VOLUME = [0.25, 0.7, 0.4, 0.4, 0.7, 0.75, 0.75, 0.9, 1.0, 0.9, 0.8, 0.6, 0.15]
+# [sahne, süre, sahne sesinin düzeyi] (müziğin altında kalır; kovalamaca ve rampa öne çıkar)
+ORDER = [(1, BAR * 2, 0.25), (2, BAR * 2, 0.7), (3, BAR, 0.4), (4, BAR, 0.4), (5, BAR * 2, 0.7),
+         (6, CBAR * 2, 0.75), (7, CBAR * 2, 0.75), (14, CBAR * 2, 0.8), (8, CBAR * 2, 0.9), (9, CBAR * 2, 1.0),
+         (10, BAR * 2, 0.9), (11, BAR * 2, 0.8), (15, BAR * 2, 0.6), (16, BAR * 2, 0.6), (12, BAR * 2, 0.6), (13, BAR * 2 + TAIL, 0.15)]
 
 src, music, out = sys.argv[sys.argv.index("--") + 1:]
 sc = bpy.context.scene
@@ -54,8 +55,7 @@ def fade(s, prop, keys):
 
 
 t = 0.0
-for i, dur in enumerate(LENGTHS):
-    n = i + 1
+for i, (n, dur, vol) in enumerate(ORDER):
     log = open(f"{src}/s{n}.log", encoding="utf-8", errors="replace").read()
     assert "[fragman] bitti" in log, f"s{n}: çekim yarıda kalmış"
     first = int(re.search(r"\[fragman\] basla (\d+)", log).group(1)) + PAD
@@ -64,24 +64,24 @@ for i, dur in enumerate(LENGTHS):
     trim(v, a, first, b - a)
     size = avi_size(f"{src}/s{n}.avi")
     assert size == (1920, 1080), f"s{n}.avi {size}: sahneler 1920x1080 çekilmeli"
-    snd = strips.new_sound(f"a{n}", f"{src}/s{n}.avi", channel=3 + n % 2, frame_start=1)
+    snd = strips.new_sound(f"a{n}", f"{src}/s{n}.avi", channel=3 + i % 2, frame_start=1)
     trim(snd, a, first, b - a)
-    vol = VOLUME[i]
     fade(snd, "volume", [(a, 0.0), (a + 3, vol), (b - 4, vol), (b - 1, 0.0)])
     print(f"[kurgu] s{n}: {a}-{b} (kaynak {first})")
     t += dur
 end = frame(t)
 
-# müzik: synthwave'in ilk yarısı, kovalamaca, synthwave'in melodili ikinci yarısı
-t1, t2, t3 = BAR * 8, BAR * 8 + CBAR * 8, BAR * 16 + CBAR * 8
-parts = [("synthwave", 0.0, 0.0, t1, 0.85), ("chase", t1, 0.0, t2 - t1, 0.95), ("synthwave", t2, BAR * 8, t3 - t2, 0.9)]
+# müzik: synthwave'in ilk yarısı, kovalamaca (8 ölçülük döngü ve başından 2 ölçü), synthwave'in son 12 ölçüsü
+t1, t2, t3 = BAR * 8, BAR * 8 + CBAR * 10, BAR * 20 + CBAR * 10
+parts = [("synthwave", 0.0, 0.0, t1, 0.85), ("chase", t1, 0.0, CBAR * 8, 0.95), ("chase", t1 + CBAR * 8, 0.0, CBAR * 2, 0.95),
+         ("synthwave", t2, BAR * 4, t3 - t2, 0.9)]
 for k, (name, at, skip, length, vol) in enumerate(parts):
     s = strips.new_sound(f"m{k}", f"{music}/{name}.wav", channel=5 + k % 2, frame_start=1)
     a, n = frame(at), frame(at + length) - frame(at)
     trim(s, a, round(skip * FPS), n)
-    fade(s, "volume", [(a, vol), (a + n - 3, vol), (a + n, 0.0)] if k < 2 else [(a, vol), (a + n - 1, vol)])
+    fade(s, "volume", [(a, vol), (a + n - 3, vol), (a + n, 0.0)] if k < 3 else [(a, vol), (a + n - 1, vol)])
 # son akor: döngünün başındaki La minör vuruş, kapanışta söner
-s = strips.new_sound("m3", f"{music}/synthwave.wav", channel=7, frame_start=1)
+s = strips.new_sound("m4", f"{music}/synthwave.wav", channel=7, frame_start=1)
 a = frame(t3)
 trim(s, a, 0, end - a)
 fade(s, "volume", [(a, 0.9), (a + 12, 0.75), (end - 1, 0.0)])

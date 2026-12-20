@@ -13,8 +13,8 @@ const FPS := 60
 const PAD := 10                  # sahnenin başına ve sonuna kurgu payı (kare)
 const BAR := 4.0 * 60.0 / 102.0  # synthwave ölçüsü (sn)
 const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
-## Sahne süreleri (sn): fragman.py aynı sırayı kullanır.
-const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0]
+## Sahne süreleri (sn); kurgudaki sıra fragman.py'dedir (14: motosiklet, 15-16: ev).
+const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2]
 
 var game: Game
 var shot := 1
@@ -232,6 +232,8 @@ func _no_traffic() -> void:
 
 
 func _title(text: String, at := 0.35, out := 99.0, font_size := 84) -> void:
+	if OS.get_cmdline_user_args().has("--basliksiz"):  # mağaza görüntüleri için yazısız kare
+		return
 	var box := Control.new()
 	_ui.add_child(box)
 	var font := FontVariation.new()
@@ -637,3 +639,113 @@ func _shot_13() -> void:
 		var lw := 900.0 * _k * _ease((t - 0.7) / 0.8)
 		line.size = Vector2(lw, 6)
 		line.position = Vector2((wide - lw) * 0.5, 582.0 * _k)
+
+
+## Motosiklet: tek teker, sonra iki aracın arasından makas.
+func _shot_14() -> void:
+	_time(16.4)
+	var z := 6 * City.BLOCK
+	var a := Vector3(4 * City.BLOCK + 16.0, 0, z)
+	var bike := _stage(a + Vector3(0, 0, City.LANE), "moto", Color(0.95, 0.35, 0.05))
+	var cfg := [["taxi", Color(0.98, 0.78, 0.1), 13.0, City.LANE, 1.75], ["van", Color(0.9, 0.92, 0.95), -15.0, -City.LANE, 2.05],
+		["hatch", Color(0.2, 0.55, 0.85), 13.0, City.LANE, 2.75], ["pickup", Color(0.25, 0.6, 0.3), -15.0, -City.LANE, 3.35]]
+	var cars: Array[Vehicle] = []
+	for c: Array in cfg:
+		cars.append(_car(c[0], c[1]))
+	await _wait(2.5)
+	_script(bike)
+	_no_traffic()
+	_clear(a - Vector3(60, 0, 0), a + Vector3(220, 0, 0), 7.5)
+	var sp := 27.0
+	var zs := func(t: float) -> float:  # sağ şerit, orta çizgi, sağa dönüş, yine orta
+		return City.LANE - 3.0 * (smoothstep(1.0, 1.6, t) - 0.75 * smoothstep(1.95, 2.35, t) + 0.75 * smoothstep(2.35, 2.75, t))
+	var fn := func(t: float) -> Vector3: return a + Vector3(sp * t, 0, zs.call(t))
+	_title("MOTOSİKLETE ATLA", 0.15)
+	_tick = func(t: float) -> void:
+		_drive(bike, fn, t, NetState.WHEELIE if t < 1.0 else 0)
+		for i in cars.size():
+			var c: Array = cfg[i]
+			_drive(cars[i], func(q: float) -> Vector3: return a + Vector3(sp * float(c[4]) + float(c[2]) * (q - float(c[4])), 0, c[3]), t)
+		var p: Vector3 = fn.call(t)
+		var u := _ease((t - 0.5) / 1.1)
+		var ang := lerpf(0.75, PI - 0.06, u)
+		var d := lerpf(4.6, 5.0, u)
+		_look(Vector3(p.x + cos(ang) * d, lerpf(0.7, 2.1, u), lerpf(p.z, a.z + 0.9, u * 0.5) - sin(ang) * d * 0.8), p + Vector3(lerpf(0.0, 4.0, u), 1.05, 0), lerpf(56.0, 68.0, u))
+
+
+## Döşenmiş bir eve girer; arayüz gizlidir, sahneyi fragman kamerası çeker.
+func _home(hour: float) -> Home:
+	var h := game.home
+	game._exit_car(true)
+	await _wait(0.3)
+	var l := game.life
+	l.rooms = [1, 2, 3, 4, 5]
+	l.wall = 4
+	l.items = [["buzdolabi", 0, 0, 0], ["ocak", 5, 0, 0], ["tezgah", 2, 0, 0], ["masa", 3, 6, 0], ["sandalye", 3, 5, 0], ["sandalye", 5, 8, 2],
+		["kanepe_luks", 10, 6, 2], ["tv", 10, 0, 0], ["hali", 10, 3, 0], ["lamba", 9, 0, 0], ["telefon", 15, 11, 3], ["tablo", 0, 2, 1], ["pikap", 13, 11, 2], ["akvaryum", 15, 5, 3],
+		["yatak_cift", 19, 0, 0], ["dolap", 23, 5, 3], ["lamba", 18, 0, 0], ["hali", 19, 4, 0], ["dus", 23, 7, 3], ["klozet", 21, 7, 0], ["lavabo", 18, 7, 0],
+		["bilgisayar", -8, 0, 0], ["kitaplik", -4, 0, 0], ["kosu_bandi", -10, 6, 1], ["baglama", -2, 11, 2], ["koltuk", -8, 10, 2], ["hali", -6, 5, 0], ["lamba", -1, 0, 0],
+		["bitki", 0, -9, 0], ["bitki", 15, -9, 0], ["koltuk", 6, -9, 0], ["hali", 6, -6, 0], ["lamba", 5, -9, 0]]
+	_time(hour)
+	h.enter_now()
+	l.autonomy = false
+	h.speed_i = 0
+	h.ui._root.visible = false
+	h.ui.visible = false
+	cam.make_current()
+	return h
+
+
+func _home_item(id: String) -> HomeGrid.Item:
+	for it in game.home.grid.items:
+		if it.id == id:
+			return it
+	return null
+
+
+## Herkes işinin başına geçene kadar evi ileri sarar: [kim ("": oyuncu), iş, eşya, durduğu kare]
+func _busy(who: Array, secs := 9.0) -> void:
+	var h := game.home
+	for a: Array in who:
+		var s := h.me if a[0] == "" else h.arrive(a[0])
+		s.clear()
+		s.position = HomeGrid.center(a[3])
+		s.add(h._task(a[1], _home_item(a[2]), s))
+	var t := 0.0
+	while t < secs:
+		h.step(0.05)
+		t += 0.05
+	for n: String in LifeData.NEEDS:
+		game.life.needs[n] = 80.0
+	h.speed_i = 1
+
+
+func _home_look(at: Vector3, yaw: float, pitch: float, dist: float, fov := 50.0) -> void:
+	var h := game.home
+	h.cam_yaw = yaw
+	var back := Vector3(0, sin(pitch), cos(pitch)).rotated(Vector3.UP, yaw)
+	_look(Home.BASE + at + back * dist, Home.BASE + at, fov)
+
+
+## Ev: akşam, herkes bir işte; kamera dönerek yaklaşır.
+func _shot_15() -> void:
+	await _home(19.6)
+	await _busy([["", "pisir", "ocak", Vector2i(5, 3)], ["elif", "tv", "tv", Vector2i(9, 5)], ["deniz", "kos", "kosu_bandi", Vector2i(-6, 8)], ["murat", "dans", "pikap", Vector2i(12, 9)], ["zeynep", "kitap", "kitaplik", Vector2i(-4, 3)]])
+	_title("KENDİ EVİN", 0.4)
+	_tick = func(t: float) -> void:
+		var u := _ease(t / 5.0)
+		_home_look(Vector3(lerpf(3.6, 4.2, u), 0.4, lerpf(1.0, 2.2, u)), lerpf(0.36, 0.66, u), lerpf(0.86, 0.62, u), lerpf(19.0, 11.5, u))
+
+
+## Ev hayatı: yarım ölçüde bir değişen dört kısa an.
+func _shot_16() -> void:
+	await _home(20.4)
+	await _busy([["", "cal", "baglama", Vector2i(-3, 9)], ["elif", "dans", "pikap", Vector2i(13, 9)], ["deniz", "kos", "kosu_bandi", Vector2i(-6, 8)], ["murat", "pisir", "ocak", Vector2i(6, 3)]])
+	var cuts := [[Vector3(-0.6, 0.8, 5.2), 0.5, 0.35, 4.2], [Vector3(2.8, 0.8, 1.0), -0.5, 0.4, 4.6], [Vector3(-4.2, 0.9, 3.8), 0.9, 0.35, 4.6], [Vector3(6.9, 0.8, 4.9), -0.4, 0.35, 4.6]]
+	_title("KENDİ HAYATIN", 0.2)
+	_tick = func(t: float) -> void:
+		var q := (t - PAD / 60.0) / (BAR * 0.5)
+		var i := clampi(floori(q), 0, 3)
+		var c: Array = cuts[i]
+		var u := clampf(q - i, 0.0, 1.0)
+		_home_look(c[0], float(c[1]) + 0.12 * u, c[2], float(c[3]) - 0.5 * u, 52.0)
