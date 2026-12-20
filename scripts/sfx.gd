@@ -306,6 +306,7 @@ func _build() -> void:
 		_add("thunder", th, 0.95)
 	_street_sounds(r)
 	_heli_sound(r)
+	_sea_sounds(r)
 
 
 ## Helikopter döngüsü (4 sn): pervane vuruşları, türbin vınlaması ve hava uğultusu.
@@ -366,3 +367,31 @@ func _street_sounds(r: RandomNumberGenerator) -> void:
 	for i in slide.size():
 		slide[i] *= sin(PI * float(i) / slide.size())
 	_add("cup", slide, 0.35)
+
+
+## Deniz: suya düşme, kulaç, makara ve balığın vurması.
+func _sea_sounds(r: RandomNumberGenerator) -> void:
+	for k in 2:
+		var b := Synth.noise(r, 1.1, 0.55, 3.2)
+		Synth.lowpass(b, 2600.0 - 500.0 * k)
+		Synth.mix(b, Synth.sine(85.0 + 20.0 * k, 0.3, 14.0, -0.5), 0, 0.8, false)
+		for d in 9:  # geri düşen damlalar
+			Synth.mix(b, Synth.sine(r.randf_range(500.0, 1300.0), 0.05, 60.0, 0.5), int(r.randf_range(0.25, 0.95) * Synth.SR), r.randf_range(0.05, 0.16), false)
+		_add("splash", b, 0.75)
+	for k in 2:
+		var s := Synth.noise(r, 0.55, 0.6)
+		Synth.lowpass(s, 1700.0 + 300.0 * k)
+		for i in s.size():
+			var u := float(i) / s.size()
+			s[i] *= pow(sin(PI * pow(u, 0.6)), 2.0)
+		_add("stroke", s, 0.5)
+	var reel := Synth.make(0.34)
+	for k in 9:
+		var c := Synth.noise(r, 0.018, 0.1, 190.0)
+		Synth.mix(c, Synth.sine(2300.0, 0.02, 160.0), 0, 0.5, false)
+		Synth.mix(reel, c, int(k * 0.037 * Synth.SR), 0.8, false)
+	_add("reel", reel, 0.5)
+	var bite := Synth.make(0.45)
+	Synth.mix(bite, Synth.bell(1320.0, 0.4, 9.0), 0, 0.6, false)
+	Synth.mix(bite, Synth.bell(1760.0, 0.32, 9.0), int(0.1 * Synth.SR), 0.6, false)
+	_add("bite", bite, 0.55)

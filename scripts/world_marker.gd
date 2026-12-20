@@ -8,6 +8,7 @@ var height := 60.0
 var radius := 1.4
 var label := ""
 var ring := false
+var label_size := 0.03    # yazının boyu (m/piksel)
 
 var _disc: MeshInstance3D
 var _ring: MeshInstance3D
@@ -76,10 +77,10 @@ func _ready() -> void:
 		l.text = label
 		l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 		l.font_size = 72
-		l.pixel_size = 0.03
+		l.pixel_size = label_size
 		l.outline_size = 18
 		l.modulate = color.lightened(0.3)
-		l.position.y = 4.5
+		l.position.y = 4.5 if label_size > 0.02 else 3.2
 		add_child(l)
 		_label = l
 

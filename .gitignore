@@ -8,3 +8,4 @@ build/
 
 # Lisansı belirsiz ağaç modelleri (README'deki Teşekkür bölümüne bakın)
 assets/models/agaclar/
+__pycache__/

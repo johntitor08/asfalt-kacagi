@@ -143,7 +143,7 @@ class MapView extends Control:
 		if absf(tr) > 0.2:
 			zoom_by(1.0 + tr * delta * 1.5, size * 0.5)
 		var s := city.extent()
-		cam = cam.clamp(Vector2(-300, -300), Vector2(s + 300, s + 300))
+		cam = cam.clamp(Vector2(-300, -300), Vector2(s + 700, s + 300))
 		queue_redraw()
 
 	func _draw() -> void:
@@ -171,6 +171,10 @@ class MapView extends Control:
 		for w: Rect2 in city.map_water:
 			if w.size.x <= 500.0:
 				draw_circle(w.get_center(), w.size.x * 0.5, WATER)
+		for e in city.sea_circles:
+			draw_circle(e[0], e[1], e[2])
+		for e in city.sea_rects:
+			draw_rect(e[0], e[1])
 		var ext := city.extent()
 		for i in City.GRID + 1:
 			var x := i * City.BLOCK
@@ -193,7 +197,7 @@ class MapView extends Control:
 			var fs := 30
 			draw_string_outline(font, c + Vector2(-300, 0), nm, HORIZONTAL_ALIGNMENT_CENTER, 600, fs, 8, Color(0, 0, 0, 0.7))
 			draw_string(font, c + Vector2(-300, 0), nm, HORIZONTAL_ALIGNMENT_CENTER, 600, fs, Color(1, 1, 1, 0.92))
-		for lm in city.landmarks:
+		for lm in city.landmarks + Sea.PLACES:
 			var p: Vector3 = lm[0]
 			var sp := to_screen(Vector2(p.x, p.z))
 			draw_circle(sp, 4.0, Color(1, 1, 1, 0.9))
@@ -280,6 +284,9 @@ class MapView extends Control:
 			[Roadblocks.CHECK_COLOR, "Barikat / kontrol noktası"],
 			[PhotoHunt.COLOR, "Fotoğraf: çekilmemiş yer"],
 			[Home.COLOR, "Evin"],
+			[Sea.COLOR, "Tekne / deniz turu"],
+			[SeaFishing.COLOR, "Balık sürüsü / balık hali"],
+			[SeaRescue.COLOR, "Denizde yardım çağrısı"],
 			[Color(1.0, 1.0, 0.55), "Taksi yolcusu / hedefi"],
 			[Color(0.3, 0.5, 1.0), "Polis"],
 		]
@@ -287,7 +294,7 @@ class MapView extends Control:
 			draw_rect(Rect2(px, y - 12, 12, 12), it[0])
 			draw_rect(Rect2(px, y - 12, 12, 12), Color(0, 0, 0, 0.8), false, 1.5)
 			draw_string(font, Vector2(px + 24, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.92, 0.92, 0.92))
-			y += 17.5
+			y += 16.2
 		y += 10.0
 		draw_string(font, Vector2(px, y), "MAHALLELER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))
 		y += 26.0

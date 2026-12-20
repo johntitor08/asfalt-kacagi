@@ -26,7 +26,11 @@ const TYPES := {
 	"van": {"name": "Minibüs", "upper": "MİNİBÜS", "mass": 2100.0, "engine": 10800.0, "max": 37.0, "len": 5.2, "wid": 2.1, "wr": 0.38, "wx": 0.9, "wz": 1.8, "steer": 0.48, "grip": 1.38, "dur": 0.75, "pitch": 0.78, "ai": 0.85, "col": Vector4(2.05, 2.0, 5.2, 0.75)},
 	"truck": {"name": "Kamyon", "upper": "KAMYON", "mass": 5200.0, "engine": 27000.0, "max": 31.0, "len": 7.6, "wid": 2.45, "wr": 0.5, "wx": 1.02, "wz": 0.0, "steer": 0.44, "grip": 1.32, "dur": 0.4, "pitch": 0.58, "ai": 0.75, "col": Vector4(2.45, 2.9, 7.6, 1.15)},
 	"moto": {"name": "Motosiklet", "upper": "MOTOSİKLET", "mass": 240.0, "engine": 2700.0, "max": 58.0, "len": 2.05, "wid": 0.78, "wr": 0.31, "wx": 0.2, "wz": 0.7, "steer": 0.5, "grip": 1.65, "dur": 0.75, "pitch": 1.5, "ai": 1.0, "col": Vector4(0.6, 0.9, 2.0, 0.05)},
+	# tekneler (BoatRig): steer = dönüş hızı (rad/sn), grip = yana kaymayı kesme hızı, draft = su çekimi
+	"motorboat": {"name": "Sürat teknesi", "upper": "SÜRAT TEKNESİ", "mass": 1400.0, "engine": 8300.0, "max": 31.0, "len": 6.2, "wid": 2.35, "wr": 0.3, "wx": 0.9, "wz": 2.0, "steer": 1.25, "grip": 1.5, "dur": 0.8, "pitch": 0.92, "ai": 1.0, "col": Vector4(2.2, 1.1, 6.1, -0.25), "draft": 0.4},
+	"fisher": {"name": "Balıkçı teknesi", "upper": "BALIKÇI TEKNESİ", "mass": 4200.0, "engine": 9800.0, "max": 13.5, "len": 8.2, "wid": 3.0, "wr": 0.3, "wx": 1.2, "wz": 2.8, "steer": 0.75, "grip": 2.2, "dur": 0.4, "pitch": 0.5, "ai": 1.0, "col": Vector4(2.9, 1.5, 8.0, -0.25), "draft": 0.55},
 }
+const BOAT_TYPES := ["motorboat", "fisher"]  # TYPE_ORDER'da yoklar: trafik, ihracat ve ağ sırası değişmesin
 const TYPE_ORDER := ["sedan", "hatch", "sport", "taxi", "pickup", "van", "truck", "moto"]
 const TAXI_YELLOW := Color(0.98, 0.76, 0.08)
 
@@ -82,6 +86,7 @@ const THROW_LANDING := 13.0   # m/sn: bu kadar sert düşüşte de
 const WHEELIE_FLIP := 1.3     # rad: ön teker bundan çok kalkarsa geriye devrilir
 const WHEELIE_POINT := 1.05   # rad: denge noktası; altında ön teker iner, üstünde devrilmeye gider
 var moto: MotoRig
+var boat: BoatRig            # tekne türlerinde; fiziği ve görüntüsü ondadır
 var wheelie := 0.0            # ön tekerin kalkma açısı (rad)
 var _wheelie_v := 0.0
 var _drag_k := 1.0            # hafif araçta hava ve yuvarlanma direnci (kuvvetler kütleden bağımsız yazılı)
@@ -158,7 +163,7 @@ func configure(t: String, for_ai := false) -> Vehicle:
 ## tam azami hız). Çalınan
 ## trafik aracı ve polis aracı binilince oyuncu ayarına geçer (Game._take_control).
 func tune(for_ai: bool) -> void:
-	if is_police:
+	if is_police and not BOAT_TYPES.has(type):
 		engine_force = 8800.0 * (1.0 if for_ai else PLAYER_ENGINE)
 		max_speed = 50.0
 	else:
@@ -255,7 +260,9 @@ func _ready() -> void:
 	_drag_k = 0.3 if type == "moto" else 1.0
 	wheel_r = spec.wr
 	var wx: float = spec.wx
-	if type == "truck":
+	if BOAT_TYPES.has(type):
+		pass
+	elif type == "truck":
 		for z in [-2.65, 1.55, 2.75]:
 			wheel_pos.append(Vector3(-wx, -0.2, z))
 			wheel_pos.append(Vector3(wx, -0.2, z))
@@ -311,7 +318,7 @@ func _add_box(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 	bm.material = mat
 	mi.mesh = bm
 	mi.position = pos
-	add_child(mi)
+	(boat.tilt if boat else self).add_child(mi)  # teknenin parçaları dalgada onunla sallanır
 	return mi
 
 
@@ -330,6 +337,10 @@ func _build() -> void:
 		moto = MotoRig.new()
 		add_child(moto)
 		model = moto.build(self)
+	elif BOAT_TYPES.has(type):
+		boat = BoatRig.new()
+		add_child(boat)
+		model = boat.build(self)
 	else:
 		model = ModelSet.build_car(self) if ModelSet.kenney else CarModel.build(self, _body_mat)
 	_model = model
@@ -362,8 +373,8 @@ func _build() -> void:
 	_head_mat = _glow(Color(1.0, 0.97, 0.85), 2.0)
 	var lamp := Vector3(0.45, 0.15, 0.05)
 	var lamps: Dictionary = model.get("lamps", {})
-	if moto:
-		pass  # lambaları MotoRig koyar
+	if moto or boat:
+		pass  # lambaları MotoRig / BoatRig koyar
 	elif lamps.get("head", []).size() == 2:  # hazır modelin kendi farlarının üstüne ince parlayan kapak
 		for b: AABB in lamps.head:
 			_add_box(Vector3(b.size.x + 0.02, b.size.y + 0.02, 0.03), Vector3(b.get_center().x, b.get_center().y, b.position.z - 0.005), _head_mat)
@@ -384,6 +395,8 @@ func _build() -> void:
 	var bz: float = lights.bz
 	if moto:
 		moto.add_lamps(_head_mat, _brake_mat, _headlight)
+	elif boat:
+		boat.add_lamps(_head_mat, _brake_mat, _headlight)
 	elif lamps.get("tail", []).size() == 2:
 		for b: AABB in lamps.tail:
 			_add_box(Vector3(b.size.x + 0.02, b.size.y + 0.02, 0.03), Vector3(b.get_center().x, b.get_center().y, b.end.z + 0.005), _brake_mat)
@@ -480,6 +493,8 @@ func _build() -> void:
 	_smoke.amount = 24
 	_smoke.lifetime = 1.6
 	_smoke.position = Vector3(0, 0.7 if type != "truck" else 2.2, -len_half() + 0.7)
+	if boat:  # motor kıçta
+		_smoke.position = Vector3(0, 0.6, len_half() - 0.5)
 	var sm := SphereMesh.new()
 	sm.radius = 0.35
 	sm.height = 0.7
@@ -505,6 +520,11 @@ func len_half() -> float:
 
 func _physics_process(delta: float) -> void:
 	if remote:
+		return
+	if boat:
+		boat.physics(delta)
+		_smoke.emitting = health < 35.0 and boat.sunk < 0.4
+		_prev_vel = linear_velocity
 		return
 	var b := global_transform.basis
 	var up := b.y
@@ -806,6 +826,8 @@ func door_amount() -> float:
 
 ## Koltuktaki insanın ayak tabanı orijininin yerel konumu (oturma pozunda kalça koltuğa gelir).
 func seat_local(passenger := false) -> Vector3:
+	if boat:
+		return boat.feet(passenger)
 	if moto and ModelSet.kenney:  # hazır karakterin bacakları kısa: kalçası yerden 0.45 m'de
 		return (seat2_pos if passenger else seat_pos) - Vector3(0, 0.45, 0)
 	return (seat2_pos if passenger else seat_pos) - Vector3(0, 0.92, 0)
@@ -853,6 +875,8 @@ func seat_officers(n: int) -> void:
 
 
 func _seat_model(look: HumanModel, rng: RandomNumberGenerator, passenger: bool) -> HumanModel:
+	if boat:
+		return boat.make_crew(look, rng, passenger)
 	if moto:
 		var r := HumanModel.rider(look, rng)
 		r.position = seat_local(passenger) - Vector3(0, moto.position.y, 0)
@@ -882,7 +906,7 @@ func _update_cabin(delta: float) -> void:
 	var st := _steer / maxf(float(spec.steer), 0.1)
 	if _steer_wheel:
 		_steer_wheel.rotation.y = -st * 2.2
-	if moto == null and is_instance_valid(driver) and absf(st - _pose_steer) > 0.04:
+	if moto == null and boat == null and is_instance_valid(driver) and absf(st - _pose_steer) > 0.04:
 		_pose_steer = st
 		driver.walk_pose(0.0, 0.0)
 		driver.seat_pose(1.0, st)
@@ -954,6 +978,20 @@ func take_damage(amount: float) -> void:
 	if health <= 0.0:
 		health = 0.0
 		_explode()
+
+
+## Suya batan araba: ateş almadan hurdaya döner.
+func sink() -> void:
+	if is_destroyed or remote:
+		return
+	health = 0.0
+	is_destroyed = true
+	set_driver(null)
+	set_rider(null)
+	siren_on = false
+	linear_damp = 2.5
+	angular_damp = 4.0
+	destroyed.emit()
 
 
 func _explode() -> void:

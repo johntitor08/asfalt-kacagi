@@ -34,6 +34,8 @@ var _dist := 0.0
 var _health0 := 100.0
 var _car: Vehicle
 var _was_taxi := false
+var _walk_t := 0.0             # yolcunun kapıya yürüme süresi
+var _look_seed := 0            # binen yolcunun görünümü: inerken aynı kişi çıkar
 
 
 func _ready() -> void:
@@ -110,14 +112,24 @@ func _update_waiting() -> void:
 	var slow := car.linear_velocity.length() < 3.0
 	if d < PICKUP_R and slow:
 		passenger.hailing = false
-		var side := game._exit_point(car)
+		# bulunduğu taraftaki kapıya yürür (arabanın öbür yanına geçmeye çalışırsa gövdeye takılırdı)
+		var here := car.global_transform.affine_inverse() * passenger.global_position
+		var side := _door_point(car, 1.0 if here.x >= 0.0 else -1.0)
 		passenger.walk_to = Vector3(side.x, passenger.global_position.y, side.z)
 		objective = "TAKSİ: yolcu biniyor..."
-		if passenger.arrived:
+		_walk_t += get_physics_process_delta_time()
+		if passenger.arrived or (_walk_t > 5.0 and d < 4.5):  # yolu kapalıysa en yakın yerden biner
 			_board()
 	elif passenger.walk_to != Vector3.INF and d > PICKUP_R + 6.0:
 		passenger.walk_to = Vector3.INF   # araç uzaklaştı: yeniden el sallar
 		passenger.hailing = true
+		_walk_t = 0.0
+
+
+## Aracın verilen yanındaki (1 sağ, -1 sol) yolcu kapısının önü.
+func _door_point(car: Vehicle, side: float) -> Vector3:
+	var p := car.global_transform * Vector3(side * absf(car.door_outside_local().x), 0.0, car.seat2_pos.z)
+	return Vector3(p.x, car.global_position.y - 0.8, p.z)
 
 
 func _spawn_passenger(center: Vector3) -> void:
@@ -181,6 +193,8 @@ func _board() -> void:
 	carrying = true
 	if passenger.knocked.is_connected(_on_passenger_knocked):
 		passenger.knocked.disconnect(_on_passenger_knocked)
+	_walk_t = 0.0
+	_look_seed = passenger.look_seed
 	car.set_rider(passenger._visual)  # yolcu ön koltukta oturur
 	passenger.queue_free()
 	passenger = null
@@ -301,8 +315,12 @@ func _end_ride(reason: String, loud: bool) -> void:
 func _finish(_ok: bool) -> void:
 	if is_instance_valid(_car):
 		_car.set_rider(null)
-		var out := _car.global_transform * Vector3(1.8, 0.0, _car.seat2_pos.z)  # kaldırım tarafından iner
-		game.peds.spawn_walking(Vector3(out.x, _car.global_position.y - 0.8, out.z))
+		var out := _door_point(_car, 1.0)  # kaldırım tarafından iner; orası doluysa öbür yandan
+		var q := PhysicsRayQueryParameters3D.create(_car.global_position, out + Vector3.UP * 0.8, 1 | 2, [_car.get_rid()])
+		if not _car.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+			out = _door_point(_car, -1.0)
+		game.peds.spawn_walking(out, _look_seed)
+		Sfx.play("door", _car.global_position, -4.0, randf_range(0.95, 1.05), 4.0)
 	carrying = false
 	_car = null
 	has_target = false

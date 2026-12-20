@@ -33,6 +33,8 @@ const PLAZA_BLOCK := Vector2i(5, 5)
 const CLOCK_BLOCK := Vector2i(2, 2)
 const POND_BLOCK := Vector2i(4, 13)
 const CRANE_ROWS := [1, 4, 7]   # vinçlerin bulunduğu en doğu blokların j değerleri
+const SEABED := -3.0           # deniz tabanı (çarpışma)
+const WATER_LAYER := 16        # su yüzeyinin çarpışma katmanı: yalnızca kamera görür
 const SEA_X := GRID * BLOCK + ROAD_W * 0.5 + 1.5  # rıhtım çizgisi
 
 const PALETTE := [
@@ -59,6 +61,9 @@ const AWNINGS := [Color(0.8, 0.15, 0.12), Color(0.12, 0.5, 0.3), Color(0.15, 0.3
 
 var rng := RandomNumberGenerator.new()
 var park_blocks: Array[Vector2i] = []
+var sea_lamps := PackedVector3Array()       # iskele lambaları (Marina)
+var sea_rects: Array = []      # denizdeki yapıların harita izi [Rect2, renk] (parmak izine girmez)
+var sea_circles: Array = []    # [merkez (Vector2), yarıçap, renk]: ada, kayalık
 var lamp_positions := PackedVector3Array()  # lamba başlarının konumu (gece ışıkları için)
 var lamp_mat: StandardMaterial3D
 var map_rects: Array = []      # [Rect2 (x,z dünya), renk]: büyük haritada ve mini haritada binalar
@@ -106,6 +111,7 @@ func generate(seed_value: int) -> void:
 			_make_block(i, j)
 	_make_sea()
 	_make_bounds()
+	Marina.build(self)
 	_flush_batches()
 	_compute_centers()
 	for e in map_rects:
@@ -298,7 +304,7 @@ void fragment() {
 
 ## Bir süs nesnesini MultiMesh partisine ekler (4x4 blokluk parçalara ayrılır, uzakta gizlenir).
 func _inst(mesh: Mesh, xf: Transform3D, col := Color.WHITE, far := 520.0, whole := false) -> void:
-	var ch := Vector2i(clampi(floori(xf.origin.x / (BLOCK * CHUNK)), -1, GRID / CHUNK), clampi(floori(xf.origin.z / (BLOCK * CHUNK)), -1, GRID / CHUNK))
+	var ch := Vector2i(clampi(floori(xf.origin.x / (BLOCK * CHUNK)), -1, GRID / CHUNK + 3), clampi(floori(xf.origin.z / (BLOCK * CHUNK)), -1, GRID / CHUNK))
 	if whole:  # şehrin tek yerinde toplanan parçalar (ofis katları): parçaya bölünmez, tek çizim grubu
 		ch = Vector2i(-9, -9)
 	var key := "%d|%d|%d|%d" % [mesh.get_instance_id(), ch.x, ch.y, int(far)]
@@ -442,7 +448,14 @@ func _make_ground() -> void:
 	add_child(grass)
 
 	var ground := _body()
-	_col_box(ground, Vector3(s * 0.5, -0.5, s * 0.5), Vector3(s + 1600.0, 1.0, s + 1600.0))
+	_col_box(ground, Vector3((SEA_X - 800.0) * 0.5, -2.0, s * 0.5), Vector3(SEA_X + 800.0, 4.0, s + 1600.0))
+	_col_box(ground, Vector3(SEA_X + 700.0, SEABED - 0.5, s * 0.5), Vector3(1400.0, 1.0, s + 1600.0))
+	# su yüzü: yalnızca kamera çarpar (suyun altına inmesin)
+	var water := StaticBody3D.new()
+	water.collision_layer = WATER_LAYER
+	water.collision_mask = 0
+	add_child(water)
+	_col_box(water, Vector3(SEA_X + 700.0, -0.5, s * 0.5), Vector3(1400.0, 1.0, s + 1600.0))
 
 
 func _make_sea() -> void:
@@ -461,6 +474,8 @@ func _make_sea() -> void:
 		var n := ceili((s + 20.0) / 18.0)
 		var step := (s + 20.0) / n
 		for k in n:
+			if absf(-10.0 + (k + 0.5) * step - Marina.Z) < 1.0:
+				continue  # iskelenin girişi
 			_kit("rihtim", Vector3(SEA_X, 0.0, -10.0 + (k + 0.5) * step), PI * 0.5, Vector3(step / 18.0, 1.0, 1.0), Color.WHITE, Color.WHITE, 600.0)
 	else:
 		_box(Vector3(SEA_X - 0.4, 0.3, s * 0.5), Vector3(1.2, 0.6, s + 20.0), Color(0.5, 0.5, 0.48), null, 0.0, 0.0)
@@ -525,7 +540,9 @@ func _make_bounds() -> void:
 	var l := s + e * 2.0 + 2.0
 	var body := _body()
 	for spec in [[Vector3(s * 0.5, 0.75, -e), Vector3(l, 1.5, 1.0)], [Vector3(s * 0.5, 0.75, s + e), Vector3(l, 1.5, 1.0)],
-			[Vector3(-e, 0.75, s * 0.5), Vector3(1.0, 1.5, l)], [Vector3(s + e, 0.75, s * 0.5), Vector3(1.0, 1.5, l)]]:
+			[Vector3(-e, 0.75, s * 0.5), Vector3(1.0, 1.5, l)],
+			[Vector3(s + e, 0.75, (Marina.Z - 2.2 + s * 0.5 - l * 0.5) * 0.5), Vector3(1.0, 1.5, Marina.Z - 2.2 - (s * 0.5 - l * 0.5))],
+			[Vector3(s + e, 0.75, (Marina.Z + 2.2 + s * 0.5 + l * 0.5) * 0.5), Vector3(1.0, 1.5, s * 0.5 + l * 0.5 - Marina.Z - 2.2)]]:
 		_col_box(body, spec[0], spec[1])
 		if _kit_on and (spec[0] as Vector3).x > s:  # doğu sınırı rıhtım boyunca: görüntüsü rıhtım parçalarında (dikmeler)
 			continue

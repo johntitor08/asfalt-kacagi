@@ -27,7 +27,7 @@ func _ready() -> void:
 	_arm = SpringArm3D.new()
 	_arm.spring_length = 7.0
 	_arm.margin = 0.4
-	_arm.collision_mask = 1  # araçları değil, yalnızca binaları dikkate al
+	_arm.collision_mask = 1 | City.WATER_LAYER  # araçları değil, yalnızca binaları dikkate al
 	_arm.rotation.x = CAR_PITCH
 	var sh := SphereShape3D.new()
 	sh.radius = 0.35
@@ -114,6 +114,8 @@ func _process(delta: float) -> void:
 		# büyük araçlarda (minibüs, kamyon) kamera daha yüksek ve uzak
 		var cs: Vector4 = car.spec.col
 		var size_k := clampf(float(car.spec.len) / 4.4, 1.0, 1.8) if car.moto == null else 0.72
+		if car.boat:
+			size_k *= 1.12
 		global_position = t.origin + Vector3.UP * (1.4 + maxf(cs.y - 1.1, 0.0) * 0.8)
 		var k := clampf(car.linear_velocity.length() / 45.0, 0.0, 1.0)
 		_cam.fov = lerpf(_cam.fov, lerpf(68.0, 86.0, k), 1.0 - exp(-delta * 3.0))

@@ -187,7 +187,7 @@ func _passenger_move(delta: float) -> void:
 	if walk_to != Vector3.INF:
 		var to := walk_to - global_position
 		to.y = 0.0
-		arrived = to.length() < 1.3
+		arrived = to.length() < 0.6
 		if not arrived:
 			dir = to.normalized()
 			spd = 2.6

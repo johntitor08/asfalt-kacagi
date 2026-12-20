@@ -85,8 +85,10 @@ func make_passenger(pos: Vector3) -> Pedestrian:
 
 
 ## Taksiden inen yolcu: aracın yanında belirir, kaldırımda yürümeye devam eder.
-func spawn_walking(pos: Vector3) -> Pedestrian:
+func spawn_walking(pos: Vector3, look := 0) -> Pedestrian:
 	var p := _make(Vector2i.ZERO, 0, 1)
+	if look != 0:
+		p.look_seed = look
 	_add(p, pos)
 	p._resnap()
 	return p

@@ -48,6 +48,10 @@ static func apply(hit: Dictionary, dmg: float, from: Vector3) -> String:
 ## Yapay zekâ atışı (polis): isabet şansına göre hedefe ya da yanına ateş eder.
 static func npc_shot(shooter: Node3D, from: Vector3, target: Node3D, chance: float, dmg: float, exclude: Array[RID], reach := 70.0) -> void:
 	var aim := target.global_position + Vector3.UP * (1.1 if target is Humanoid else 0.8)
+	if target is Vehicle and (target as Vehicle).boat:  # teknenin çarpışma kutusu alçak
+		aim = target.global_position
+	elif target is OnFoot and (target as OnFoot).swimming:
+		aim.y = target.global_position.y + 1.45
 	if randf() > chance:
 		aim += Vector3(randf_range(-1, 1), randf_range(-0.2, 1.0), randf_range(-1, 1)).normalized() * randf_range(1.0, 2.5)
 	var end := from + (aim - from).normalized() * reach

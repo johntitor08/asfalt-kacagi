@@ -19,6 +19,8 @@ var heat := 0.0
 var seen := false
 var ground_seen := false  # yerdeki polis (araç ya da memur) görüyor
 var air_seen := false     # polis helikopteri görüyor (PoliceHeli yazar)
+var sea_seen := false      # sahil polisi görüyor (SeaPatrol yazar)
+var sea_near := INF        # en yakın sahil polisi teknesinin uzaklığı
 var unseen_time := 0.0
 var busted_progress := 0.0
 var city: City
@@ -191,7 +193,7 @@ func _physics_process(delta: float) -> void:
 			add_heat(1.0, "Polisin önünde aşırı hız yaptın!")
 
 	ground_seen = seen
-	seen = seen or air_seen
+	seen = seen or air_seen or sea_seen
 	if stars > 0 and not TargetUtil.is_dead(player):
 		if seen:
 			unseen_time = 0.0
@@ -205,7 +207,9 @@ func _physics_process(delta: float) -> void:
 		if on_foot:
 			caught = (nearest_man < (3.0 if stars >= 2 else 4.5) and (stars < 2 or pspeed < 1.5)) or (stars < 2 and nearest < 8.0)
 		else:
-			caught = pspeed < 2.5 and minf(nearest, nearest_man) < 8.0
+			caught = pspeed < 2.5 and (minf(nearest, nearest_man) < 8.0 or sea_near < 11.0)
+		if on_foot and sea_near < 7.0:  # yüzerken tekneye alınır
+			caught = true
 		if caught:
 			busted_progress += delta / (2.0 if on_foot else 2.5)
 		else:

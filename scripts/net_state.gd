@@ -17,6 +17,7 @@ const POLICE := 64
 const NITRO := 128
 const WRECK := 256
 const WHEELIE := 512
+const BOAT := 2048       # tekne: tür baytı Vehicle.BOAT_TYPES sırasıdır (eski sürümler onu araba gibi gösterir)
 const MOTO := 1024       # motosiklet: tür kompakt olarak yazılır, eski sunucu ve oyunlar paketi geri çevirmesin
 
 
@@ -25,8 +26,9 @@ static func pack(s: Dictionary) -> PackedByteArray:
 	b.resize(SIZE)
 	b.encode_u8(0, 1 if s.car else 0)
 	var bike: bool = s.type == "moto"
-	b.encode_u8(1, maxi(Vehicle.TYPE_ORDER.find("hatch" if bike else s.type), 0))
-	b.encode_u16(2, int(s.flags) | (MOTO if bike else 0))
+	var boat := Vehicle.BOAT_TYPES.find(s.type)
+	b.encode_u8(1, boat if boat >= 0 else maxi(Vehicle.TYPE_ORDER.find("hatch" if bike else s.type), 0))
+	b.encode_u16(2, int(s.flags) | (MOTO if bike else 0) | (BOAT if boat >= 0 else 0))
 	b.encode_u32(4, int(s.t) & 0xFFFFFFFF)
 	b.encode_u32(8, (s.color as Color).to_rgba32())
 	var p: Vector3 = s.pos
@@ -49,10 +51,11 @@ static func pack(s: Dictionary) -> PackedByteArray:
 
 static func unpack(b: PackedByteArray, o := 0) -> Dictionary:
 	var q := Quaternion(b.decode_s16(o + 24), b.decode_s16(o + 26), b.decode_s16(o + 28), b.decode_s16(o + 30))
+	var order: Array = Vehicle.BOAT_TYPES if b.decode_u16(o + 2) & BOAT else Vehicle.TYPE_ORDER
 	return {
 		"car": b.decode_u8(o) == 1,
-		"type": "moto" if b.decode_u16(o + 2) & MOTO else String(Vehicle.TYPE_ORDER[mini(b.decode_u8(o + 1), Vehicle.TYPE_ORDER.size() - 1)]),
-		"flags": b.decode_u16(o + 2) & ~MOTO,  # tür bilgisi; oyuna "type" olarak verilir
+		"type": "moto" if b.decode_u16(o + 2) & MOTO else String(order[mini(b.decode_u8(o + 1), order.size() - 1)]),
+		"flags": b.decode_u16(o + 2) & ~(MOTO | BOAT),  # tür bilgisi; oyuna "type" olarak verilir
 		"t": b.decode_u32(o + 4),
 		"color": Color.hex(b.decode_u32(o + 8)),
 		"pos": Vector3(b.decode_float(o + 12), b.decode_float(o + 16), b.decode_float(o + 20)),

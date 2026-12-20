@@ -59,6 +59,10 @@ func _process(delta: float) -> void:
 		var g := floorf(v / gear_len)
 		var frac := (v - g * gear_len) / gear_len
 		var rpm := 0.2 + frac * 0.8 if g == 0.0 else 0.45 + frac * 0.55
+		if car.boat:  # vites yok: devir gazı ve hızı izler
+			rpm = 0.12 + 0.38 * absf(car.throttle) + 0.5 * clampf(v / maxf(car.max_speed, 1.0), 0.0, 1.0)
+			if not car.boat.in_water:
+				rpm += 0.25 * absf(car.throttle)
 		target_f = (38.0 + rpm * 95.0) * car.engine_pitch
 		target_load = absf(car.throttle)
 	_freq = lerpf(_freq, target_f, 1.0 - exp(-delta * 10.0))

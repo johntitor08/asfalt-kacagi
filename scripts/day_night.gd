@@ -123,7 +123,8 @@ func _place_lamp_lights() -> void:
 		return
 	var fp := focus.global_position
 	var cand: Array = []
-	for p: Vector3 in city.lamp_positions:
+	var lamps := city.sea_lamps if fp.x > City.SEA_X - 25.0 else city.lamp_positions
+	for p: Vector3 in lamps:
 		var d := p.distance_squared_to(fp)
 		if d < 110.0 * 110.0:
 			cand.append([d, p])

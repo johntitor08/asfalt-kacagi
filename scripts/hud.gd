@@ -323,6 +323,8 @@ func _process(delta: float) -> void:
 				job = game.smuggling
 			elif game.snatch.active:
 				job = game.snatch
+			elif game.sea.job() != null:
+				job = game.sea.job()
 			elif game.taxi.active:
 				job = game.taxi
 		_objective.visible = job.active
@@ -367,6 +369,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.smuggling.blips())
 		blips.append_array(game.roadblocks.blips())
 		blips.append_array(game.heli.blips())
+		blips.append_array(game.sea.blips())
 		_heli.text = game.heli.status_text()
 		_heli.modulate = Color(1.0, 0.4, 0.35) if game.heli.sees else Color(1.0, 0.85, 0.45)
 		blips.append_array(game.photos.blips())
@@ -400,7 +403,7 @@ func _process(delta: float) -> void:
 	if in_car:
 		_speed.text = "%d km/sa" % roundi(absf(vehicle.forward_speed) * 3.6)
 		hp = vehicle.health
-		_health_lbl.text = "POLİS ARACI" if vehicle.is_police else String(vehicle.spec.upper)
+		_health_lbl.text = ("SAHİL POLİSİ TEKNESİ" if vehicle.boat else "POLİS ARACI") if vehicle.is_police else String(vehicle.spec.upper)
 		if vehicle.flat_mask != 0:
 			_health_lbl.text += "  ·  LASTİK PATLAK"
 	elif is_instance_valid(walker):
@@ -495,6 +498,13 @@ class Minimap extends Control:
 		for w: Rect2 in city.map_water:
 			if w.size.x <= 500.0:
 				draw_circle(w.get_center() - o, w.size.x * 0.5, Color(0.12, 0.25, 0.36))
+		if p.x > City.SEA_X - view:
+			for e in city.sea_circles:
+				if (e[0] as Vector2).distance_to(o) < view + e[1]:
+					draw_circle((e[0] as Vector2) - o, e[1], e[2])
+			for e in city.sea_rects:
+				var r: Rect2 = e[0]
+				draw_rect(Rect2(r.position - o, r.size), e[1])
 		var road_col := Color(0.5, 0.5, 0.53)
 		for i in City.GRID + 1:
 			var x := i * City.BLOCK
@@ -565,10 +575,30 @@ func _update_route(delta: float) -> void:
 	elif game and game.has_waypoint:
 		dest = game.waypoint
 		route_color = WAYPOINT_COL
+	elif game and game.sea.target() != Vector3.INF:
+		dest = game.sea.target()
+		route_color = Sea.COLOR
 	if dest != Vector3.INF and target.global_position.distance_to(dest) > 25.0:
-		route = city.gps_route(target.global_position, dest)
+		route = _sea_route(target.global_position, dest)
 	_map.route = route
 	_map.route_color = route_color
+
+
+## Denizde düz çizgi; kara ile deniz arasında yol iskelenin ucundan geçer.
+func _sea_route(from: Vector3, dest: Vector3) -> PackedVector3Array:
+	var a := from.x > City.SEA_X
+	var b := dest.x > City.SEA_X
+	if a and b:
+		return PackedVector3Array([from, dest])
+	if not a and not b:
+		return city.gps_route(from, dest)
+	var root := Vector3(City.SEA_X - 8.0, 0.0, Marina.Z)
+	var r := city.gps_route(from if b else root, root if b else dest)
+	if b:
+		r.append_array([Marina.HEAD, dest])
+	else:
+		r = PackedVector3Array([from, Marina.HEAD]) + r
+	return r
 
 
 ## Yeni bir mahalleye girince adını gösterir.
@@ -612,7 +642,7 @@ func _update_weapon() -> void:
 		if a.reloading > 0.0:
 			t = "%s   ŞARJÖR DEĞİŞİYOR..." % w.name
 		elif not a.can_fire_here():
-			t = "%s   (araçtan kullanılamaz)" % w.name
+			t = "%s   (%s kullanılamaz)" % [w.name, "suda" if is_instance_valid(game.walker) and game.walker.swimming else "araçtan"]
 		_weapon.text = t
 		_weapon.add_theme_color_override("font_color", Color(1.0, 0.5, 0.4) if a.total_ammo(a.current) == 0 else Color.WHITE)
 	else:
