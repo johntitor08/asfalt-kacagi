@@ -124,7 +124,7 @@ func _try_start() -> void:
 		why = "Polis peşindeyken mal yüklenmez. Önce polisi atlat."
 	elif game.player.is_police:
 		why = "Polis aracına kaçak mal yüklenmez."
-	elif game.missions.active or game.race.active or game.vigilante.active or game.bounty.active or game.snatch.active:
+	elif game.story.active or game.missions.active or game.race.active or game.vigilante.active or game.bounty.active or game.snatch.active:
 		why = "Önce elindeki işi bitir."
 	elif game.taxi.carrying:
 		why = "Araçta yolcun var. Önce onu bırak."

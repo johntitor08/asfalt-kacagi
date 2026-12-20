@@ -70,11 +70,11 @@ func _physics_process(delta: float) -> void:
 
 	if carrying:
 		_update_ride(delta)
-	elif taxi and playing and not game.missions.active and not game.race.active:
+	elif taxi and playing and not game.missions.active and not game.race.active and not (game.story and game.story.active):
 		_update_waiting()
 	else:
 		_drop_waiting()
-	active = carrying or (taxi and not game.missions.active and not game.race.active and playing)
+	active = carrying or (taxi and not game.missions.active and not game.race.active and not (game.story and game.story.active) and playing)
 	has_target = carrying or is_instance_valid(passenger)
 	if not carrying and is_instance_valid(passenger):
 		target_pos = passenger.global_position

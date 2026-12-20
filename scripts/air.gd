@@ -106,13 +106,18 @@ func _show_desks() -> void:
 		d.visible = not licence
 
 
+## Uçmasında sakınca yok mu? (lisansı var ya da hikâyede yanında pilot oturuyor)
+func licensed() -> bool:
+	return licence or game.story.has_pilot()
+
+
 func parked(v: Vehicle) -> bool:
 	return helis.has(v)
 
 
 ## Pistteki helikoptere binildi: lisans yoksa suçtur. true: çalındı.
 func take(v: Vehicle) -> bool:
-	if licence or not parked(v):
+	if licensed() or not parked(v):
 		return false
 	game.stats["calinan"] += 1
 	game.wanted.add_heat(4.2, "Lisanssız uçuş: helikopteri kaçırdın!")

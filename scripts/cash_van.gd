@@ -75,7 +75,7 @@ func _clear(remove_van: bool) -> void:
 func _can_start() -> bool:
 	if game.game_state != "play" or game.wanted.stars > 0:
 		return false
-	if game.missions.active or game.race.active or game.taxi.carrying:
+	if game.missions.active or game.race.active or game.taxi.carrying or (game.story and game.story.active):
 		return false
 	if game.vigilante and game.vigilante.active:
 		return false

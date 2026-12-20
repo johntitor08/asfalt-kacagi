@@ -279,6 +279,7 @@ class MapView extends Control:
 		var items := [
 			[Color.WHITE, "Sen"],
 			[WAYPOINT, "Hedef noktası"],
+			[Story.COLOR, "Hikâye"],
 			[Color(1.0, 0.82, 0.2), "Kurye görevi"],
 			[Color(0.75, 0.4, 1.0), "Araç hırsızlığı"],
 			[Color(1.0, 0.3, 0.25), "Soygun"],

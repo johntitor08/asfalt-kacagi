@@ -338,7 +338,9 @@ func _process(delta: float) -> void:
 	if missions:
 		var job: Variant = missions
 		if not missions.active and game:
-			if game.race.active:
+			if game.story.active:
+				job = game.story
+			elif game.race.active:
 				job = game.race
 			elif game.vigilante.active:
 				job = game.vigilante
@@ -368,7 +370,7 @@ func _process(delta: float) -> void:
 		if missions.active:
 			if missions.has_target:
 				blips.append([missions.target_pos, MissionManager.COLORS[missions.type], 9.0, true])
-		elif not (game and game.race.active):
+		elif not (game and (game.race.active or game.story.active)):
 			for i in missions.givers.size():
 				blips.append([missions.givers[i].global_position, MissionManager.COLORS[i], 7.0, true])
 	if game and game.race.active:
@@ -399,6 +401,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.sea.blips())
 		blips.append_array(game.air.blips())
 		blips.append_array(game.poyraz.blips())
+		blips.append_array(game.story.blips())
 		_heli.text = game.heli.status_text()
 		_heli.modulate = Color(1.0, 0.4, 0.35) if game.heli.sees else Color(1.0, 0.85, 0.45)
 		blips.append_array(game.photos.blips())
@@ -641,6 +644,9 @@ func _update_route(delta: float) -> void:
 	if missions and missions.active and missions.has_target:
 		dest = missions.target_pos
 		route_color = MissionManager.COLORS[missions.type]
+	elif game and game.story.target() != Vector3.INF:
+		dest = game.story.target()
+		route_color = Story.COLOR
 	elif game and game.race.has_target:
 		dest = game.race.target_pos
 		route_color = StreetRace.COLOR

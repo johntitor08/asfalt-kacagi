@@ -28,6 +28,8 @@ const LIST := [
 	["dolap", "Yukarıdan bakmak", "Dönme dolaba bin", "dolap", 1],
 	["usta5", "Ustanın eseri", "Bir silahı +5 yap", "@usta", 5],
 	["kesif", "Gezgin", "12 yer keşfet", "@yer", 12],
+	["hikaye5", "Sayfa sayfa", "Hikâyenin ilk 5 bölümünü bitir", "@hikaye", 5],
+	["hikaye", "Kayıp Defter", "Hikâyeyi bitir", "@hikaye", 10],
 	["eser", "Koleksiyoncu", "8 kadim eserin hepsini bul", "@eser", 8],
 ]
 const TITLES := [[0, "Acemi"], [3, "Sokak Çocuğu"], [7, "Tanınan Yüz"], [12, "Şehrin Kurdu"], [17, "Efsane"], [21, "Asfalt Kralı"]]
@@ -48,6 +50,8 @@ func value(key: String) -> float:
 			return float(game.poyraz.smith.levels.max())
 		"@yer":
 			return float(game.poyraz.explore.found.size())
+		"@hikaye":
+			return float(game.story.chapter)
 		"@eser":
 			return float(game.poyraz.explore.relics.size())
 	return float(game.stats.get(key, 0))

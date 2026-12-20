@@ -49,7 +49,7 @@ func _block_reason() -> String:
 		return "Kanunsuz görevi için bir polis aracına bin."
 	if game.wanted.stars > 0:
 		return "Aranırken kanunsuz görevi alınamaz."
-	if game.missions.active or game.race.active or game.bounty.active or game.smuggling.active:
+	if game.story.active or game.missions.active or game.race.active or game.bounty.active or game.smuggling.active:
 		return "Önce şu anki işini bitir."
 	if game.taxi.carrying:
 		return "Önce yolcunu bırak."

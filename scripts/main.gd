@@ -23,6 +23,7 @@ extends Node3D
 ##   --fly-test / --fly-shot : helikopter (uçuş, lisans, paraşüt, hava turu, hava ambulansı) testi / ekran görüntüleri
 ##   --perf-test [--perf-ayrinti] : kare süresi ölçümü (pencere gerekir)
 ##   --land-test / --land-shot : Poyraz kıtası, adalar, feribot, dönme dolap, kaplıca, silah ustası, keşif testi / görüntüleri
+##   --story-test / --story-shot : hikâye modu (konuşma, bölümler, seçim, kayıt) testi / ekran görüntüleri
 ##   --life-test / --life-shot : yaşam simülasyonu (ihtiyaçlar, ev, eşyalar, komşular, meslek) testi / ekran görüntüleri
 ##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
 ##   --door-test / --door-shot : insan ve araç modelleri, araçtan inme/binme animasyonu
@@ -94,6 +95,7 @@ var moto_park: MotoPark
 var sea: Sea
 var poyraz: Poyraz
 var air: Air
+var story: Story
 var achievements: Achievements
 var snatch: Snatch
 var bounty: Bounty
@@ -324,6 +326,11 @@ func _ready() -> void:
 	air.game = self
 	air.enabled = not test_mode
 	add_child(air)
+	story = Story.new()
+	story.game = self
+	story.city = city
+	story.enabled = not test_mode
+	add_child(story)
 	achievements = Achievements.new()
 	achievements.game = self
 	achievements.enabled = not test_mode
@@ -526,6 +533,11 @@ func _ready() -> void:
 		ldt.set("game", self)
 		ldt.set("shot_mode", args.has("--land-shot"))
 		add_child(ldt)
+	if args.has("--story-test") or args.has("--story-shot"):
+		var syt: Node = load("res://scripts/story_test.gd").new()
+		syt.set("game", self)
+		syt.set("shot_mode", args.has("--story-shot"))
+		add_child(syt)
 	if args.has("--perf-test"):
 		var pft: Node = load("res://scripts/perf_test.gd").new()
 		pft.set("game", self)
@@ -1095,7 +1107,7 @@ func _enter_prompt() -> String:
 	if car.boat:
 		return "F: Polis teknesini çal (+2 yıldız)" if sea.patrol.has(car) else "F: Tekneye bin"
 	if car.air:
-		return "F: Helikoptere bin" if air.licence or not air.parked(car) else "F: Helikopteri kaçır (+2 yıldız)"
+		return "F: Helikoptere bin" if air.licensed() or not air.parked(car) else "F: Helikopteri kaçır (+2 yıldız)"
 	if car.ai == null:
 		return "F: Motosiklete bin" if car.moto else "F: Araca bin"
 	if car.is_police:
@@ -1117,7 +1129,7 @@ func _on_player_crashed(other: Node, impact: float) -> void:
 	if v.is_police and v.ai != null and impact > 3.0 and now - _last_police_hit > 4.0:
 		_last_police_hit = now
 		wanted.add_heat(1.0 if wanted.stars == 0 else 0.5, "Polis aracına çarptın!")
-	elif not v.is_police and impact > 5.0 and not (v.has_meta("suspect") and vigilante.active):
+	elif not v.is_police and impact > 5.0 and not (v.has_meta("suspect") and (vigilante.active or story.active)):
 		wanted.add_heat(0.35, "Kaza yapıp kaçıyorsun!")
 
 
@@ -1179,6 +1191,7 @@ func _on_busted() -> void:
 	smuggling.fail("")
 	sea.fail_jobs()
 	air.fail_jobs()
+	story.fail("")
 	Sfx.play("busted")
 	hud.show_big("YAKALANDIN!", Color(0.35, 0.55, 1.0))
 	var fine := mini(maxi(100, economy.money / 10), economy.money)
@@ -1200,6 +1213,7 @@ func _on_player_destroyed() -> void:
 	smuggling.fail("")
 	sea.fail_jobs()
 	air.fail_jobs()
+	story.fail("")
 	Sfx.play("wasted")
 	hud.show_big("ARAÇ HURDAYA DÖNDÜ", Color(1.0, 0.35, 0.2))
 	var scrap := business.owns(Business.SCRAPYARD)
@@ -1223,6 +1237,7 @@ func _on_walker_died() -> void:
 	smuggling.fail("")
 	sea.fail_jobs()
 	air.fail_jobs()
+	story.fail("")
 	Sfx.play("wasted")
 	hud.show_big("AĞIR YARALANDIN", Color(1.0, 0.35, 0.2))
 	var bill := mini(200, economy.money)
@@ -1244,6 +1259,7 @@ func _default_stats() -> Dictionary:
 		"moto_rekor": 0, "moto_kazanc": 0, "moto_makas": 0, "moto_teker": 0.0, "moto_dusme": 0, "maas": 0,
 		"gunluk": 0, "lastik_patlak": 0, "barikat_gecis": 0, "kacak": 0, "kacak_kazanc": 0, "heli_dusurme": 0, "balik": 0, "balik_kazanc": 0, "balik_rekor": 0.0, "deniz_tur": 0, "deniz_kurtarma": 0, "deniz_kazanc": 0, "deniz_kasa": 0, "heli_atlatma": 0, "foto": 0, "foto_cekim": 0,
 		"feribot": 0, "kaplica": 0, "dolap": 0, "usta": 0,
+		"hikaye_kazanc": 0,
 		"parasut": 0, "hava_tur": 0, "hava_ambulans": 0, "hava_kazanc": 0}
 
 
@@ -1413,6 +1429,7 @@ func capture_state() -> Dictionary:
 		"deniz": sea.get_state(),
 		"poyraz": poyraz.get_state(),
 		"hava_isleri": air.get_state(),
+		"hikaye": story.get_state(),
 		"basarim": achievements.done.duplicate(),
 	}
 	if in_car():
@@ -1448,6 +1465,7 @@ func apply_state(d: Dictionary) -> void:
 	sea.reset()
 	poyraz.reset()
 	air.reset()
+	story.reset()
 	bounty.reset()
 	smuggling.reset()
 	street.reset()
@@ -1499,6 +1517,7 @@ func apply_state(d: Dictionary) -> void:
 	sea.set_state(d.get("deniz", {}))
 	poyraz.set_state(d.get("poyraz", {}))
 	air.set_state(d.get("hava_isleri", {}))
+	story.set_state(d.get("hikaye", {}))
 	achievements.set_state(d.get("basarim", null))
 	refresh_look()
 	_last_stars = 0
@@ -1589,7 +1608,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt].filter(func(s: String) -> bool: return s != "")
+	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, story.prompt].filter(func(s: String) -> bool: return s != "")
 	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)

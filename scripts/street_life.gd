@@ -669,7 +669,7 @@ func _pick_act() -> void:
 	act_site = null
 	act_node = null
 	var w := game.walker
-	if game.game_state != "play" or cup_site or not is_instance_valid(w) or w.in_car_anim() or w.is_down or w.aiming \
+	if game.game_state != "play" or game.story.prompt != "" or cup_site or not is_instance_valid(w) or w.in_car_anim() or w.is_down or w.aiming \
 			or game.snatch.state == "carry" or game.arsenal.shop_open >= 0:
 		return
 	var p := w.global_position
