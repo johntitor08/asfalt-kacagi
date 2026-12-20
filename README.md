@@ -27,6 +27,8 @@ Ayarlar'da **Görüntü kalitesi**: Yüksek, Orta, Düşük, En düşük ya da O
 | Düşük | yok | 70 m | %80 | %70 |
 | En düşük | yok | yok (parıltı da yok) | %65 | %55 |
 
+Tarayıcıda kademeler biraz farklıdır: Yüksek'te kenar yumuşatma 2x'tir, çözünürlük hiç düşürülmez (orada yavaşlatıyor) ve gölge kapanmaz, 30 m'ye iner. Gölge türünü oyun sırasında değiştirmek tarayıcıda bütün gölgelendiricileri yeniden derletip oyunu bir saniyeden uzun dondurur; `quality.gd` bunu bilerek yapmaz.
+
 ## Online oyun
 Ana menüde **Online oyna**: adını yaz, **Bağlan**'a bas. Windows ve tarayıcı oyuncuları aynı şehirde buluşur; bir şehirde en çok 8 kişi olur, dolunca yeni şehir açılır. Arkadaşlarınla buluşmak için hepiniz aynı **şehir kodunu** yazın (kodu kendiniz uydurursunuz).
 

@@ -31,6 +31,32 @@ static func setup_window(w: Window) -> void:
 	w.msaa_3d = Viewport.MSAA_2X
 
 
+## Tarayıcı, bir yüzeye ilk kez far ya da polis ışığı vurunca gölgelendiriciyi derler ve oyun bir saniye kadar
+## donar. Görünmeyecek kadar sönük ışıkları açılışta, menü ekrandayken dener: donma oyunun ortasına kalmaz.
+static func warm_lights(cam: Node3D) -> void:
+	var tree := cam.get_tree()
+	for k in 3:  # önce menü görünsün
+		await tree.process_frame
+	var t := Time.get_ticks_msec()
+	var omni := OmniLight3D.new()
+	omni.omni_range = 300.0
+	var spot := SpotLight3D.new()
+	spot.spot_range = 300.0
+	spot.spot_angle = 85.0
+	for l: Light3D in [omni, spot]:
+		l.light_energy = 0.0005
+		l.visible = false
+		cam.add_child(l)
+	for on: Array in [[true, false], [true, true], [false, true]]:
+		omni.visible = on[0]
+		spot.visible = on[1]
+		for k in 2:
+			await tree.process_frame
+	omni.queue_free()
+	spot.queue_free()
+	print("[web] isiklar hazir: %d ms" % (Time.get_ticks_msec() - t))
+
+
 ## Bütün sesleri sıkıştırıp (QOA) bankaya yazar: godot --headless --path . -- --ses-bankasi
 static func bake(sfx: Sfx, amb: Ambience) -> void:
 	var b := SoundBank.new()

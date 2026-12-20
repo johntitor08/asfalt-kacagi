@@ -6,6 +6,8 @@ extends Node
 ##  1 Düşük:  kenar yumuşatma yok, 70 m gölge, %80 çözünürlük, daha kısa görüş
 ##  0 En düşük: gölge ve parıltı da yok, %65 çözünürlük
 ## Otomatik yalnızca düşürür (her açılışta yeniden ölçer); kalite gidip gelmesin diye geri yükseltmez.
+## Tarayıcıda gölge türü hep aynı kalır, yalnızca uzaklığı değişir: tür değişince bütün gölgelendiriciler
+## yeniden derlenir ve oyun bir saniyeden uzun donar. Çözünürlük de düşürülmez: orada kazanç değil kayıp getirir.
 
 const NAMES := ["En düşük", "Düşük", "Orta", "Yüksek"]
 const AUTO := 4                  # ayardaki "Otomatik" değeri
@@ -81,13 +83,14 @@ func _process(delta: float) -> void:
 
 func _apply() -> void:
 	var win := get_window()
-	win.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][level]
-	win.scaling_3d_scale = SCALE[level]
+	var web := WebPort.compat()
+	win.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_2X if web else Viewport.MSAA_4X][level]
+	win.scaling_3d_scale = 1.0 if web else SCALE[level]
 	env.ssao_enabled = level == 3
 	env.glow_enabled = level > 0
-	sun.shadow_enabled = level > 0 and (Settings.inst == null or bool(Settings.inst.get_value("shadows")))
-	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][level]
-	sun.directional_shadow_max_distance = [70.0, 70.0, 120.0, 180.0][level]
+	sun.shadow_enabled = (level > 0 or web) and (Settings.inst == null or bool(Settings.inst.get_value("shadows")))
+	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_ORTHOGONAL, DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS, DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][2 if web else level]
+	sun.directional_shadow_max_distance = [30.0 if web else 70.0, 70.0, 120.0, 180.0][level]
 	RenderingServer.directional_shadow_atlas_set_size(4096 if level == 3 else 2048, true)
 	if city:
 		city.set_view_scale(VIEW[level])

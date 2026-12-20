@@ -401,6 +401,8 @@ func _ready() -> void:
 		start_play("Haritadaki renkli işaretlere git, görev al ve para kazan! Turuncu işaretler: silahçı.")
 	else:
 		enter_menu()
+	if WebPort.on():
+		WebPort.warm_lights(camera)
 	for a in args:
 		if a.begins_with("--mission="):  # 0 kurye, 1 hırsızlık, 2 soygun, 3 yarış
 			missions.start.call_deferred(clampi(a.substr(10).to_int(), 0, 3))

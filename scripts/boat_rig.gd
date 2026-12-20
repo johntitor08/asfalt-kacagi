@@ -255,6 +255,50 @@ func _process(delta: float) -> void:
 	_update_foam(delta, k, sp)
 
 
+const WAKE := 0.5               # köpük lekesinin boyu: sürat teknesi, balıkçı, pruvadan sıçrayan
+const WAKE_BIG := 0.62
+const SPRAY := 0.6
+
+static var _foam_meshes := {}      # "boy|düz mü" -> köpük lekesi: bütün tekneler aynı mesh ve malzemeyi kullanır
+
+
+## Açılışta çağrılır: ilk tekne görününce oyun takılmasın.
+static func prepare() -> void:
+	for s: float in [WAKE, WAKE_BIG]:
+		_foam_mesh(s, true)
+	_foam_mesh(SPRAY, false)
+	for f: String in FILES.values():
+		if ResourceLoader.exists(DIR + f + ".glb"):
+			var src: Node3D = ModelSet.scene(DIR + f + ".glb").instantiate()
+			ModelSet._material(f, src.get_node("body"))
+			src.free()
+
+
+static func _foam_mesh(size: float, flat: bool) -> Mesh:
+	var key := "%.2f|%s" % [size, flat]
+	if _foam_meshes.has(key):
+		return _foam_meshes[key]
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.albedo_color = FOAM
+	mat.roughness = 1.0
+	mat.albedo_texture = soft_dot()
+	var m: PrimitiveMesh
+	if flat:
+		var d := PlaneMesh.new()
+		d.size = Vector2(size, size) * 2.6
+		m = d
+	else:
+		var q := QuadMesh.new()
+		q.size = Vector2(size, size)
+		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		m = q
+	m.material = mat
+	_foam_meshes[key] = m
+	return m
+
+
 func _foam_part(amount: int, life: float, size: float, flat: bool) -> CPUParticles3D:
 	var p := CPUParticles3D.new()
 	p.amount = amount
@@ -264,23 +308,7 @@ func _foam_part(amount: int, life: float, size: float, flat: bool) -> CPUParticl
 	p.top_level = true
 	p.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mat := StandardMaterial3D.new()
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.vertex_color_use_as_albedo = true
-	mat.albedo_color = FOAM
-	mat.roughness = 1.0
-	mat.albedo_texture = soft_dot()
-	if flat:
-		var d := PlaneMesh.new()
-		d.size = Vector2(size, size) * 2.6
-		d.material = mat
-		p.mesh = d
-	else:
-		var q := QuadMesh.new()
-		q.size = Vector2(size, size)
-		mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-		q.material = mat
-		p.mesh = q
+	p.mesh = _foam_mesh(size, flat)
 	var g := Gradient.new()
 	g.set_color(0, Color(1, 1, 1, 0.0))
 	g.add_point(0.08, Color(1, 1, 1, 0.5 if flat else 0.65))
@@ -293,7 +321,7 @@ func _foam_part(amount: int, life: float, size: float, flat: bool) -> CPUParticl
 ## İz: kıçtan yayılan köpük lekeleri; pruvanın iki yanından sıçrayan su.
 func _make_foam(big: bool) -> void:
 	for s in [-1.0, 1.0]:
-		var w := _foam_part(70, 3.2, 0.5 if not big else 0.62, true)
+		var w := _foam_part(70, 3.2, WAKE_BIG if big else WAKE, true)
 		var c := Curve.new()
 		c.add_point(Vector2(0, 0.45))
 		c.add_point(Vector2(1, 1.7))
@@ -309,7 +337,7 @@ func _make_foam(big: bool) -> void:
 		w.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
 		w.emission_box_extents = Vector3(0.4, 0.0, 0.3)
 		_wake.append(w)
-		var b := _foam_part(34, 0.7, 0.6, false)
+		var b := _foam_part(34, 0.7, SPRAY, false)
 		b.direction = Vector3(s * 1.0, 0.8, 0.3)
 		b.spread = 18.0
 		b.gravity = Vector3(0, -9.0, 0)

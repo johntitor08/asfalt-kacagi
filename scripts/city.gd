@@ -112,7 +112,8 @@ var _pole_mesh: CylinderMesh
 var _lamp_mesh: BoxMesh
 var _glow_mesh: SphereMesh
 var _boxy := {}                # gölgesi kutuyla düşürülen modeller: mesh -> içeri payı (m)
-var _ranged: Array = []        # [düğüm, tam görünme mesafesi]
+var _near := {}                # uzakta düz renkli kutuya dönen modeller: mesh -> ayrıntılı çizim mesafesi (m)
+var _ranged: Array = []        # [düğüm, tam görünme mesafesi, başlama mesafesi]
 var _view_scale := 1.0
 var _batches := {}
 var _puff_tex: GradientTexture2D
@@ -351,10 +352,11 @@ void fragment() {
 # ---------------------------------------------------------------- toplu çizim ve çarpışma yardımcıları
 
 ## Bir süs nesnesini MultiMesh partisine ekler (4x4 blokluk parçalara ayrılır, uzakta gizlenir).
-func _inst(mesh: Mesh, xf: Transform3D, col := Color.WHITE, far := 520.0, whole := false) -> void:
+## fine: ağır modeller (ofis, konteyner) 2x2 blokluk parçalara ayrılır; ekranda olmayanlar hiç çizilmez.
+func _inst(mesh: Mesh, xf: Transform3D, col := Color.WHITE, far := 520.0, fine := false) -> void:
 	var ch := Vector2i(clampi(floori(xf.origin.x / (BLOCK * CHUNK)), -1, GRID / CHUNK + 10), clampi(floori(xf.origin.z / (BLOCK * CHUNK)), -1, GRID / CHUNK))
-	if whole:  # şehrin tek yerinde toplanan parçalar (ofis katları): parçaya bölünmez, tek çizim grubu
-		ch = Vector2i(-9, -9)
+	if fine:
+		ch = Vector2i(floori(xf.origin.x / (BLOCK * 2.0)) + 1000, floori(xf.origin.z / (BLOCK * 2.0)))
 	var key := "%d|%d|%d|%d" % [mesh.get_instance_id(), ch.x, ch.y, int(far)]
 	if not _batches.has(key):
 		_batches[key] = {"mesh": mesh, "xf": [], "col": PackedColorArray(), "far": far}
@@ -363,6 +365,7 @@ func _inst(mesh: Mesh, xf: Transform3D, col := Color.WHITE, far := 520.0, whole 
 
 
 func _flush_batches() -> void:
+	var boxes := {}  # gölge kutuları ince parçalara ayrılmaz: 4x4 blokluk tek parti
 	for key: String in _batches.keys():
 		var b: Dictionary = _batches[key]
 		var mm := MultiMesh.new()
@@ -376,36 +379,62 @@ func _flush_batches() -> void:
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm
 		if float(b.far) > 0.0:
-			mi.visibility_range_end = b.far
-			mi.visibility_range_end_margin = 40.0
-			_ranged.append([mi, float(b.far)])
+			var near := float(_near.get(b.mesh, 0.0))
+			mi.visibility_range_end = near if near > 0.0 else float(b.far)
+			mi.visibility_range_end_margin = 0.0 if near > 0.0 else 40.0
+			_ranged.append([mi, mi.visibility_range_end, 0.0])
+			if near > 0.0:
+				_far_boxes(b, near)
 		add_child(mi)
 		if _boxy.has(b.mesh):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			_shadow_boxes(b)
+			var o: Vector3 = b.xf[0].origin
+			var bk := "%d|%d|%d" % [b.mesh.get_instance_id(), floori(o.x / (BLOCK * CHUNK)), floori(o.z / (BLOCK * CHUNK))]
+			if not boxes.has(bk):
+				boxes[bk] = {"mesh": b.mesh, "xf": [], "far": b.far}
+			boxes[bk].xf.append_array(b.xf)
+	for b: Dictionary in boxes.values():
+		_shadow_boxes(b)
 	_batches.clear()
 
 
 ## Binlerce üçgenlik kutu biçimli modellerin (konteyner, ofis katı) gölgesini 12 üçgenlik kutular düşürür.
 ## Kutu modelden biraz içeridedir; modelin kendi yüzüne gölge vurmaz.
 func _shadow_boxes(b: Dictionary) -> void:
+	var mi := _as_boxes(b, _boxy[b.mesh], false)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	if float(b.far) > 0.0:
+		mi.visibility_range_end = b.far
+		_ranged.append([mi, float(b.far), 0.0])
+
+
+## Ayrıntılı modelin bittiği yerden sonra aynı renkte düz kutular görünür.
+func _far_boxes(b: Dictionary, near: float) -> void:
+	var mi := _as_boxes(b, 0.0, true)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_begin = near
+	mi.visibility_range_end = b.far
+	_ranged.append([mi, float(b.far), near])
+
+
+## Partinin her parçasını modelin ölçüsünde, 12 üçgenlik kutuyla çizer. inset: yanlardan içeri payı.
+func _as_boxes(b: Dictionary, inset: float, colors: bool) -> MultiMeshInstance3D:
 	var box: AABB = (b.mesh as Mesh).get_aabb()
-	var inset: float = _boxy[b.mesh]
 	var size := box.size - Vector3(inset, 0.0, inset) * 2.0
 	var local := Transform3D(Basis.from_scale(size), box.get_center())
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = colors
 	mm.mesh = _box_mesh
 	mm.instance_count = b.xf.size()
 	for k in b.xf.size():
 		mm.set_instance_transform(k, b.xf[k] * local)
+		if colors:
+			mm.set_instance_color(k, b.col[k])
 	var mi := MultiMeshInstance3D.new()
 	mi.multimesh = mm
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
-	if float(b.far) > 0.0:
-		mi.visibility_range_end = b.far
-		_ranged.append([mi, float(b.far)])
 	add_child(mi)
+	return mi
 
 
 ## Süslerin ve binaların görünme mesafesi (görüntü kalitesi ayarı): 1 tam, 0.6 yakın.
@@ -415,6 +444,7 @@ func set_view_scale(k: float) -> void:
 	_view_scale = k
 	for e: Array in _ranged:
 		(e[0] as GeometryInstance3D).visibility_range_end = float(e[1]) * k
+		(e[0] as GeometryInstance3D).visibility_range_begin = float(e[2]) * k
 
 
 func _body() -> StaticBody3D:
@@ -482,19 +512,21 @@ func _building(body: StaticBody3D, c: Vector3, size: Vector3, col: Color, far :=
 
 ## Blender bina modeli: parçaları MultiMesh partilerine ekler. origin: modelin kökü (zemin),
 ## yaw: modelin önünün (+Z) dönüşü, scale: anma ölçüsüne göre ölçek.
-func _kit(name: String, origin: Vector3, yaw: float, scale: Vector3, wall: Color, roof: Color, far := 650.0, whole := false) -> void:
+func _kit(name: String, origin: Vector3, yaw: float, scale: Vector3, wall: Color, roof: Color, far := 650.0, fine := false) -> void:
 	var base := Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(scale), origin)
 	var boxy := 0.06 if name == "konteyner" else (0.45 if name.begins_with("of") and name.contains("_kat_") else 0.0)
 	for pt: Dictionary in BuildingKit.parts(name):
 		if boxy > 0.0:
 			_boxy[pt.mesh] = boxy
-		_inst(pt.mesh, base * (pt.xf as Transform3D), roof if pt.roof else wall, far, whole)
+		if name == "konteyner":
+			_near[pt.mesh] = 170.0
+		_inst(pt.mesh, base * (pt.xf as Transform3D), roof if pt.roof else wall, far, fine)
 
 
 ## Konteyner: c kutunun merkezi (12.2 x 2.55 x 2.45, yaw 0'da uzun ekseni x).
 func _container(c: Vector3, yaw: float, col: Color) -> void:
 	if _kit_on:
-		_kit("konteyner", c - Vector3(0, 1.275, 0), yaw, Vector3.ONE, col, col, 700.0)
+		_kit("konteyner", c - Vector3(0, 1.275, 0), yaw, Vector3.ONE, col, col, 700.0, true)
 	else:
 		_box(c, Vector3(12.2, 2.55, 2.45) if yaw == 0.0 else Vector3(2.45, 2.55, 12.2), col, null, 0.0, 700.0)
 
