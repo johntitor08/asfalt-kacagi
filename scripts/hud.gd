@@ -2,6 +2,9 @@ class_name HUD
 extends CanvasLayer
 ## Hız göstergesi, hasar çubuğu, aranma yıldızları, mini harita, mesajlar ve duraklatma.
 
+const WARM := "AEİIKLNRTOSMDUYBZÜŞGÖÇĞHVPCFJ 0123456789$+-!?:.,%→'()="  # çift sayıda harf
+var _warm: Label
+var _warm_i := 0
 var target: Node3D       # kameranın izlediği şey (araç ya da yaya)
 var vehicle: Vehicle     # oyuncunun aracı (yayayken null)
 var walker: OnFoot       # oyuncunun yaya hâli (araçtayken null)
@@ -293,7 +296,29 @@ func hide_big() -> void:
 	_big.visible = false
 
 
+## Büyük yazıların harfleri ilk kullanıldıkları anda çizilip belleğe alınır; uzun bir yazı oyunu takar.
+## Açılıştan sonra her karede iki harf görünmez bir yazıyla önceden hazırlanır.
+func _warm_glyphs() -> void:
+	if _warm_i >= WARM.length() * 2:
+		if _warm:
+			_warm.queue_free()
+			_warm = null
+		return
+	var big := _warm_i < WARM.length()
+	if _warm == null or _warm_i == WARM.length():
+		if _warm:
+			_warm.queue_free()
+		_warm = (_big if big else _msg).duplicate() as Label
+		_warm.visible = true
+		_warm.modulate.a = 0.0
+		_big.get_parent().add_child(_warm)
+	var t := WARM.substr(_warm_i % WARM.length(), 2)
+	_warm.text = t if big else t + t.to_lower()
+	_warm_i += 2
+
+
 func _process(delta: float) -> void:
+	_warm_glyphs()
 	_time += delta
 	_help.modulate.a = 1.0 if _time < 12.0 else 0.45
 	_map.player = target
@@ -425,10 +450,14 @@ class StarsView extends Control:
 	var stars := 0
 	var flashing := false
 	var _t := 0.0
+	var _drawn := Vector2i(-1, 0)
 
-	func _process(delta: float) -> void:
+	func _process(delta: float) -> void:  # yalnızca görüntü değişince yeniden çizilir
 		_t += delta
-		queue_redraw()
+		var now := Vector2i(stars, 1 if flashing and fmod(_t, 0.7) < 0.35 else 0)
+		if now != _drawn:
+			_drawn = now
+			queue_redraw()
 
 	func _draw() -> void:
 		for i in 5:
@@ -463,51 +492,72 @@ class Minimap extends Control:
 	var route_color := Color.WHITE
 	var district_text := ""
 	var _t := 0.0
+	# Yollar, bloklar ve deniz oyuncunun çevresi için bir kez çizilir (_base), sonra yalnızca kaydırılıp
+	# döndürülür; 40 m'de bir yenilenir. İşaretler, rota ve çerçeve (_top) her karede çizilir.
+	const REACH := 360.0
+	var _base := Control.new()
+	var _top := Control.new()
+	var _base_o := Vector2.INF
+
+	func _ready() -> void:
+		for l: Control in [_base, _top]:
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			add_child(l)
+		_base.draw.connect(_draw_base)
+		_top.draw.connect(_draw_top)
 
 	func _process(delta: float) -> void:
 		_t += delta
-		queue_redraw()
+		if city == null or not is_instance_valid(player) or not is_visible_in_tree():
+			return
+		var o := Vector2(player.global_position.x, player.global_position.z)
+		if _base_o == Vector2.INF or _base_o.distance_squared_to(o) > 1600.0:
+			_base_o = o
+			_base.queue_redraw()
+		_base.scale = Vector2(SCALE, SCALE)
+		_base.rotation = heading
+		_base.position = size * 0.5 + (_base_o - o).rotated(heading) * SCALE
+		_top.queue_redraw()
 
 	func _draw() -> void:
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.16, 0.17, 0.16, 0.88))
-		if city == null or not is_instance_valid(player):
+
+	func _draw_base() -> void:
+		if city == null or _base_o == Vector2.INF:
 			return
-		var p := player.global_position
-		var yaw := heading
-		var c := size * 0.5
-		var o := Vector2(p.x, p.z)
+		var o := _base_o
+		var p := Vector3(o.x, 0.0, o.y)
 		var hw := City.ROAD_W * 0.5
-		draw_set_transform(c, yaw, Vector2(SCALE, SCALE))
-		var view := 260.0
+		var view := REACH
 		for w: Rect2 in city.map_water:
 			if w.size.x > 500.0:
-				draw_rect(Rect2(w.position - o, w.size), Color(0.12, 0.25, 0.36))
+				_base.draw_rect(Rect2(w.position - o, w.size), Color(0.12, 0.25, 0.36))
 		if p.x > City.COAST_X - view:  # Poyraz: çayır ve kar
-			draw_rect(Rect2(Vector2(City.COAST_X, -900.0) - o, Vector2(Lands.SNOW_X - City.COAST_X, 2800.0)), Color(0.2, 0.26, 0.17))
-			draw_rect(Rect2(Vector2(Lands.SNOW_X, -900.0) - o, Vector2(1400.0, 2800.0)), Color(0.42, 0.46, 0.5))
+			_base.draw_rect(Rect2(Vector2(City.COAST_X, -900.0) - o, Vector2(Lands.SNOW_X - City.COAST_X, 2800.0)), Color(0.2, 0.26, 0.17))
+			_base.draw_rect(Rect2(Vector2(Lands.SNOW_X, -900.0) - o, Vector2(1400.0, 2800.0)), Color(0.42, 0.46, 0.5))
 		var pb0 := City.block_at(p)
 		var bs := City.BLOCK - City.ROAD_W
-		for i in range(pb0.x - 4, pb0.x + 5):
-			for j in range(pb0.y - 4, pb0.y + 5):
+		for i in range(pb0.x - 6, pb0.x + 7):
+			for j in range(pb0.y - 6, pb0.y + 7):
 				if not City.is_block(Vector2i(i, j)):
 					continue
 				var bc: Color = City.DISTRICTS[City.district_of_block(Vector2i(i, j))].map
 				if city.park_blocks.has(Vector2i(i, j)) or city.land_parks.has(Vector2i(i, j)):
 					bc = Color(0.2, 0.4, 0.2)
-				draw_rect(Rect2(Vector2(i * City.BLOCK + hw, j * City.BLOCK + hw) - o, Vector2(bs, bs)), bc.darkened(0.25))
+				_base.draw_rect(Rect2(Vector2(i * City.BLOCK + hw, j * City.BLOCK + hw) - o, Vector2(bs, bs)), bc.darkened(0.25))
 		for e in city.rects_near(p, view):
 			var r: Rect2 = e[0]
-			draw_rect(Rect2(r.position - o, r.size), (e[1] as Color).darkened(0.1))
+			_base.draw_rect(Rect2(r.position - o, r.size), (e[1] as Color).darkened(0.1))
 		for w: Rect2 in city.map_water:
 			if w.size.x <= 500.0:
-				draw_circle(w.get_center() - o, w.size.x * 0.5, Color(0.12, 0.25, 0.36))
+				_base.draw_circle(w.get_center() - o, w.size.x * 0.5, Color(0.12, 0.25, 0.36))
 		if p.x > City.SEA_X - view:
 			for e in city.sea_circles:
 				if (e[0] as Vector2).distance_to(o) < view + e[1]:
-					draw_circle((e[0] as Vector2) - o, e[1], e[2])
+					_base.draw_circle((e[0] as Vector2) - o, e[1], e[2])
 			for e in city.sea_rects:
 				var r: Rect2 = e[0]
-				draw_rect(Rect2(r.position - o, r.size), e[1])
+				_base.draw_rect(Rect2(r.position - o, r.size), e[1])
 		var road_col := Color(0.5, 0.5, 0.53)
 		for r: Rect2i in City.NETS:
 			var lo := Vector2(r.position) * City.BLOCK - o
@@ -516,14 +566,22 @@ class Minimap extends Control:
 				continue
 			for i in r.size.x + 1:
 				if r.size.y > 0:
-					draw_line(Vector2(lo.x + i * City.BLOCK, lo.y - hw), Vector2(lo.x + i * City.BLOCK, hi.y + hw), road_col, City.ROAD_W)
+					_base.draw_line(Vector2(lo.x + i * City.BLOCK, lo.y - hw), Vector2(lo.x + i * City.BLOCK, hi.y + hw), road_col, City.ROAD_W)
 			for j in r.size.y + 1:
-				draw_line(Vector2(lo.x - hw, lo.y + j * City.BLOCK), Vector2(hi.x + hw, lo.y + j * City.BLOCK), road_col, City.ROAD_W)
+				_base.draw_line(Vector2(lo.x - hw, lo.y + j * City.BLOCK), Vector2(hi.x + hw, lo.y + j * City.BLOCK), road_col, City.ROAD_W)
+
+	func _draw_top() -> void:
+		if city == null or not is_instance_valid(player):
+			return
+		var yaw := heading
+		var c := size * 0.5
+		var o := Vector2(player.global_position.x, player.global_position.z)
+		_top.draw_set_transform(c, yaw, Vector2(SCALE, SCALE))
 		if route.size() >= 2:
 			var pts := PackedVector2Array()
 			for q in route:
 				pts.append(Vector2(q.x, q.z) - o)
-			draw_polyline(pts, route_color, 6.0)
+			_top.draw_polyline(pts, route_color, 6.0)
 		for n in get_tree().get_nodes_in_group("vehicles"):
 			var v := n as Vehicle
 			if v == null or v == player or not v.is_police or v.is_destroyed or v.remote:
@@ -531,8 +589,8 @@ class Minimap extends Control:
 			var col := Color(0.3, 0.5, 1.0)
 			if v.siren_on:
 				col = Color(1, 0.2, 0.2) if fmod(_t, 0.5) < 0.25 else Color(0.25, 0.45, 1.0)
-			draw_circle(Vector2(v.global_position.x, v.global_position.z) - o, 9.0, col)
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_top.draw_circle(Vector2(v.global_position.x, v.global_position.z) - o, 9.0, col)
+		_top.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		# Görev / atölye işaretleri: harita dışındaysa kenara yapıştırılır (yön gösterir).
 		var half := size * 0.5 - Vector2(10, 10)
 		for b in blips:
@@ -547,18 +605,18 @@ class Minimap extends Control:
 			var col: Color = b[1]
 			if fmod(_t, 0.8) < 0.15 and sz > 8.0:
 				col = Color.WHITE
-			draw_rect(Rect2(c + d - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), col)
-			draw_rect(Rect2(c + d - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(0, 0, 0, 0.8), false, 1.5)
+			_top.draw_rect(Rect2(c + d - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), col)
+			_top.draw_rect(Rect2(c + d - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(0, 0, 0, 0.8), false, 1.5)
 		var arrow := PackedVector2Array([c + Vector2(0, -10), c + Vector2(8, 9), c + Vector2(0, 4), c + Vector2(-8, 9)])
-		draw_colored_polygon(arrow, Color.WHITE)
+		_top.draw_colored_polygon(arrow, Color.WHITE)
 		var border := Color(1, 1, 1, 0.6)
 		if wanted and wanted.stars > 0:
 			border = Color(1, 0.2, 0.2) if fmod(_t, 0.6) < 0.3 else Color(0.25, 0.45, 1.0)
-		draw_rect(Rect2(Vector2.ZERO, size), border, false, 3.0)
+		_top.draw_rect(Rect2(Vector2.ZERO, size), border, false, 3.0)
 		if district_text != "":
 			var f := ThemeDB.fallback_font
-			draw_string_outline(f, Vector2(0, size.y - 10), district_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, 5, Color(0, 0, 0, 0.9))
-			draw_string(f, Vector2(0, size.y - 10), district_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, Color(1, 1, 1, 0.92))
+			_top.draw_string_outline(f, Vector2(0, size.y - 10), district_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, 5, Color(0, 0, 0, 0.9))
+			_top.draw_string(f, Vector2(0, size.y - 10), district_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, Color(1, 1, 1, 0.92))
 
 
 ## Görev hedefi varsa ona, yoksa hedef noktasına GPS rotası (0,3 saniyede bir yenilenir).
@@ -698,10 +756,14 @@ func _update_weapon() -> void:
 class Crosshair extends Control:
 	var spread := 0.7
 	var hit_t := 0.0
+	var _drawn := -1.0
 
 	func _process(delta: float) -> void:
+		var was := hit_t > 0.0
 		hit_t = maxf(hit_t - delta, 0.0)
-		queue_redraw()
+		if was != (hit_t > 0.0) or spread != _drawn or was:
+			_drawn = spread
+			queue_redraw()
 
 	func _draw() -> void:
 		var c := size * 0.5

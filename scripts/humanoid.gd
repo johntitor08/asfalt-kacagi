@@ -170,10 +170,11 @@ func check_vehicle_hits(delta: float) -> void:
 	if is_down or _hit_cd > 0.0:
 		return
 	var probe := global_position + Vector3.UP * 0.9
-	for n in get_tree().get_nodes_in_group("vehicles"):
-		var v := n as Vehicle
+	for v in Vehicle.fast_ones(get_tree()):
+		if not is_instance_valid(v) or v.global_position.distance_squared_to(probe) > 16.0:
+			continue
 		var vel := v.velocity_now()
-		if vel.length() < 4.0 or v.global_position.distance_squared_to(probe) > 16.0:
+		if vel.length() < 4.0:
 			continue
 		var local := v.global_transform.affine_inverse() * probe
 		var half := Vector2(1.35, 2.6) if v.moto == null else Vector2(0.75, 1.35)

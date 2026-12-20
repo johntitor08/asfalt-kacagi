@@ -55,6 +55,10 @@ var _skel: Skeleton3D
 var _arm_bone := -1
 var _arm_rest := Quaternion.IDENTITY
 var _cur_anim := ""
+var _anim_acc := 0.0
+var _anim_gap := 0.0             # iki animasyon adımı arasındaki en kısa süre
+static var _eye := Vector3.INF   # kameranın yeri (karede bir kez okunur)
+static var _eye_frame := -1
 var _want_speed := 0.0
 var _want_aim := false
 var _was_aim := false
@@ -280,9 +284,25 @@ func is_kenney() -> bool:
 	return _kn != null
 
 
+## Uzaktaki insanın animasyonu daha seyrek ilerletilir (geçen süre biriktirilir), gizli olanınki hiç.
 func _process(delta: float) -> void:
-	if _kn:
-		_update_anim(delta)
+	if not _kn:
+		return
+	_anim_acc += delta
+	if _anim_acc < _anim_gap:
+		return
+	if not is_visible_in_tree():
+		_anim_acc = 0.0
+		return
+	_update_anim(_anim_acc)
+	_anim_acc = 0.0
+	var f := Engine.get_process_frames()
+	if f != _eye_frame:
+		_eye_frame = f
+		var cam := get_viewport().get_camera_3d()
+		_eye = cam.global_position if cam else Vector3.INF
+	var d := _eye.distance_squared_to(global_position) if _eye != Vector3.INF else 0.0
+	_anim_gap = 0.0 if d < 900.0 else (0.03 if d < 3600.0 else 0.065)
 
 
 func current_anim() -> String:

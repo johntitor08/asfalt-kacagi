@@ -325,6 +325,8 @@ func _life() -> void:
 		while secs < 60.0 and officers == 0:
 			await get_tree().physics_frame
 			secs += 1.0 / 60.0
+			if game.wanted.stars < 2:  # polis bulamadan aranma bitmesin
+				game.wanted.add_heat(4.2, "")
 			game.wanted.busted_progress = 0.0
 			officers = game.wanted.officers.size()
 			for c in game.wanted.police:

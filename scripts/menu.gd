@@ -451,6 +451,7 @@ func _settings() -> void:
 	_slider("Fare hassasiyeti", "mouse", 0.3, 2.0, 0.05, false)
 	_slider("Direksiyon hassasiyeti", "steer", 0.5, 2.0, 0.05, false)
 	_toggle("Tam ekran", "fullscreen")
+	_choice("Görüntü kalitesi", "quality", Quality.AUTO + 1, Quality.label)
 	_toggle("Gölgeler", "shadows")
 	_toggle("Dikey senkron (VSync)", "vsync")
 	_toggle("Hazır modeller (yeniden başlatınca)", "ready_models")
@@ -463,7 +464,7 @@ func _settings() -> void:
 		Settings.inst.save_file()
 		_open("settings"))
 	_button("Geri", back)
-	_side.text = "Ayarlar anında uygulanır ve kaydedilir.\n\nOyun içinde - / + tuşları müzik sesini,\nN ya da fare tekerleği radyo istasyonunu değiştirir.\n\nHazır modeller: araçlar ve insanlar Kenney model\npaketiyle çizilir. Kapalıyken kodla çizilen modeller\nkullanılır (açılan kapı, camdan görünen sürücü).\nOyunu yeniden açınca geçerli olur."
+	_side.text = "Ayarlar anında uygulanır ve kaydedilir.\n\nGörüntü kalitesi: Otomatik, oyun yavaşlarsa\nkaliteyi kendiliğinden düşürür.\n\nOyun içinde - / + tuşları müzik sesini,\nN ya da fare tekerleği radyo istasyonunu değiştirir.\n\nHazır modeller: araçlar ve insanlar Kenney model\npaketiyle çizilir. Kapalıyken kodla çizilen modeller\nkullanılır (açılan kapı, camdan görünen sürücü).\nOyunu yeniden açınca geçerli olur."
 
 
 func _slider(text: String, key: String, lo: float, hi: float, stp: float, percent: bool) -> void:
@@ -491,6 +492,19 @@ func _slider(text: String, key: String, lo: float, hi: float, stp: float, percen
 		show.call(x))
 	s.mouse_entered.connect(func() -> void: s.grab_focus())
 	_box.add_child(row)
+
+
+## Basıldıkça sıradaki seçeneğe geçen düğme (0 .. count-1); label güncel seçeneğin adını verir.
+func _choice(text: String, key: String, count: int, label: Callable) -> void:
+	var b := Button.new()
+	b.text = "%s:  %s" % [text, label.call()]
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.custom_minimum_size = Vector2(0, 50)
+	b.pressed.connect(func() -> void:
+		Settings.inst.set_value(key, posmod(int(Settings.inst.get_value(key)) - 1, count))
+		b.text = "%s:  %s" % [text, label.call()])
+	b.mouse_entered.connect(func() -> void: b.grab_focus())
+	_box.add_child(b)
 
 
 func _toggle(text: String, key: String) -> void:

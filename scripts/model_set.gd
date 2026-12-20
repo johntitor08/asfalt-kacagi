@@ -42,6 +42,16 @@ static func scene(path: String) -> PackedScene:
 	return _scenes[path]
 
 
+## Oyunda sonradan ortaya çıkan araç ve insan modellerini açılışta okur: ilk göründükleri karede oyun takılmasın.
+static func preload_all() -> void:
+	if not kenney:
+		return
+	for f: String in CAR_FILES.values() + [POLICE_CAR]:
+		scene(car_path(f))
+	for c: String in PEDS + [PLAYER, OFFICER]:
+		scene(CHAR_DIR + c + ".glb")
+
+
 static func car_file(v: Vehicle) -> String:
 	return POLICE_CAR if v.is_police else String(CAR_FILES.get(v.type, "sedan"))
 

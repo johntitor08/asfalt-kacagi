@@ -34,6 +34,9 @@ const BOAT_TYPES := ["motorboat", "fisher"]  # TYPE_ORDER'da yoklar: trafik, ihr
 const TYPE_ORDER := ["sedan", "hatch", "sport", "taxi", "pickup", "van", "truck", "moto"]
 const TAXI_YELLOW := Color(0.98, 0.76, 0.08)
 
+static var _fast: Array[Vehicle] = []
+static var _fast_frame := -1
+
 # Kurulum (add_child'dan önce ayarlanır)
 var type := "sedan"
 var spec: Dictionary = TYPES["sedan"]
@@ -701,6 +704,20 @@ func _update_wheelie(delta: float, thr: float, active: bool) -> void:
 
 
 ## Anlık hız. Kinematik (online) araçta fizik motorunun hızı yerine ağdan gelen hız kullanılır.
+## Bu fizik adımında 2,5 m/sn'den hızlı giden araçlar. İnsanlar ve hayvanlar "bana çarpar mı?" diye bütün
+## araçları tek tek taramasın diye liste adımda bir kez çıkarılır.
+static func fast_ones(tree: SceneTree) -> Array[Vehicle]:
+	var f := Engine.get_physics_frames()
+	if f != _fast_frame:
+		_fast_frame = f
+		_fast.clear()
+		for n in tree.get_nodes_in_group("vehicles"):
+			var v := n as Vehicle
+			if v and v.velocity_now().length_squared() >= 6.25:
+				_fast.append(v)
+	return _fast
+
+
 func velocity_now() -> Vector3:
 	return _net_vel if remote else linear_velocity
 

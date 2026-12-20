@@ -586,8 +586,9 @@ func _chat(s: Site, d: float) -> void:
 func _watch_cart(s: Site) -> void:
 	if s.tipped or not is_instance_valid(s.cart):
 		return
-	for n in get_tree().get_nodes_in_group("vehicles"):
-		var v := n as Vehicle
+	for v in Vehicle.fast_ones(get_tree()):
+		if not is_instance_valid(v):
+			continue
 		var vel := v.velocity_now()
 		var to := s.cart.global_position - v.global_position
 		to.y = 0.0

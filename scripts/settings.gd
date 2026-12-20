@@ -7,6 +7,7 @@ const PATH := "user://ayarlar.cfg"
 const DEFAULTS := {
 	"master": 0.9, "music": 0.7, "sfx": 0.9, "ambient": 0.8,
 	"mouse": 1.0, "steer": 1.0, "fullscreen": false, "shadows": true, "vsync": true,
+	"quality": 4,  # Quality.AUTO: kare hızına göre
 	"ready_models": true,  # hazır model paketi (Kenney); oyun açılırken okunur
 	"online_ad": "", "online_adres": "",  # online oyundaki ad; boş adres: resmî sunucu
 }
@@ -19,7 +20,6 @@ static var steer_sens := 1.0  # PlayerController okur
 var path := PATH
 var persist := true
 var values := DEFAULTS.duplicate()
-var sun: DirectionalLight3D
 
 
 func _ready() -> void:
@@ -50,8 +50,8 @@ func apply() -> void:
 	_bus("Ambient", float(values.ambient))
 	mouse_sens = float(values.mouse)
 	steer_sens = float(values.steer)
-	if is_instance_valid(sun):
-		sun.shadow_enabled = bool(values.shadows)
+	if Quality.inst:
+		Quality.inst.refresh()
 	if DisplayServer.get_name() == "headless":
 		return
 	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if values.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED

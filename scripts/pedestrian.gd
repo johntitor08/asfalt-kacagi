@@ -27,6 +27,8 @@ var _speed := 1.5
 var _flee_t := 0.0
 var _flee_from := Vector3.ZERO
 var _scan := 0.0
+var _far := false         # oyuncudan uzakta: çarpışma hesabı yapılmadan yürür
+const FAR := 55.0
 var _dead_t := 0.0
 var _stuck_t := 0.0
 # Kapkaççı: çaldığı çantayla, kovalayandan (chaser) uzaklaşacak şekilde köşeden köşeye koşar.
@@ -109,7 +111,8 @@ func surrender(t := 7.0) -> void:
 
 
 func _physics_process(delta: float) -> void:
-	check_vehicle_hits(delta)
+	if not _far or is_down:
+		check_vehicle_hits(delta)
 	if update_down(delta):
 		animate(delta, 0.0)
 		if is_destroyed:
@@ -129,6 +132,8 @@ func _physics_process(delta: float) -> void:
 	if _scan <= 0.0:
 		_scan = 0.25
 		_look_for_threats()
+		var eye := get_viewport().get_camera_3d()
+		_far = eye != null and eye.global_position.distance_squared_to(global_position) > FAR * FAR
 
 	if posted or (pause_t > 0.0 and _flee_t <= 0.0):
 		if not posted:
@@ -161,6 +166,15 @@ func _physics_process(delta: float) -> void:
 			to.y = 0.0
 		dir = to.normalized()
 		spd = _speed
+		if _far and global_position.y < City.CURB_H + 0.3:  # düz kaldırımda yürüyor: yeri doğrudan ilerletilir
+			velocity = dir * spd
+			var q := global_position + velocity * delta
+			q.y = move_toward(q.y, City.CURB_H, delta)
+			global_position = q
+			_stuck_t = 0.0
+			face_dir(dir, delta)
+			animate(delta, spd)
+			return
 
 	velocity.x = dir.x * spd
 	velocity.z = dir.z * spd
@@ -285,12 +299,15 @@ func _pick_goal() -> void:
 
 
 func _look_for_threats() -> void:
-	for n in get_tree().get_nodes_in_group("vehicles"):
-		var v := n as Vehicle
+	for v in Vehicle.fast_ones(get_tree()):
+		if not is_instance_valid(v):
+			continue
+		var to_me := global_position - v.global_position
+		if to_me.length_squared() > 196.0:
+			continue
 		var vel := v.velocity_now()
 		if vel.length() < 8.0:
 			continue
-		var to_me := global_position - v.global_position
 		# yalnızca üstüne gelen araçtan kaçar: yoldan düz geçen trafik kaldırımdakini ürkütmez
 		var ahead := to_me.dot(vel.normalized())
 		if to_me.length() < 14.0 and ahead > 0.0 and (to_me - vel.normalized() * ahead).length() < 2.6:

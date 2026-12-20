@@ -163,7 +163,6 @@ func _ready() -> void:
 	add_child(sfx)
 	_setup_environment()
 	settings = Settings.new()
-	settings.sun = _sun
 	if menu_test:
 		settings.path = "user://test_ayarlar.cfg"
 	elif test_mode:
@@ -174,17 +173,19 @@ func _ready() -> void:
 	if test_mode:  # testler kullanıcının ayarından bağımsız: kapı testi kodla çizilen modellerle
 		ModelSet.kenney = not (args.has("--classic-models") or args.has("--door-test") or args.has("--door-shot"))
 
-	if WebPort.on():
-		var wq := WebQuality.new()
-		wq.sun = _sun
-		add_child(wq)
-
+	ModelSet.preload_all()
 	var trailer := Trailer.shot_from(args)
 	if trailer >= 0:
 		BuildingKit.trees_enabled = false  # lisansı belirsiz ağaçlar videoya girmesin
 	city = City.new()
 	add_child(city)
 	city.generate(20261209)
+	var quality := Quality.new()
+	quality.sun = _sun
+	quality.env = _env
+	quality.city = city
+	quality.enabled = not test_mode or args.has("--menu-test")
+	add_child(quality)
 
 	daynight = DayNightCycle.new()
 	daynight.sun = _sun
@@ -516,6 +517,7 @@ func _ready() -> void:
 		var pft: Node = load("res://scripts/perf_test.gd").new()
 		pft.set("game", self)
 		pft.set("detail", args.has("--perf-ayrinti"))
+		pft.set("visual", args.has("--perf-gorsel"))
 		add_child(pft)
 	if args.has("--life-test") or args.has("--life-shot"):
 		var lft: Node = load("res://scripts/life_test.gd").new()

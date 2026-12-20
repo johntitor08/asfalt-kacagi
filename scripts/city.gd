@@ -111,6 +111,9 @@ var _leaf_mesh: SphereMesh
 var _pole_mesh: CylinderMesh
 var _lamp_mesh: BoxMesh
 var _glow_mesh: SphereMesh
+var _boxy := {}                # gölgesi kutuyla düşürülen modeller: mesh -> içeri payı (m)
+var _ranged: Array = []        # [düğüm, tam görünme mesafesi]
+var _view_scale := 1.0
 var _batches := {}
 var _puff_tex: GradientTexture2D
 
@@ -375,8 +378,43 @@ func _flush_batches() -> void:
 		if float(b.far) > 0.0:
 			mi.visibility_range_end = b.far
 			mi.visibility_range_end_margin = 40.0
+			_ranged.append([mi, float(b.far)])
 		add_child(mi)
+		if _boxy.has(b.mesh):
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_shadow_boxes(b)
 	_batches.clear()
+
+
+## Binlerce üçgenlik kutu biçimli modellerin (konteyner, ofis katı) gölgesini 12 üçgenlik kutular düşürür.
+## Kutu modelden biraz içeridedir; modelin kendi yüzüne gölge vurmaz.
+func _shadow_boxes(b: Dictionary) -> void:
+	var box: AABB = (b.mesh as Mesh).get_aabb()
+	var inset: float = _boxy[b.mesh]
+	var size := box.size - Vector3(inset, 0.0, inset) * 2.0
+	var local := Transform3D(Basis.from_scale(size), box.get_center())
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _box_mesh
+	mm.instance_count = b.xf.size()
+	for k in b.xf.size():
+		mm.set_instance_transform(k, b.xf[k] * local)
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	if float(b.far) > 0.0:
+		mi.visibility_range_end = b.far
+		_ranged.append([mi, float(b.far)])
+	add_child(mi)
+
+
+## Süslerin ve binaların görünme mesafesi (görüntü kalitesi ayarı): 1 tam, 0.6 yakın.
+func set_view_scale(k: float) -> void:
+	if is_equal_approx(k, _view_scale):
+		return
+	_view_scale = k
+	for e: Array in _ranged:
+		(e[0] as GeometryInstance3D).visibility_range_end = float(e[1]) * k
 
 
 func _body() -> StaticBody3D:
@@ -446,7 +484,10 @@ func _building(body: StaticBody3D, c: Vector3, size: Vector3, col: Color, far :=
 ## yaw: modelin önünün (+Z) dönüşü, scale: anma ölçüsüne göre ölçek.
 func _kit(name: String, origin: Vector3, yaw: float, scale: Vector3, wall: Color, roof: Color, far := 650.0, whole := false) -> void:
 	var base := Transform3D(Basis(Vector3.UP, yaw) * Basis.from_scale(scale), origin)
+	var boxy := 0.06 if name == "konteyner" else (0.45 if name.begins_with("of") and name.contains("_kat_") else 0.0)
 	for pt: Dictionary in BuildingKit.parts(name):
+		if boxy > 0.0:
+			_boxy[pt.mesh] = boxy
 		_inst(pt.mesh, base * (pt.xf as Transform3D), roof if pt.roof else wall, far, whole)
 
 

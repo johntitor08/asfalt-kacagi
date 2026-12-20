@@ -82,16 +82,34 @@ func _process(delta: float) -> void:
 		elif siren_amp <= 0.001 and _siren.playing:
 			_siren.stop()
 		return
-	for i in _pb.get_frames_available():
-		_phase = fmod(_phase + inc, 1.0)
-		_phase2 = fmod(_phase2 + inc * 0.5, 1.0)
-		var raw := (_phase * 2.0 - 1.0) * 0.6 + (1.0 if _phase2 < 0.5 else -1.0) * 0.4
-		_lp += (raw - _lp) * 0.18
-		var s := _lp * 0.35 * amp
-		if siren_amp > 0.001:
+	# Örnekler tek tek hesaplanır: yerel değişkenler ve toplu gönderim bu döngüyü hızlandırır.
+	var n := _pb.get_frames_available()
+	if n <= 0:
+		return
+	var buf := PackedVector2Array()
+	buf.resize(n)
+	var p1 := _phase
+	var p2 := _phase2
+	var lp := _lp
+	var half := inc * 0.5
+	var gain := 0.35 * amp
+	var wail := siren_amp > 0.001
+	for i in n:
+		p1 += inc
+		if p1 >= 1.0:
+			p1 -= 1.0
+		p2 += half
+		if p2 >= 1.0:
+			p2 -= 1.0
+		lp += (p1 * 1.2 - 0.6 + (0.4 if p2 < 0.5 else -0.4) - lp) * 0.18
+		var s := lp * gain
+		if wail:
 			_siren_lfo += 1.0 / _rate
 			var sf := 650.0 + 450.0 * (0.5 + 0.5 * sin(_siren_lfo * TAU * 0.35))
 			_siren_phase = fmod(_siren_phase + sf / _rate, 1.0)
-			s += sin(_siren_phase * TAU) * siren_amp
-		s = clampf(s, -1.0, 1.0)
-		_pb.push_frame(Vector2(s, s))
+			s = clampf(s + sin(_siren_phase * TAU) * siren_amp, -1.0, 1.0)
+		buf[i] = Vector2(s, s)
+	_phase = p1
+	_phase2 = p2
+	_lp = lp
+	_pb.push_buffer(buf)

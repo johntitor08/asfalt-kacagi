@@ -14,6 +14,7 @@ var _disc: MeshInstance3D
 var _ring: MeshInstance3D
 var _mats: Array[StandardMaterial3D] = []
 var _t := 0.0
+var _rest := 0.0
 var _pillar_mat: StandardMaterial3D
 var _disc_mat: StandardMaterial3D
 var _label: Label3D
@@ -103,6 +104,13 @@ func set_ring_dir(dir: Vector3) -> void:
 
 func _process(delta: float) -> void:
 	_t += delta
+	_rest -= delta
+	if _rest > 0.0:
+		return
+	var eye := get_viewport().get_camera_3d()
+	if not is_visible_in_tree() or (eye and eye.global_position.distance_squared_to(global_position) > 62500.0):
+		_rest = 0.4  # uzaktaki ya da gizli işaret canlandırılmaz
+		_fade = 1.0
 	var s := 1.0 + sin(_t * 3.0) * 0.12
 	_disc.scale = Vector3(s, 1.0, s)
 	# Kamera sütunun içine/yakınına girince sütun ve yazı soluklaşır (ekranı kaplamasın)

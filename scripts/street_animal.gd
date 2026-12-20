@@ -164,8 +164,9 @@ func _steer(dir: Vector3) -> Vector3:
 func _watch() -> void:
 	if state == "kac":
 		return
-	for n in get_tree().get_nodes_in_group("vehicles"):
-		var v := n as Vehicle
+	for v in Vehicle.fast_ones(get_tree()):
+		if not is_instance_valid(v):
+			continue
 		var vel := v.velocity_now()
 		var to := global_position - v.global_position
 		to.y = 0.0
