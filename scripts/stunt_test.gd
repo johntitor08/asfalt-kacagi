@@ -354,6 +354,22 @@ func _snatch_tests() -> void:
 		game.walker.global_position = sn.thief.global_position + Vector3(0, 0.3, 200.0)
 		await _wait(0.2)
 		_check(sn.state == "idle" and sn.last_end == "kacti", "uzak kalinca hirsiz kacti")
+	# araçla çarp: hırsız durur, aranma gelmez (tam hızda çarpıp öldürse bile)
+	for speed: float in [16.0, 40.0]:
+		await _in_car("sedan", Transform3D(Basis.IDENTITY, city.lane_point(Vector2i(2, 3), Vector2i(3, 3), 30.0) + Vector3.UP * 1.0))
+		ok = await _start_event()
+		if not ok:
+			_check(false, "aracla kapkac basladi")
+			continue
+		await _wait(1.0)
+		var th3 := sn.thief
+		th3.knock_down(game.player, -game.player.global_transform.basis.z * speed)
+		await _wait(0.3)
+		_check(game.in_car() and sn.state == "bag" and game.wanted.stars == 0 and game.wanted.heat < 0.01,
+			"araçla %d km/s carpmak hirsizi durduruyor, aranma getirmiyor (%s, isi %.2f, olu %s)" % [int(speed * 3.6), sn.state, game.wanted.heat, th3.is_destroyed])
+		game.wanted.reset()
+		sn.end("test", "test")
+		await _wait(0.2)
 	# aranırken ve gece başlamaz
 	game.wanted._set_stars(1)
 	sn.wait = 0.0
