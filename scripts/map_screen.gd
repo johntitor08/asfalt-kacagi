@@ -299,6 +299,7 @@ class MapView extends Control:
 			[CashVan.COLOR, "Para nakil aracı / çanta"],
 			[Vigilante.COLOR, "Kanunsuz: şüpheli"],
 			[FireDept.COLOR, "İtfaiye / yangın"],
+			[Heist.COLOR, "Zula: büyük soygun"],
 			[Havaray.COLOR, "Havaray istasyonu / makinist"],
 			[Snatch.COLOR, "Kapkaç: hırsız / çanta"],
 			[StuntJumps.COLOR, "Atlama rampası"],

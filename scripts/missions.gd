@@ -118,7 +118,7 @@ func _physics_process(delta: float) -> void:
 	if active:
 		_update(delta, t)
 	else:
-		var free := not game.race.active and not (game.story and game.story.active) and not (game.fire and game.fire.active) and not (game.metro and game.metro.busy())
+		var free := not game.race.active and not (game.story and game.story.active) and not (game.fire and game.fire.active) and not (game.heist and game.heist.active) and not (game.metro and game.metro.busy())
 		for g in givers:
 			g.visible = free
 		if free:

@@ -154,6 +154,33 @@ func _seq(notes: Array, voice: Callable, gap: float, tail: float) -> PackedFloat
 	return b
 
 
+## Büyük Soygun: kadranın tıkırtısı, kasa kapısı ve alarm zili.
+func _heist_sounds() -> void:
+	var r := RandomNumberGenerator.new()  # öteki seslerin rastgele sırası değişmesin
+	r.seed = 4242
+	var dial := Synth.make(0.16)
+	for i in dial.size():
+		var t := float(i) / Synth.SR
+		dial[i] = (sin(TAU * 2100.0 * t) * 0.5 + (r.randf() * 2.0 - 1.0)) * exp(-t * 85.0) + sin(TAU * 420.0 * t) * exp(-t * 38.0) * 0.8
+	_add("dial", dial, 0.6)
+	var v := Synth.make(1.7)
+	for i in v.size():
+		var t := float(i) / Synth.SR
+		var clunk := sin(TAU * 72.0 * t) * exp(-t * 9.0) + (r.randf() * 2.0 - 1.0) * exp(-t * 60.0) * 0.6
+		var u := t - 0.35
+		var creak := 0.0
+		if u > 0.0:
+			creak = sin(TAU * (150.0 + 46.0 * sin(u * 5.0)) * u + 2.5 * sin(TAU * 31.0 * u)) * 0.28 * sin(PI * minf(u / 1.3, 1.0))
+		v[i] = clunk + creak
+	_add("vault", v, 0.8)
+	var bell := Synth.make(1.0)
+	for i in bell.size():
+		var t := float(i) / Synth.SR
+		var hit := fmod(t, 0.0625)
+		bell[i] = (sin(TAU * 1980.0 * t) + 0.6 * sin(TAU * 2790.0 * t) + 0.35 * sin(TAU * 4210.0 * t)) * (0.35 + 0.65 * exp(-hit * 34.0)) * minf(1.0, (1.0 - t) * 12.0)
+	_add("heist_bell", bell, 0.55)
+
+
 func _build() -> void:
 	if WebPort.bank() != null:
 		lib = WebPort.bank().sfx
@@ -327,6 +354,7 @@ func _heli_sound(r: RandomNumberGenerator) -> void:
 		var chop := Synth.noise(r, 0.07, 0.75, 45.0)
 		Synth.mix(chop, Synth.sine(72.0, 0.08, 30.0, -0.4), 0, 1.3, false)
 		Synth.mix(b, chop, k * beat, 0.85 if k % 2 == 0 else 0.7, false)
+	_heist_sounds()
 	_add("heli", Synth.make_loopable(b, (fade + 0.5) / Synth.SR), 0.8, true)
 
 

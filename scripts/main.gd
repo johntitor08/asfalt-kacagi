@@ -27,6 +27,7 @@ extends Node3D
 ##   --land-test / --land-shot : Poyraz kıtası, adalar, feribot, dönme dolap, kaplıca, silah ustası, keşif testi / görüntüleri
 ##   --story-test / --story-shot : hikâye modu (konuşma, bölümler, seçim, kayıt) testi / ekran görüntüleri
 ##   --fire-test / --fire-shot : itfaiye (araç, su topu, yangın çağrıları) testi / ekran görüntüleri
+##   --soygun-test / --soygun-shot : büyük soygun (krokiler, pano, hazırlık, bekçiler, kasa, kaçış) testi / görüntüleri
 ##   --havaray-test / --havaray-shot : havaray (hat, istasyonlar, trenler, yolculuk, makinistlik) testi / görüntüleri
 ##   --life-test / --life-shot : yaşam simülasyonu (ihtiyaçlar, ev, eşyalar, komşular, meslek) testi / ekran görüntüleri
 ##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
@@ -93,6 +94,7 @@ var tuning: Tuning
 var cash_van: CashVan
 var vigilante: Vigilante
 var fire: FireDept
+var heist: Heist
 var metro: Havaray
 var stunts: StuntJumps
 var drift: Drift
@@ -311,6 +313,10 @@ func _ready() -> void:
 	fire.city = city
 	fire.enabled = not test_mode
 	add_child(fire)
+	heist = Heist.new()
+	heist.game = self
+	heist.city = city
+	add_child(heist)
 	stunts = StuntJumps.new()
 	stunts.game = self
 	stunts.city = city
@@ -573,6 +579,11 @@ func _ready() -> void:
 		frt.set("game", self)
 		frt.set("shot_mode", args.has("--fire-shot"))
 		add_child(frt)
+	if args.has("--soygun-test") or args.has("--soygun-shot"):
+		var hst: Node = load("res://scripts/heist_test.gd").new()
+		hst.set("game", self)
+		hst.set("shot_mode", args.has("--soygun-shot"))
+		add_child(hst)
 	if args.has("--havaray-test") or args.has("--havaray-shot"):
 		var hvt: Node = load("res://scripts/havaray_test.gd").new()
 		hvt.set("game", self)
@@ -648,6 +659,8 @@ func _setup_input() -> void:
 	_bind("sprint", [KEY_SHIFT])
 	_bind("time_skip", [KEY_T])
 	_bind("cancel_mission", [KEY_BACKSPACE])
+	_bind("plan_6", [KEY_6])  # soygun panosunun son iki satırı
+	_bind("plan_7", [KEY_7])
 	_bind("reload", [KEY_R])
 	_bind("next_weapon", [KEY_Q])
 	for k in 5:  # 5: atölyede patlamaz lastik
@@ -1238,6 +1251,7 @@ func _on_busted() -> void:
 	missions.fail("Yakalandın.", true)
 	race.fail("Yakalandın.", true)
 	bounty.fail("")
+	heist.fail("")
 	smuggling.fail("")
 	sea.fail_jobs()
 	air.fail_jobs()
@@ -1260,6 +1274,7 @@ func _on_player_destroyed() -> void:
 	missions.fail("Aracın hurdaya döndü.", true)
 	race.fail("Aracın hurdaya döndü.", true)
 	bounty.fail("")
+	heist.fail("")
 	smuggling.fail("")
 	sea.fail_jobs()
 	air.fail_jobs()
@@ -1284,6 +1299,7 @@ func _on_walker_died() -> void:
 	missions.fail("Ağır yaralandın.", true)
 	race.fail("Ağır yaralandın.", true)
 	bounty.fail("")
+	heist.fail("")
 	smuggling.fail("")
 	sea.fail_jobs()
 	air.fail_jobs()
@@ -1305,6 +1321,7 @@ func _default_stats() -> Dictionary:
 		"modifiye_harcama": 0, "nakil_soygun": 0, "nakil_kazanc": 0, "kanunsuz_seviye": 0, "kanunsuz_kazanc": 0,
 		"drift_rekor": 0, "drift_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
 		"drift_puan": 0, "rampa_atlayis": 0, "kamera_gecis": 0, "kamera_rekor": 0, "kacis": 0, "odul_avi": 0, "odul_kazanc": 0,
+		"buyuk_soygun": 0, "buyuk_soygun_kazanc": 0, "buyuk_soygun_rekor": 0, "temiz_soygun": 0, "kule_soygun": 0, "bayiltilan": 0,
 		"hayvan_sev": 0, "bardak_kazanc": 0, "sokak_alis": 0,
 		"moto_rekor": 0, "moto_kazanc": 0, "moto_makas": 0, "moto_teker": 0.0, "moto_dusme": 0, "maas": 0,
 		"gunluk": 0, "lastik_patlak": 0, "barikat_gecis": 0, "kacak": 0, "kacak_kazanc": 0, "heli_dusurme": 0, "balik": 0, "balik_kazanc": 0, "balik_rekor": 0.0, "deniz_tur": 0, "deniz_kurtarma": 0, "deniz_kazanc": 0, "deniz_kasa": 0, "heli_atlatma": 0, "foto": 0, "foto_cekim": 0,
@@ -1473,6 +1490,7 @@ func capture_state() -> Dictionary:
 		"rampa": stunts.get_state(),
 		"kamera": cameras.get_state(),
 		"odul": bounty.get_state(),
+		"soygun": heist.get_state(),
 		"gunluk": daily.get_state(),
 		"foto": photos.get_state(),
 		"sokak": street.get_state(),
@@ -1510,6 +1528,7 @@ func apply_state(d: Dictionary) -> void:
 	taxi.reset()
 	vigilante.reset()
 	fire.reset()
+	heist.reset()
 	metro.reset()
 	cash_van.reset()
 	snatch.reset()
@@ -1566,6 +1585,7 @@ func apply_state(d: Dictionary) -> void:
 	stunts.set_state(d.get("rampa", {}))
 	cameras.set_state(d.get("kamera", {}))
 	bounty.set_state(d.get("odul", {}))
+	heist.set_state(d.get("soygun", {}))
 	daily.set_state(d.get("gunluk", {}))
 	photos.set_state(d.get("foto", []))
 	street.set_state(d.get("sokak", {}))
@@ -1665,7 +1685,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, monsters.prompt, story.prompt, fire.prompt, metro.prompt].filter(func(s: String) -> bool: return s != "")
+	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, monsters.prompt, story.prompt, fire.prompt, heist.prompt, metro.prompt].filter(func(s: String) -> bool: return s != "")
 	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)

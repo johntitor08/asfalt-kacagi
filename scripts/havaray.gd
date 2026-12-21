@@ -666,7 +666,7 @@ func leave(i: int) -> void:
 func block_reason() -> String:
 	if game.wanted.stars > 0:
 		return "Aranırken vardiya verilmez."
-	if game.story.active or game.missions.active or game.race.active or game.vigilante.active or game.bounty.active or game.smuggling.active or game.fire.active:
+	if game.story.active or game.missions.active or game.race.active or game.vigilante.active or game.bounty.active or game.smuggling.active or game.fire.active or game.heist.active:
 		return "Önce şu anki işini bitir."
 	if game.sea.job() != null or game.air.job() != null:
 		return "Önce şu anki işini bitir."

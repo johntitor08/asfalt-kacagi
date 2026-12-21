@@ -106,7 +106,7 @@ func _process(delta: float) -> void:
 	_last_hours = h
 	var w := game.walker
 	if is_instance_valid(w) and not at_home:
-		w.run_k = run_k() * game.poyraz.spa.run_k()
+		w.run_k = run_k() * game.poyraz.spa.run_k() * game.heist.run_k()
 		if not w.is_down and not w.is_destroyed:
 			w.health = minf(w.health + (heal_rate() + game.poyraz.spa.heal_rate()) * delta, maxf(w.health, 100.0))
 	if not started or dh <= 0.0 or dh > 6.0:  # kayıt yükleme gibi sıçramalar sayılmaz
