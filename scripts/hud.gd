@@ -25,6 +25,7 @@ var _timer: Label
 var _delta_tween: Tween
 var _big_gen := 0
 var _weapon: Label
+var _shop_plan := false
 var _cross: Crosshair
 var _hurt: ColorRect
 var _hurt_tween: Tween
@@ -338,7 +339,9 @@ func _process(delta: float) -> void:
 	if missions:
 		var job: Variant = missions
 		if not missions.active and game:
-			if game.story.active:
+			if game.heist.active:
+				job = game.heist
+			elif game.story.active:
 				job = game.story
 			elif game.race.active:
 				job = game.race
@@ -397,6 +400,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.cash_van.blips())
 		blips.append_array(game.vigilante.blips())
 		blips.append_array(game.fire.blips())
+		blips.append_array(game.heist.blips())
 		blips.append_array(game.metro.blips())
 		blips.append_array(game.snatch.blips())
 		blips.append_array(game.stunts.blips())
@@ -653,6 +657,9 @@ func _update_route(delta: float) -> void:
 	if missions and missions.active and missions.has_target:
 		dest = missions.target_pos
 		route_color = MissionManager.COLORS[missions.type]
+	elif game and game.heist.target() != Vector3.INF:
+		dest = game.heist.target()
+		route_color = Heist.COLOR
 	elif game and game.story.target() != Vector3.INF:
 		dest = game.story.target()
 		route_color = Story.COLOR
@@ -710,6 +717,8 @@ func _sea_route(from: Vector3, dest: Vector3) -> PackedVector3Array:
 func _update_district() -> void:
 	if city == null or not is_instance_valid(target):
 		return
+	if game and game.heist.inside():
+		return
 	var d := city.district_at(target.global_position)
 	var p := target.global_position
 	if City.is_sea(p):
@@ -763,7 +772,15 @@ func _update_weapon() -> void:
 		_weapon.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
 	_cross.visible = playing and a.can_fire_here() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	_cross.spread = 1.0 if is_instance_valid(vehicle) else (0.35 if Input.is_action_pressed("aim") else 0.7)
-	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.street.playing()))
+	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.heist.open or game.street.playing()))
+	var plan: bool = game != null and game.heist.open  # soygun panosu uzundur: mini haritanın üstünde kalsın
+	if plan != _shop_plan:
+		_shop_plan = plan
+		_shop.add_theme_font_size_override("font_size", 20 if plan else 24)
+		_shop.add_theme_constant_override("line_spacing", 4 if plan else 6)
+		_shop.size.y = 0.0
+		_shop.offset_top = -280.0 if plan else -150.0
+		_shop.offset_bottom = 100.0 if plan else 150.0
 	if game and game.street.playing():
 		_shop.text = game.street.panel_text()
 	elif game and game.garage.open >= 0:
@@ -774,6 +791,8 @@ func _update_weapon() -> void:
 		_shop.text = game.exports.panel_text()
 	elif game and game.tuning.open:
 		_shop.text = game.tuning.panel_text()
+	elif game and game.heist.open:
+		_shop.text = game.heist.panel_text()
 	elif _shop.visible:
 		var lines := "SİLAHÇI   (paran: %s)\n" % Economy.fmt(economy.money if economy else 0)
 		if wanted and wanted.stars > 0:

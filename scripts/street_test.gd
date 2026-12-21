@@ -363,7 +363,7 @@ func _greetings() -> void:
 	await _wait(0.2)
 	game.walker.global_position = p.global_position + p.facing() * 1.2
 	await _wait(0.1)
-	_check(st.act == "selam", "yayaya selam ipucu")
+	_check(st.act == "selam", "yayaya selam ipucu (%s, %s)" % [st.act, st.prompt])
 	st._hint_cd = 99.0
 	st.flower = false
 	st.use()

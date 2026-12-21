@@ -213,6 +213,13 @@ func _place() -> void:
 			if not sw.is_empty():
 				_add_home(sw, f[1], i, f[3])
 				break
+	# Soygun işaretlerinin dibi boş kalır. Sonradan çıkarılır: rastgele sıra (adlı dostların yeri) değişmesin.
+	if game.heist:
+		var keep_off: Array = range(HeistData.TARGETS.size()).map(func(i: int) -> Vector3: return game.heist.door_pos(i))
+		keep_off.append(game.heist.marker.global_position)
+		var near := func(p: Vector3) -> bool: return keep_off.any(func(q: Vector3) -> bool: return Vector2(p.x - q.x, p.z - q.z).length() < 5.0)
+		sites = sites.filter(func(s: Site) -> bool: return not near.call(s.pos))
+		homes = homes.filter(func(h: Dictionary) -> bool: return int(h.friend) >= 0 or not near.call(h.home))
 	print("[sokak] %d sahne, %d hayvan (%d adli)" % [sites.size(), homes.size(), FRIENDS.size()])
 
 
