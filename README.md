@@ -2,11 +2,11 @@
 
 Godot 4.6 ile yapılmış, sürüş ve polis kovalamacası odaklı Türkçe açık dünya oyunu. Tarayıcıda ve Windows'ta ücretsiz.
 
-Araç çal, polisten kaç, yarış, helikopter uçur, yangın söndür, şehrin üstünden giden havaraya bin. On bölümlük hikâyeyi ("Kayıp Defter") oyna ya da tekneyle adalara açıl: zombiler, bir ejderha ve saklı hazineler seni bekliyor.
+Araç çal, polisten kaç, yarış, helikopter uçur, yangın söndür, şehrin üstünden giden havaraya bin. **Büyük Soygun**'u planla: ekibini seç, kasayı aç, çantanı doldur ve polisi atlat. On bölümlük hikâyeyi ("Kayıp Defter") oyna ya da tekneyle adalara açıl: zombiler, bir ejderha ve saklı hazineler seni bekliyor.
 
 **Online:** aynı şehir kodunu yazan arkadaşlarınla aynı şehirde sür ve sohbet et (aşağıda "Online oyun").
 
-Fragman: https://youtu.be/w4zoqBF8GK8
+Fragman: https://youtu.be/eHIduOE_ZsE
 
 Şehrin yerleşimi ve sesler kodla üretiliyor. Araç, silah, bina, sokak eşyası, ev eşyası ve tabela modelleri Blender'da betiklerle yapıldı (`tools/blender`); ağaçlar hazır bir low-poly paketten çevrildi; karakter modelleri Kenney'in ücretsiz (CC0) "Mini Characters" paketinden geliyor (`assets/kenney`). Ayarlardan kodla çizilen modellere de geçilebilir.
 
