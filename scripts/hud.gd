@@ -346,6 +346,8 @@ func _process(delta: float) -> void:
 				job = game.vigilante
 			elif game.fire.active:
 				job = game.fire
+			elif game.metro.active:
+				job = game.metro
 			elif game.bounty.active:
 				job = game.bounty
 			elif game.smuggling.active:
@@ -393,6 +395,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.cash_van.blips())
 		blips.append_array(game.vigilante.blips())
 		blips.append_array(game.fire.blips())
+		blips.append_array(game.metro.blips())
 		blips.append_array(game.snatch.blips())
 		blips.append_array(game.stunts.blips())
 		blips.append_array(game.moto_park.blips())

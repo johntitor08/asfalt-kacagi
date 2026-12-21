@@ -755,7 +755,7 @@ func _begin_kov() -> void:
 	var info := {}
 	for r: Vector2 in [Vector2(80, 160), Vector2(50, 280)]:
 		if info.is_empty():
-			info = city.random_spawn(me.global_position, r.x, r.y, [])
+			info = Havaray.spawn_clear(city, me.global_position, r.x, r.y)
 	if info.is_empty():
 		fail.call_deferred("Araç bulunamadı.")
 		return
@@ -774,7 +774,7 @@ func _extend(n: int) -> void:
 		var recent := _nodes.slice(maxi(_nodes.size() - 8, 0))
 		var opts: Array[Vector2i] = []
 		for nb in city.neighbors(cur):
-			if nb != prev and not recent.has(nb):
+			if nb != prev and not recent.has(nb) and not Havaray.blocks(cur, nb):
 				opts.append(nb)
 		if opts.is_empty():
 			for nb in city.neighbors(cur):

@@ -206,6 +206,7 @@ func _build() -> void:
 	_add("money", money, 0.55)
 	_add("pay", _seq([67, 60], func(f: float) -> PackedFloat32Array: return Synth.square(f, 0.25, 1500.0, 10.0), 0.09, 0.25), 0.4)
 	_add("checkpoint", Synth.bell(1568.0, 0.9, 4.5), 0.55)
+	_add("chime", _seq([76, 72, 67], func(f: float) -> PackedFloat32Array: return Synth.bell(f, 0.9, 3.5), 0.3, 0.9), 0.5)  # havaray kapı uyarısı
 	# hız kamerası: deklanşör tıkı, flaş vızıltısı ve iki kısa bip
 	var cam := Synth.make(0.45)
 	Synth.mix(cam, Synth.noise(r, 0.05, 0.05, 90.0), 0, 1.0, false)

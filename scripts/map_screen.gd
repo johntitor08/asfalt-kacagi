@@ -190,6 +190,10 @@ class MapView extends Control:
 					draw_line(Vector2(lo.x + i * City.BLOCK, lo.y - hw), Vector2(lo.x + i * City.BLOCK, hi.y + hw), ROAD, City.ROAD_W)
 			for j in n.size.y + 1:
 				draw_line(Vector2(lo.x - hw, lo.y + j * City.BLOCK), Vector2(hi.x + hw, lo.y + j * City.BLOCK), ROAD, City.ROAD_W)
+		if game.metro:  # havaray hattı
+			var hl := game.metro.map_line()
+			draw_polyline(hl, Color(0, 0, 0, 0.55), 7.0)
+			draw_polyline(hl, Havaray.COLOR, 4.0)
 		# rota
 		var route := game.hud.route
 		if route.size() >= 2:
@@ -294,6 +298,7 @@ class MapView extends Control:
 			[CashVan.COLOR, "Para nakil aracı / çanta"],
 			[Vigilante.COLOR, "Kanunsuz: şüpheli"],
 			[FireDept.COLOR, "İtfaiye / yangın"],
+			[Havaray.COLOR, "Havaray istasyonu / makinist"],
 			[Snatch.COLOR, "Kapkaç: hırsız / çanta"],
 			[StuntJumps.COLOR, "Atlama rampası"],
 			[SpeedCameras.COLOR, "Hız kamerası"],
@@ -316,11 +321,17 @@ class MapView extends Control:
 			[Color(1.0, 1.0, 0.55), "Taksi yolcusu / hedefi"],
 			[Color(0.3, 0.5, 1.0), "Polis"],
 		]
+		# liste, mahalleler ve alttaki yardım yazısı üst üste binmesin diye satır aralığı gerekirse daralır
+		var rows := ceili(City.DISTRICTS.size() / 2.0)
+		var room := size.y - 124.0 - 21.0 - 29.0 - (rows - 1) * 18.0 - y
+		var step := clampf(room / items.size(), 10.0, 14.0)
+		var fs := mini(15, roundi(step) + 1)
+		var box := minf(12.0, step - 2.0)
 		for it in items:
-			draw_rect(Rect2(px, y - 12, 12, 12), it[0])
-			draw_rect(Rect2(px, y - 12, 12, 12), Color(0, 0, 0, 0.8), false, 1.5)
-			draw_string(font, Vector2(px + 24, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.92, 0.92, 0.92))
-			y += 14.0
+			draw_rect(Rect2(px, y - box, box, box), it[0])
+			draw_rect(Rect2(px, y - box, box, box), Color(0, 0, 0, 0.8), false, 1.5)
+			draw_string(font, Vector2(px + 24, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.92, 0.92, 0.92))
+			y += step
 		y += 8.0
 		draw_string(font, Vector2(px, y), "MAHALLELER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))
 		y += 21.0

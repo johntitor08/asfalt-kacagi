@@ -25,6 +25,7 @@ extends Node3D
 ##   --land-test / --land-shot : Poyraz kıtası, adalar, feribot, dönme dolap, kaplıca, silah ustası, keşif testi / görüntüleri
 ##   --story-test / --story-shot : hikâye modu (konuşma, bölümler, seçim, kayıt) testi / ekran görüntüleri
 ##   --fire-test / --fire-shot : itfaiye (araç, su topu, yangın çağrıları) testi / ekran görüntüleri
+##   --havaray-test / --havaray-shot : havaray (hat, istasyonlar, trenler, yolculuk, makinistlik) testi / görüntüleri
 ##   --life-test / --life-shot : yaşam simülasyonu (ihtiyaçlar, ev, eşyalar, komşular, meslek) testi / ekran görüntüleri
 ##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
 ##   --door-test / --door-shot : insan ve araç modelleri, araçtan inme/binme animasyonu
@@ -90,6 +91,7 @@ var tuning: Tuning
 var cash_van: CashVan
 var vigilante: Vigilante
 var fire: FireDept
+var metro: Havaray
 var stunts: StuntJumps
 var drift: Drift
 var tricks: MotoTricks
@@ -372,6 +374,10 @@ func _ready() -> void:
 	photos.game = self
 	photos.city = city
 	add_child(photos)
+	metro = Havaray.new()
+	metro.game = self
+	metro.city = city
+	add_child(metro)
 	street = StreetLife.new()
 	street.game = self
 	street.city = city
@@ -545,6 +551,11 @@ func _ready() -> void:
 		frt.set("game", self)
 		frt.set("shot_mode", args.has("--fire-shot"))
 		add_child(frt)
+	if args.has("--havaray-test") or args.has("--havaray-shot"):
+		var hvt: Node = load("res://scripts/havaray_test.gd").new()
+		hvt.set("game", self)
+		hvt.set("shot_mode", args.has("--havaray-shot"))
+		add_child(hvt)
 	if args.has("--story-test") or args.has("--story-shot"):
 		var syt: Node = load("res://scripts/story_test.gd").new()
 		syt.set("game", self)
@@ -1470,6 +1481,7 @@ func apply_state(d: Dictionary) -> void:
 	taxi.reset()
 	vigilante.reset()
 	fire.reset()
+	metro.reset()
 	cash_van.reset()
 	snatch.reset()
 	drift.reset()
@@ -1621,7 +1633,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, story.prompt, fire.prompt].filter(func(s: String) -> bool: return s != "")
+	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, story.prompt, fire.prompt, metro.prompt].filter(func(s: String) -> bool: return s != "")
 	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)

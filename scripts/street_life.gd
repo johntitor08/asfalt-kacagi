@@ -137,6 +137,10 @@ func _busy() -> Array:
 		out.append([c.origin, 5.0])
 	for p in game.cassettes.spots:
 		out.append([p, 3.5])
+	if game.metro:
+		for p in game.metro.stair_points():
+			out.append([p, 3.0])
+		out.append([game.metro.desk.global_position, 3.0])
 	return out
 
 

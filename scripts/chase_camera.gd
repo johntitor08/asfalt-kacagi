@@ -124,6 +124,17 @@ func _process(delta: float) -> void:
 		var k := clampf(car.linear_velocity.length() / 45.0, 0.0, 1.0)
 		_cam.fov = lerpf(_cam.fov, lerpf(68.0, 86.0, k), 1.0 - exp(-delta * 3.0))
 		_arm.spring_length = lerpf(_arm.spring_length, lerpf(6.5, 8.0, k) * size_k, 1.0 - exp(-delta * 4.0))
+	elif target.has_meta("cam_len"):  # havaray vagonu: model +Z'ye bakar
+		var fwd := t.basis.z
+		var desired := atan2(-fwd.x, -fwd.z)
+		if Input.is_action_pressed("look_back"):
+			yaw = desired + PI
+		elif _mouse_idle > 1.5:
+			yaw = lerp_angle(yaw, desired, 1.0 - exp(-delta * 3.0))
+			_pitch = lerpf(_pitch, -0.32, 1.0 - exp(-delta * 3.0))
+		global_position = t.origin + Vector3.UP * float(target.get_meta("cam_up"))
+		_cam.fov = lerpf(_cam.fov, 72.0, 1.0 - exp(-delta * 3.0))
+		_arm.spring_length = lerpf(_arm.spring_length, float(target.get_meta("cam_len")), 1.0 - exp(-delta * 4.0))
 	else:
 		_aim_k = move_toward(_aim_k, 1.0 if aim_mode else 0.0, delta * 6.0)
 		global_position = t.origin + Vector3.UP * lerpf(1.6, 1.55, _aim_k)

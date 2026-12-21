@@ -31,6 +31,7 @@ const LIST := [
 	["hikaye5", "Sayfa sayfa", "Hikâyenin ilk 5 bölümünü bitir", "@hikaye", 5],
 	["hikaye", "Kayıp Defter", "Hikâyeyi bitir", "@hikaye", 10],
 	["itfaiye", "Ateşle dans", "10 yangın söndür", "itfaiye_sondurulen", 10],
+	["havaray", "Raydaki usta", "Havarayla bir tam tur sür", "havaray_tur", 1],
 	["eser", "Koleksiyoncu", "8 kadim eserin hepsini bul", "@eser", 8],
 ]
 const TITLES := [[0, "Acemi"], [3, "Sokak Çocuğu"], [7, "Tanınan Yüz"], [12, "Şehrin Kurdu"], [17, "Efsane"], [21, "Asfalt Kralı"]]
