@@ -22,6 +22,7 @@ extends Node3D
 ##   --sea-test / --sea-shot : deniz (tekneler, yüzme, deniz turu, balık, kurtarma, sahil polisi) testi / ekran görüntüleri
 ##   --fly-test / --fly-shot : helikopter (uçuş, lisans, paraşüt, hava turu, hava ambulansı) testi / ekran görüntüleri
 ##   --perf-test [--perf-ayrinti] : kare süresi ölçümü (pencere gerekir)
+##   --monster-test / --monster-shot : ada canavarları (zombiler, gece sürüsü, ejderha, ödüller) testi / ekran görüntüleri
 ##   --land-test / --land-shot : Poyraz kıtası, adalar, feribot, dönme dolap, kaplıca, silah ustası, keşif testi / görüntüleri
 ##   --story-test / --story-shot : hikâye modu (konuşma, bölümler, seçim, kayıt) testi / ekran görüntüleri
 ##   --fire-test / --fire-shot : itfaiye (araç, su topu, yangın çağrıları) testi / ekran görüntüleri
@@ -97,6 +98,7 @@ var moto_park: MotoPark
 var sea: Sea
 var poyraz: Poyraz
 var air: Air
+var monsters: Monsters
 var story: Story
 var achievements: Achievements
 var snatch: Snatch
@@ -333,6 +335,10 @@ func _ready() -> void:
 	air.game = self
 	air.enabled = not test_mode
 	add_child(air)
+	monsters = Monsters.new()
+	monsters.game = self
+	monsters.enabled = not test_mode
+	add_child(monsters)
 	story = Story.new()
 	story.game = self
 	story.city = city
@@ -540,6 +546,11 @@ func _ready() -> void:
 		ldt.set("game", self)
 		ldt.set("shot_mode", args.has("--land-shot"))
 		add_child(ldt)
+	if args.has("--monster-test") or args.has("--monster-shot"):
+		var mst: Node = load("res://scripts/monster_test.gd").new()
+		mst.set("game", self)
+		mst.set("shot_mode", args.has("--monster-shot"))
+		add_child(mst)
 	if args.has("--fire-test") or args.has("--fire-shot"):
 		var frt: Node = load("res://scripts/fire_test.gd").new()
 		frt.set("game", self)
@@ -1167,6 +1178,7 @@ func on_gunfire(pos: Vector3, loud: float) -> void:
 	var t := current_target()
 	var d := pos.distance_to(t.global_position) if is_instance_valid(t) else 100.0
 	peds.panic(pos, 30.0)
+	monsters.gunfire(pos)
 
 
 func _on_stars_changed(n: int) -> void:
@@ -1272,7 +1284,8 @@ func _default_stats() -> Dictionary:
 		"gunluk": 0, "lastik_patlak": 0, "barikat_gecis": 0, "kacak": 0, "kacak_kazanc": 0, "heli_dusurme": 0, "balik": 0, "balik_kazanc": 0, "balik_rekor": 0.0, "deniz_tur": 0, "deniz_kurtarma": 0, "deniz_kazanc": 0, "deniz_kasa": 0, "heli_atlatma": 0, "foto": 0, "foto_cekim": 0,
 		"feribot": 0, "kaplica": 0, "dolap": 0, "usta": 0,
 		"hikaye_kazanc": 0, "itfaiye_sondurulen": 0, "itfaiye_kazanc": 0, "itfaiye_seviye": 0,
-		"parasut": 0, "hava_tur": 0, "hava_ambulans": 0, "hava_kazanc": 0}
+		"parasut": 0, "hava_tur": 0, "hava_ambulans": 0, "hava_kazanc": 0,
+		"zombi": 0, "ejderha": 0, "suru_rekor": 0, "canavar_kazanc": 0}
 
 
 ## Büyük haritadan hedef noktası (dünya x, z). Şehrin dışındaysa sınıra çekilir.
@@ -1441,6 +1454,7 @@ func capture_state() -> Dictionary:
 		"deniz": sea.get_state(),
 		"poyraz": poyraz.get_state(),
 		"hava_isleri": air.get_state(),
+		"canavar": monsters.get_state(),
 		"hikaye": story.get_state(),
 		"basarim": achievements.done.duplicate(),
 	}
@@ -1478,6 +1492,7 @@ func apply_state(d: Dictionary) -> void:
 	sea.reset()
 	poyraz.reset()
 	air.reset()
+	monsters.reset()
 	story.reset()
 	bounty.reset()
 	smuggling.reset()
@@ -1530,6 +1545,7 @@ func apply_state(d: Dictionary) -> void:
 	sea.set_state(d.get("deniz", {}))
 	poyraz.set_state(d.get("poyraz", {}))
 	air.set_state(d.get("hava_isleri", {}))
+	monsters.set_state(d.get("canavar", {}))
 	story.set_state(d.get("hikaye", {}))
 	achievements.set_state(d.get("basarim", null))
 	refresh_look()
@@ -1621,7 +1637,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, story.prompt, fire.prompt].filter(func(s: String) -> bool: return s != "")
+	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, monsters.prompt, story.prompt, fire.prompt].filter(func(s: String) -> bool: return s != "")
 	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)

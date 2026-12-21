@@ -219,6 +219,7 @@ class MapView extends Control:
 			draw_string_outline(font, sp + Vector2(8, 5), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color(0, 0, 0, 0.8))
 			draw_string(font, sp + Vector2(8, 5), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.95, 0.95, 0.9) if seen else Explore.COLOR)
 
+		game.monsters.draw_map(self, to_screen)
 		var hud := game.hud
 		for b in hud.blips:
 			var wp: Vector3 = b[0]
@@ -313,14 +314,22 @@ class MapView extends Control:
 			[Spa.COLOR, "Kaplıca"],
 			[Gunsmith.COLOR, "Silah ustası"],
 			[Explore.COLOR, "Keşfedilmemiş yer / kadim eser"],
+			[Monsters.ZOMBIE_COL, "Canavar adası / zombi"],
+			[Monsters.DRAGON_COL, "Ejderha"],
 			[Color(1.0, 1.0, 0.55), "Taksi yolcusu / hedefi"],
 			[Color(0.3, 0.5, 1.0), "Polis"],
 		]
+		# liste, mahalleler ve alttaki yardım yazısı üst üste binmesin diye satır aralığı gerekirse daralır
+		var rows := ceili(City.DISTRICTS.size() / 2.0)
+		var room := size.y - 124.0 - 21.0 - 29.0 - (rows - 1) * 18.0 - y
+		var step := clampf(room / items.size(), 10.0, 14.0)
+		var fs := mini(15, roundi(step) + 1)
+		var box := minf(12.0, step - 2.0)
 		for it in items:
-			draw_rect(Rect2(px, y - 12, 12, 12), it[0])
-			draw_rect(Rect2(px, y - 12, 12, 12), Color(0, 0, 0, 0.8), false, 1.5)
-			draw_string(font, Vector2(px + 24, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color(0.92, 0.92, 0.92))
-			y += 14.0
+			draw_rect(Rect2(px, y - box, box, box), it[0])
+			draw_rect(Rect2(px, y - box, box, box), Color(0, 0, 0, 0.8), false, 1.5)
+			draw_string(font, Vector2(px + 24, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.92, 0.92, 0.92))
+			y += step
 		y += 8.0
 		draw_string(font, Vector2(px, y), "MAHALLELER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))
 		y += 21.0

@@ -227,12 +227,13 @@ func fire(aim_point := Vector3.INF) -> void:
 	game.camera.kick(float(w.kick))
 	game.peds.panic(muzzle, 45.0)
 	game.street.scare(muzzle, 45.0)
+	game.monsters.gunfire(muzzle)
 	if kinds.any(func(k: String) -> bool: return k != "world"):
 		game.hud.hit_marker()
 	_judge(kinds)
 
 
-## Atışın suç karşılığı.
+## Atışın suç karşılığı. Ada canavarlarını vurmak suç değildir.
 func _judge(kinds: Array[String]) -> void:
 	var wanted := game.wanted
 	if kinds.has("cop_kill"):
@@ -250,7 +251,7 @@ func _judge(kinds: Array[String]) -> void:
 	if kinds.has("police_car"):
 		wanted.add_heat(0.4, "Polis aracına ateş ettin!")
 	var chasing_thief := kinds.has("thief") or (game.snatch and game.snatch.state == "chase")  # kapkaççıya ateş: suç değil
-	if wanted.stars == 0 and _crime_cd <= 0.0 and not (game.vigilante and game.vigilante.active) and not chasing_thief and wanted.police_sees_player(60.0):
+	if wanted.stars == 0 and _crime_cd <= 0.0 and not (game.vigilante and game.vigilante.active) and not chasing_thief and not game.monsters.fighting() and wanted.police_sees_player(60.0):
 		_crime_cd = 4.0
 		wanted.add_heat(1.0, "Polisin önünde ateş açtın!")
 

@@ -307,6 +307,7 @@ func _build() -> void:
 	_street_sounds(r)
 	_heli_sound(r)
 	_sea_sounds(r)
+	_monster_sounds(r)
 
 
 ## Helikopter döngüsü (4 sn): pervane vuruşları, türbin vınlaması ve hava uğultusu.
@@ -395,3 +396,61 @@ func _sea_sounds(r: RandomNumberGenerator) -> void:
 	Synth.mix(bite, Synth.bell(1320.0, 0.4, 9.0), 0, 0.6, false)
 	Synth.mix(bite, Synth.bell(1760.0, 0.32, 9.0), int(0.1 * Synth.SR), 0.6, false)
 	_add("bite", bite, 0.55)
+
+
+## Ada canavarları: zombi iniltisi ve vuruşu, ejderhanın kükremesi, alevi ve kanat sesi.
+func _monster_sounds(r: RandomNumberGenerator) -> void:
+	for k in 3:  # gırtlaktan inilti: pürüzlü alçak ses, ağız açılıp kapanır
+		var dur := 1.25 + 0.25 * k
+		var z := _growl(r, dur, 78.0 + 14.0 * k, 0.16, 0.35, 620.0 + 120.0 * k)
+		for i in z.size():
+			var u := float(i) / z.size()
+			z[i] *= pow(sin(PI * pow(u, 0.65)), 1.3) * (0.75 + 0.25 * sin(TAU * u * (3.0 + k)))
+		_add("zombie", z, 0.6)
+	var h := Synth.noise(r, 0.22, 0.6, 24.0)
+	Synth.lowpass(h, 1500.0)
+	Synth.mix(h, Synth.sine(95.0, 0.2, 20.0, -0.6), 0, 1.2, false)
+	Synth.mix(h, _growl(r, 0.2, 120.0, 0.2, 0.5, 900.0), 0, 0.4, false)
+	_add("zombie_hit", h, 0.7)
+	for k in 2:
+		var dur := 2.6 + 0.4 * k
+		var g := _growl(r, dur, 62.0 - 8.0 * k, 0.3, 0.75, 1500.0)
+		Synth.mix(g, _growl(r, dur, 187.0 - 20.0 * k, 0.12, 0.5, 2600.0), 0, 0.45, false)
+		for i in g.size():
+			var u := float(i) / g.size()
+			g[i] *= minf(u * 9.0, 1.0) * pow(1.0 - u, 0.8) * (0.8 + 0.2 * sin(TAU * u * dur * 11.0))
+		_add("dragon_roar", _slap(g, [[0.19, 0.3], [0.43, 0.2], [0.8, 0.1]]), 0.95)
+	var f := Synth.noise(r, 2.4, 0.9)  # alev uğultusu (döngü)
+	var lick := 0.0
+	for i in f.size():
+		if i % 260 == 0:
+			lick = lerpf(lick, r.randf_range(0.45, 1.0), 0.35)
+		f[i] *= lick
+	Synth.lowpass(f, 1100.0)
+	_add("dragon_fire", Synth.make_loopable(f, 0.4), 0.8, true)
+	for k in 2:
+		var w := Synth.noise(r, 0.5, 0.8)
+		Synth.lowpass(w, 420.0 + 90.0 * k)
+		for i in w.size():
+			w[i] *= pow(sin(PI * pow(float(i) / w.size(), 0.7)), 2.0)
+		_add("wing", w, 0.7)
+
+
+## Pürüzlü testere sesi: perdesi ve gücü rastgele titrer, gürültüyle karışır.
+func _growl(r: RandomNumberGenerator, dur: float, hz: float, wobble: float, breath: float, cutoff: float) -> PackedFloat32Array:
+	var b := Synth.make(dur)
+	var ph := 0.0
+	var bend := 0.0
+	var goal := 0.0
+	var amp := 1.0
+	for i in b.size():
+		var u := float(i) / b.size()
+		if i % 330 == 0:
+			goal = r.randf_range(-wobble, wobble)
+			amp = lerpf(amp, r.randf_range(0.45, 1.0), 0.6)
+		bend = lerpf(bend, goal, 0.004)
+		ph += hz * (1.0 + bend + 0.25 * sin(PI * u) - 0.2 * u) / Synth.SR
+		b[i] = ((fmod(ph, 1.0) * 2.0 - 1.0) * 0.7 + (r.randf() * 2.0 - 1.0) * breath) * amp
+	Synth.lowpass(b, cutoff)
+	Synth.lowpass(b, cutoff * 1.6)
+	return b

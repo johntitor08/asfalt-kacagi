@@ -22,7 +22,6 @@ const SWIM_FAST := 4.0
 const SWIM_IN := -0.55
 const SWIM_Y := -1.12          # yüzerken ayak hizası (baş suyun üstünde kalır)
 const CLIMB_TIME := 0.5
-const STEP := 0.26             # zıplamadan çıkılan en yüksek basamak
 var swimming := false
 
 ## Serbest düşüş ve paraşüt: havadaki helikopterden atlayınca (ya da yüksekten düşünce) başlar. Boşluk paraşütü
@@ -211,7 +210,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z = hv.z
 	if is_on_floor():
 		velocity.y = 0.0
-		_step_up(hv, delta)
+		step_up(hv, delta)
 		if controls_enabled and Input.is_action_just_pressed("handbrake"):
 			velocity.y = 6.0
 	else:
@@ -295,20 +294,6 @@ func _try_climb(dir: Vector3) -> bool:
 		_set_swimming(false)
 		return true
 	return false
-
-
-## Kaldırım gibi alçak basamağa zıplamadan çıkar.
-func _step_up(hv: Vector3, delta: float) -> void:
-	if hv.length() < 0.6 or not test_move(global_transform, hv * delta):
-		return
-	var up := Vector3.UP * STEP
-	var fwd := hv.normalized() * 0.13
-	if test_move(global_transform, up) or test_move(global_transform.translated(up), fwd):
-		return
-	var hit := KinematicCollision3D.new()
-	if not test_move(global_transform.translated(up + fwd), -up, hit) or hit.get_normal().y < 0.6:
-		return
-	global_position += up + fwd + hit.get_travel()
 
 
 # ---------------------------------------------------------------- serbest düşüş, paraşüt
