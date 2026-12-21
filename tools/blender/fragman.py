@@ -5,6 +5,7 @@ blender -b --factory-startup -P tools/blender/fragman.py -- <sahne klasörü> <m
 Sahne klasöründe ORDER'daki her sahne için sN.avi ve sN.log bulunur; log'daki "[fragman] basla K" satırı
 sahnenin videonun kaçıncı karesinde başladığını söyler.
 """
+import os
 import re
 import struct
 import sys
@@ -112,6 +113,6 @@ r.ffmpeg.audio_bitrate = 256
 r.ffmpeg.audio_mixrate = 48000
 r.ffmpeg.audio_channels = "STEREO"
 r.use_file_extension = False
-r.filepath = out
+r.filepath = os.path.abspath(out)
 bpy.ops.render.render(animation=True)
 print(f"[kurgu] bitti: {out} {t:.2f} sn")

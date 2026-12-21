@@ -1,6 +1,13 @@
 # Asfalt Kaçağı
 
-Godot 4.6 ile yapılmış, sürüş ve polis kovalamacası odaklı açık dünya prototipi.
+Godot 4.6 ile yapılmış, sürüş ve polis kovalamacası odaklı Türkçe açık dünya oyunu. Tarayıcıda ve Windows'ta ücretsiz.
+
+Araç çal, polisten kaç, yarış, helikopter uçur, yangın söndür, şehrin üstünden giden havaraya bin. On bölümlük hikâyeyi ("Kayıp Defter") oyna ya da tekneyle adalara açıl: zombiler, bir ejderha ve saklı hazineler seni bekliyor.
+
+**Online:** aynı şehir kodunu yazan arkadaşlarınla aynı şehirde sür ve sohbet et (aşağıda "Online oyun").
+
+Fragman: https://youtu.be/w4zoqBF8GK8
+
 Şehrin yerleşimi ve sesler kodla üretiliyor. Araç, silah, bina, sokak eşyası, ev eşyası ve tabela modelleri Blender'da betiklerle yapıldı (`tools/blender`); ağaçlar hazır bir low-poly paketten çevrildi; karakter modelleri Kenney'in ücretsiz (CC0) "Mini Characters" paketinden geliyor (`assets/kenney`). Ayarlardan kodla çizilen modellere de geçilebilir.
 
 ## Çalıştırma
@@ -327,8 +334,9 @@ Gamepad: RT gaz, LT fren, sol çubuk direksiyon/yürüme, sağ çubuk kamera, A 
 - `scripts/radio.gd`, `sfx.gd`, `ambience.gd`, `car_audio.gd`: radyo ve kovalamaca müziği, konumlu efektler ve ses kanalları, şehir ortamı, motor ve siren
 - `scripts/gun_model.gd`: eldeki silahların modelleri (Blender glb dosyalarını yükler, yoksa kodla çizer) ve namlu ağzı
 - `tools/blender/silahlar.py`: silah modellerini üreten Blender betiği (çıktı: `assets/models/silahlar/*.glb`)
-- `scripts/trailer.gd`: fragmanın 13 sahnesi (`--fragman=N`; `--kare` video yerine deneme kareleri, `--fragman=0` müzikleri `build/fragman` klasörüne yazar)
+- `scripts/trailer.gd`: fragman sahneleri ve kapak karesi (`--fragman=N`, kapak 28; `--kare` video yerine deneme kareleri, `--fragman=0` müzikleri `build/fragman` klasörüne yazar)
 - `tools/blender/fragman.py`: çekilen sahneleri müziğe göre kurgulayıp tek MP4 yazar (çekim adımları `trailer.gd` başında)
+- `tools/kapak.py`: kapak karesine adı ve ONLINE etiketini ekler, itch.io, fiuby, YouTube ve kişisel site boylarında yazar
 - `scripts/arsenal.gd`, `combat.gd`, `police_officer.gd`: oyuncunun silahları ve silahçı, atış/isabet/efektler, araçtan inip ateş eden polis memuru
 - `scripts/web_port.gd`, `sound_bank.gd`: web sürümü (arayüz ölçeği, ses bankasının üretimi ve okunması)
 - `scripts/quality.gd`: görüntü kalitesi kademeleri (Yüksek, Orta, Düşük, En düşük) ve kare hızına göre otomatik düşürme

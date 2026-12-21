@@ -14,9 +14,10 @@ const PAD := 10                  # sahnenin başına ve sonuna kurgu payı (kare
 const BAR := 4.0 * 60.0 / 102.0  # synthwave ölçüsü (sn)
 const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
 ## Sahne süreleri (sn); kurgudaki sıra fragman.py'dedir (14: motosiklet, 15-16: ev, 17-18: deniz, 19-20: Poyraz,
-## 21: havaray, 22-24: canavarlar ve hazine, 25: itfaiye, 26: hikâye, 27: online).
+## 21: havaray, 22-24: canavarlar ve hazine, 25: itfaiye, 26: hikâye, 27: online,
+## 28: kapak görseli, yalnızca --kare ile).
 const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2,
-	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2]
+	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0]
 
 var game: Game
 var shot := 1
@@ -1178,3 +1179,51 @@ func _shot_27() -> void:
 		var p: Vector3 = fn.call(t)
 		var u := _ease(t / 5.0)
 		_look(p + Vector3(lerpf(13.5, 10.0, u), lerpf(1.7, 4.4, u), lerpf(3.6, 4.0, u)), p + Vector3(-3.0, 1.1, -1.6), 58.0)
+
+
+## Kapak görseli: kıyıda iki oyuncunun arabası, arkada Kızıltepe ve üstünde ejderha. Yazılar sonradan eklenir.
+func _shot_28() -> void:
+	_time(17.3)
+	_fog = 0.12
+	var z := 70.0
+	var x := City.SEA_X - 9.0
+	var car := _stage(Vector3(x, 0, z))
+	var other := _car("hatch", Color(0.1, 0.42, 0.98))
+	var tag := RemotePlayer.make_label("MaviRüzgar", 1, 2.05)
+	tag.pixel_size *= 0.85
+	other.add_child(tag)
+	game.monsters.enabled = false
+	var d := game.monsters.spawn_dragon()
+	d.set_physics_process(false)
+	d.clear_flames()
+	d.state = Dragon.AV
+	d.phase = "ates"
+	d.blowing = true
+	d._flap = 0.9
+	d._yaw = 1.1
+	var prey := Node3D.new()
+	add_child(prey)
+	prey.global_position = Vector3(x + 20.0, 4.0, z - 22.0)
+	d.fire_aim = prey.global_position
+	await _wait(1.5)
+	_script(car)
+	_no_traffic()
+	_clear(Vector3(x, 0, z - 60.0), Vector3(x, 0, z + 60.0), 14.0)
+	for v: Vehicle in [car, other]:
+		var me := v == car
+		var at := Vector3(x + 1.0, _ride(v), z + 2.0) if me else Vector3(x + 6.0, _ride(v), z - 4.6)
+		v.global_transform = Transform3D(Basis.looking_at(Vector3(-1.0, 0, -0.75 if me else -0.35).normalized(), Vector3.UP), at)
+		v.apply_net({"flags": 0, "vel": Vector3.ZERO, "health": 100.0, "steer": 0.35})
+	d._stream.emitting = true
+	d._light.visible = true
+	d._light.light_energy = 7.0
+	_tick = func(_t2: float) -> void:
+		d.global_position = Vector3(x + 28.0, 10.8, z + 7.4)
+		d._t += 1.0 / FPS
+		d._pose(1.0 / FPS, prey)
+		d._flap = 0.9  # kanatlar açık dursun
+		d._apply_xf()
+		var from := d.mouth()
+		d._stream.global_transform = Transform3D(Basis.looking_at(d.fire_aim - from, Vector3.UP), from)
+		d._stream.lifetime = 0.7
+		_look(Vector3(x - 15.5, 1.15, z - 0.8), Vector3(x + 10.0, 4.6, z - 0.2), 32.0)
