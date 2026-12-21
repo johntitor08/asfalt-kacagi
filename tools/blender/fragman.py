@@ -2,7 +2,7 @@
 
 blender -b --factory-startup -P tools/blender/fragman.py -- <sahne klasörü> <müzik klasörü> <çıktı.mp4>
 
-Sahne klasöründe s1.avi..s20.avi ve s1.log..s20.log bulunur; log'daki "[fragman] basla K" satırı
+Sahne klasöründe ORDER'daki her sahne için sN.avi ve sN.log bulunur; log'daki "[fragman] basla K" satırı
 sahnenin videonun kaçıncı karesinde başladığını söyler.
 """
 import re
@@ -17,10 +17,11 @@ BAR = 4 * 60 / 102
 CBAR = 4 * 60 / 140
 TAIL = 2.0
 # [sahne, süre, sahne sesinin düzeyi] (müziğin altında kalır; kovalamaca ve rampa öne çıkar)
-ORDER = [(1, BAR * 2, 0.25), (2, BAR * 2, 0.7), (3, BAR, 0.4), (4, BAR, 0.4), (17, BAR * 2, 0.6), (5, BAR * 2, 0.7),
+ORDER = [(1, BAR * 2, 0.25), (2, BAR * 2, 0.7), (3, BAR, 0.4), (4, BAR, 0.4), (21, BAR * 2, 0.6), (5, BAR * 2, 0.7),
          (6, CBAR * 2, 0.75), (7, CBAR * 2, 0.75), (14, CBAR * 2, 0.8), (18, CBAR * 2, 0.7), (8, CBAR * 2, 0.9), (9, CBAR * 2, 1.0),
-         (10, BAR * 2, 0.9), (19, BAR * 2, 0.4), (20, BAR * 2, 0.6), (11, BAR * 2, 0.8), (15, BAR * 2, 0.6), (16, BAR * 2, 0.6),
-         (12, BAR * 2, 0.6), (13, BAR * 2 + TAIL, 0.15)]
+         (10, BAR * 2, 0.9), (11, BAR * 2, 0.8), (25, BAR * 2, 0.8), (26, BAR * 2, 0.4), (15, BAR * 2, 0.6), (17, BAR * 2, 0.6),
+         (22, CBAR * 3, 0.9), (24, CBAR * 2, 0.8), (23, CBAR * 3, 1.0),
+         (27, BAR * 2, 0.6), (13, BAR * 2 + TAIL, 0.15)]
 
 src, music, out = sys.argv[sys.argv.index("--") + 1:]
 sc = bpy.context.scene
@@ -72,17 +73,21 @@ for i, (n, dur, vol) in enumerate(ORDER):
     t += dur
 end = frame(t)
 
-# müzik: synthwave'in ilk 10 ölçüsü, kovalamaca (8 ölçülük döngü ve başından 4 ölçü), synthwave'in son 14 ölçüsü
-t1, t2, t3 = BAR * 10, BAR * 10 + CBAR * 12, BAR * 24 + CBAR * 12
-parts = [("synthwave", 0.0, 0.0, t1, 0.85), ("chase", t1, 0.0, CBAR * 8, 0.95), ("chase", t1 + CBAR * 8, 0.0, CBAR * 4, 0.95),
-         ("synthwave", t2, BAR * 2, t3 - t2, 0.9)]
+# müzik: [parça, ölçü, kaçıncı ölçüden, kaç ölçü]; canavarlar bölümünde kovalamaca müziği geri gelir
+M = [("synthwave", BAR, 0, 10, 0.85), ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 4, 0.95), ("synthwave", BAR, 2, 12, 0.9),
+     ("chase", CBAR, 0, 8, 0.95), ("synthwave", BAR, 12, 4, 0.9)]
+parts, t3 = [], 0.0
+for name, bar, skip, n, vol in M:
+    parts.append((name, t3, skip * bar, n * bar, vol))
+    t3 += n * bar
+assert abs(t3 + TAIL - t) < 0.01, f"müzik {t3 + TAIL:.2f}, görüntü {t:.2f} sn"
 for k, (name, at, skip, length, vol) in enumerate(parts):
     s = strips.new_sound(f"m{k}", f"{music}/{name}.wav", channel=5 + k % 2, frame_start=1)
     a, n = frame(at), frame(at + length) - frame(at)
     trim(s, a, round(skip * FPS), n)
-    fade(s, "volume", [(a, vol), (a + n - 3, vol), (a + n, 0.0)] if k < 3 else [(a, vol), (a + n - 1, vol)])
+    fade(s, "volume", [(a, vol), (a + n - 3, vol), (a + n, 0.0)] if k < len(parts) - 1 else [(a, vol), (a + n - 1, vol)])
 # son akor: döngünün başındaki La minör vuruş, kapanışta söner
-s = strips.new_sound("m4", f"{music}/synthwave.wav", channel=7, frame_start=1)
+s = strips.new_sound("son", f"{music}/synthwave.wav", channel=7, frame_start=1)
 a = frame(t3)
 trim(s, a, 0, end - a)
 fade(s, "volume", [(a, 0.9), (a + 12, 0.75), (end - 1, 0.0)])

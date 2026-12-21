@@ -13,9 +13,10 @@ const FPS := 60
 const PAD := 10                  # sahnenin başına ve sonuna kurgu payı (kare)
 const BAR := 4.0 * 60.0 / 102.0  # synthwave ölçüsü (sn)
 const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
-## Sahne süreleri (sn); kurgudaki sıra fragman.py'dedir (14: motosiklet, 15-16: ev, 17-18: deniz, 19-20: Poyraz).
+## Sahne süreleri (sn); kurgudaki sıra fragman.py'dedir (14: motosiklet, 15-16: ev, 17-18: deniz, 19-20: Poyraz,
+## 21: havaray, 22-24: canavarlar ve hazine, 25: itfaiye, 26: hikâye, 27: online).
 const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2,
-	BAR * 2, CBAR * 2, BAR * 2, BAR * 2]
+	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2]
 
 var game: Game
 var shot := 1
@@ -872,3 +873,308 @@ func _shot_20() -> void:
 		else:
 			var u := (q - BAR) / BAR
 			_look(Lands.SPA + Vector3(17.0 - 3.5 * u, 5.2 - 1.2 * u, 16.0 - 4.5 * u), Lands.SPA + Vector3(8.0, 1.9, -2.0), 60.0)
+
+
+# ---------------------------------------------------------------- 1.8-1.12: havaray, canavarlar, hazine, itfaiye, hikâye, online
+
+## Oyuncuyu yaya olarak p'ye koyar.
+func _on_foot(p: Vector3) -> OnFoot:
+	game.apply_state({"aracta": false, "para": 1000, "yaya_konum": p + Vector3.UP * 0.15, "silah_var": [true, true, true],
+		"silah_sarjor": [12, 30, 6], "silah_yedek": [400, 900, 90], "silah_secili": 1})
+	await _wait(0.4)
+	game.hud.visible = false
+	cam.make_current()
+	return game.walker
+
+
+func _on_isle(isle: int, x: float, z: float) -> Vector3:
+	var c: Vector3 = Isles.LIST[isle][0]
+	return Vector3(c.x + x, Isles.isle_y(isle, c.x + x, c.z + z), c.z + z)
+
+
+## Havaray: tren gökdelenlerin arasından geçer; kamera önce sokaktan, sonra yanından bakar.
+func _shot_21() -> void:
+	_time(17.3)
+	_fog = 0.45
+	var m := game.metro
+	_stage(game.city.lane_point(Vector2i(6, 3), Vector2i(7, 3), 10.0), "sedan", Color(0.9, 0.7, 0.2))
+	await _wait(3.0)
+	for i in m.trains.size():  # çekimdeki trenden başkası uzakta beklesin
+		if i > 0:
+			m.trains[i].s = m.stop_s[2 + i]
+			m.trains[i].state = "dwell"
+			m.trains[i].dwell = 99.0
+	var tr: Havaray.Train = m.trains[0]
+	tr.s = m.stop_s[0] + 215.0
+	tr.v = Havaray.V_MAX
+	tr.state = "run"
+	tr.next = 1
+	var s0 := tr.s
+	var low := m.pos(s0 + 52.0)
+	var d := m.tangent(s0 + 52.0)
+	var side := d.cross(Vector3.UP)
+	_title("HAVARAYA BİN", 0.4)
+	_tick = func(t: float) -> void:
+		var q := t - PAD / 60.0
+		var nose := m.pos(tr.s)
+		if q < BAR:
+			_look(Vector3(low.x, 1.5, low.z) + side * 7.0, nose - d * 12.0 + Vector3.UP * 1.0, 62.0)
+		else:
+			var u := (q - BAR) / BAR
+			_look(nose + side * lerpf(9.5, 11.5, u) + d * lerpf(12.0, 5.0, u) + Vector3.UP * lerpf(3.5, 6.5, u), nose - d * 14.0 + Vector3.UP * 0.5, 58.0)
+
+
+## Harabe adasında gece: sürü yaklaşırken oyuncu ateş eder.
+func _shot_22() -> void:
+	_time(23.0)
+	_fog = 0.5
+	var mon := game.monsters
+	var w := await _on_foot(_on_isle(Monsters.RUINS, -6.0, 26.0))
+	_time(23.0)
+	mon.enabled = false
+	var f := (_on_isle(Monsters.RUINS, 4.0, 4.0) - w.global_position) * Vector3(1, 0, 1)
+	f = f.normalized()
+	var r := f.cross(Vector3.UP)
+	for k in 11:
+		var p := w.global_position + f * (9.0 + 2.1 * (k % 6)) + r * (-7.0 + 1.5 * k)
+		mon.spawn_zombie(Monsters.RUINS, _on_isle(Monsters.RUINS, p.x - Isles.LIST[Monsters.RUINS][0].x, p.z - Isles.LIST[Monsters.RUINS][0].z),
+			[Zombie.WALKER, Zombie.RUNNER, Zombie.WALKER, Zombie.BRUTE][k % 4], false)
+	var lamp := OmniLight3D.new()  # ay ışığı yetmiyor: soluk dolgu
+	lamp.light_color = Color(0.55, 0.75, 1.0)
+	lamp.light_energy = 5.0
+	lamp.omni_range = 42.0
+	lamp.omni_attenuation = 0.6
+	lamp.position = w.global_position + f * 7.0 + Vector3.UP * 9.0
+	add_child(lamp)
+	await _wait(0.6)
+	_title("ADALARDA ZOMBİLER VAR", 0.2)
+	var gun := [0.0]
+	_tick = func(t: float) -> void:
+		w.health = 100.0
+		var near: Zombie = null
+		for z in mon.zombies:
+			if is_instance_valid(z) and not z.is_destroyed and (near == null or z.global_position.distance_to(w.global_position) < near.global_position.distance_to(w.global_position)):
+				near = z
+		if near and t > 0.4 and t >= float(gun[0]):
+			gun[0] = t + 0.1
+			game.arsenal.mag[1] = 30
+			game.arsenal.fire(near.global_position + Vector3.UP * 1.15)
+		var u := _ease(t / 5.0)
+		var at := w.global_position
+		_look(at - f * lerpf(3.6, 2.7, u) + r * lerpf(1.5, 1.1, u) + Vector3.UP * lerpf(2.1, 1.8, u), at + f * 8.0 + Vector3.UP * 1.0, 64.0)
+
+
+## Kızıltepe'nin ejderhası: karşına geçip ateş püskürtür.
+func _shot_23() -> void:
+	_time(17.75)
+	_fog = 0.4
+	var mon := game.monsters
+	mon.enabled = false
+	var w := await _on_foot(_on_isle(Monsters.VOLCANO, -45.0, 14.0))
+	_time(17.75)
+	mon.enabled = true
+	await _wait(1.0)
+	var d := mon.dragon
+	if not is_instance_valid(d):
+		d = mon.spawn_dragon()
+	d.wake()
+	d.passes = 1  # ilk saldırısı karşıdan olsun
+	for k in 60 * 25:
+		await get_tree().physics_frame
+		w.health = 100.0
+		if d.phase == "hazir":
+			break
+	_title("EJDERHAYLA YÜZLEŞ", 0.3)
+	var from := d.global_position
+	var out := ((from - w.global_position) * Vector3(1, 0, 1)).normalized()
+	var r := out.cross(Vector3.UP)
+	_tick = func(t: float) -> void:
+		w.health = 100.0
+		if d.phase == "ates":  # alev sahnenin sonuna dek sürsün
+			d._phase_t = minf(d._phase_t, 2.5)
+		var u := _ease(t / 5.2)
+		var at := w.global_position
+		w.face_dir(out, 1.0, 1000.0)
+		_look(at - out * lerpf(6.5, 9.0, u) + r * lerpf(3.0, 8.5, u) + Vector3.UP * lerpf(1.5, 3.4, u), at.lerp(d.global_position, 0.62) + Vector3.UP * 0.5, lerpf(50.0, 56.0, u))
+
+
+## Harabe sandığı açılır: altınlar.
+func _shot_24() -> void:
+	_time(16.6)
+	_fog = 0.5
+	var tr := game.monsters.treasure
+	game.monsters.enabled = false
+	game.monsters.set_state({})
+	var c: Vector3 = tr.spots[0]
+	var front: Vector3 = -tr._boxes[0].global_basis.z.normalized()
+	var w := await _on_foot(c + front * 1.5 + front.cross(Vector3.UP) * 0.9)
+	_time(16.6)
+	tr.freed.assign([0])
+	tr.refresh()
+	game.arsenal.current = -1
+	w.face_dir(c - w.global_position, 1.0, 1000.0)
+	_title("HAZİNEYİ BUL", 0.3)
+	var done := [false]
+	var side := front.cross(Vector3.UP)
+	_tick = func(t: float) -> void:
+		if t > 0.75 and not done[0]:
+			done[0] = true
+			tr.open(0)
+		var u := _ease(t / 4.8)
+		_look(c + front * lerpf(4.6, 2.7, u) - side * lerpf(2.6, 1.2, u) + Vector3.UP * lerpf(2.4, 1.9, u), c + Vector3.UP * lerpf(0.8, 0.5, u), 52.0)
+
+
+## İtfaiye: akşam karanlığında su topu alevleri döver.
+func _shot_25() -> void:
+	_time(19.4)
+	_fog = 0.6
+	var fire := game.fire
+	var car := _stage(game.city.lane_point(Vector2i(3, 9), Vector2i(4, 9), 20.0), "itfaiye", Color(0.8, 0.08, 0.06))
+	await _wait(1.0)
+	fire.start()
+	fire.level = 6  # daha büyük yangın
+	fire.new_call()
+	var along := fire.site_out.cross(Vector3.UP)
+	var at := fire.site + fire.site_out * 10.0
+	at.y = 0.9
+	car.place(Transform3D(Basis.looking_at(along, Vector3.UP), at))
+	_no_traffic()
+	_clear(at - along * 60.0, at + along * 60.0, 8.0)
+	await _wait(2.5)
+	car.siren_on = true
+	fire.force_spray = true
+	fire.force_aim = fire.live_flames()[0].global_position + Vector3.UP * 0.6
+	await _wait(0.6)
+	game.hud.visible = false
+	_title("YANGINLARI SÖNDÜR", 0.35)
+	_tick = func(t: float) -> void:
+		var u := _ease(t / 5.0)
+		for f in fire.live_flames():  # yangın sahnenin sonuna dek yavaş yavaş sönsün
+			f.hp = maxf(f.hp, 1.0 - 0.09 * t)
+		if not fire.live_flames().is_empty():
+			fire.force_aim = (fire.force_aim as Vector3).lerp(fire.live_flames()[0].global_position + Vector3.UP * 0.6, 0.06)
+		_look(at + fire.site_out * lerpf(9.0, 6.5, u) - along * lerpf(8.0, 3.5, u) + Vector3.UP * lerpf(2.2, 5.6, u), fire.site.lerp(at, 0.3) + Vector3.UP * 2.6, 60.0)
+
+
+## Hikâye: kişiler yan yana, sonra Nermin Usta'yla konuşma.
+func _shot_26() -> void:
+	_time(17.2)
+	_fog = 0.5
+	var st := game.story
+	st.enabled = false
+	var base := st.loc("nermin")
+	var out := ((game.city.road_projection(base) - base) * Vector3(1, 0, 1)).normalized()
+	var dir := out.cross(Vector3.UP)
+	var w := await _on_foot(base - out * 2.0)
+	_time(17.2)
+	w.visible = false
+	var line: Array[StoryNpc] = []
+	for kim: String in StoryData.PEOPLE:
+		if kim != "sen":
+			var n := StoryNpc.make(game.city, kim, base + dir * (line.size() * 1.7 - 5.1))
+			game.add_child(n)
+			n.stand(n.position, out)
+			n._visual.rotation.y = atan2(-out.x, -out.z)
+			line.append(n)
+	_no_traffic()
+	_clear(base - dir * 40.0 + out * 6.0, base + dir * 40.0 + out * 6.0, 12.0)
+	for p in game.peds.peds:
+		if is_instance_valid(p) and p.global_position.distance_to(base) < 25.0:
+			p.visible = false
+	await _wait(0.5)
+	_title("HİKÂYE MODU: KAYIP DEFTER", 0.35)
+	_tick = func(t: float) -> void:
+		var u := _ease(t / 5.0)
+		var x := lerpf(-4.6, 4.6, u)
+		for i in line.size():  # adlar üst üste binmesin: yalnızca ortadakiler
+			line[i].show_name(absf(i * 1.7 - 5.1 - x) < 1.0)
+		_look(base + dir * x + out * lerpf(4.0, 5.2, u) + Vector3.UP * 1.65, base + dir * (x * 0.8) + Vector3.UP * 1.25, 50.0)
+
+
+## Aynı süreçte ikinci bir ağ ucu: kendi MultiplayerAPI'si olan kutunun içinde "Net" adlı düğüm.
+func _endpoint(box_name: String) -> Node:
+	var box := Node.new()
+	box.name = box_name
+	get_tree().root.add_child(box)
+	get_tree().set_multiplayer(SceneMultiplayer.new(), box.get_path())
+	var n: Node = load("res://scripts/net.gd").new()
+	n.name = "Net"
+	box.add_child(n)
+	return n
+
+
+## Online: bu bilgisayardaki yerel sunucuda, uydurma adlı dört oyuncu yan yana sürer ve yazışır.
+func _shot_27() -> void:
+	_time(17.6)
+	_fog = 0.45
+	const LOCAL := "ws://127.0.0.1:17861"
+	_stage(Vector3(4 * City.BLOCK, 0, 5 * City.BLOCK))
+	var server := _endpoint("Sunucu")
+	assert(server.call("start_server", 17861) == OK)
+	Net.connect_to(LOCAL, "Kaptan", "sahil")
+	var on := game.online
+	for k in 300:
+		await get_tree().process_frame
+		if on.active:
+			break
+	var names := ["MaviRüzgar", "HızlıKedi", "Turbo06"]
+	var clients: Array[Node] = []
+	for n: String in names:
+		var c := _endpoint(n)
+		c.call("connect_to", LOCAL, n, "sahil")
+		clients.append(c)
+	for k in 400:
+		await get_tree().process_frame
+		if on.remotes.size() == names.size():
+			break
+	print("[fragman] online: %s, %d oyuncu" % [on.city_text, on.remotes.size() + 1])
+	var a := Vector3(4 * City.BLOCK + 14.0, 0, 5 * City.BLOCK + 2.2)
+	var car := _stage(a)
+	car.add_child(RemotePlayer.make_label("Kaptan", on.my_slot, 1.75))
+	await _wait(1.0)
+	_script(car)
+	_no_traffic()
+	_clear(a - Vector3(40, 0, 0), a + Vector3(180, 0, 0), 8.0)
+	game.hud.visible = false
+	on.set_process(false)  # sunucunun saati çekimin ışığını değiştirmesin; arayüzü _tick yürütür
+	_time(17.6)
+	on.log_lines.clear()
+	for c in on._log_box.get_children():
+		c.queue_free()
+	var fn := func(q: float) -> Vector3: return a + Vector3(21.0 * q, 0, 0)
+	var spec := [["hatch", Color(0.15, 0.45, 0.95), Vector3(5.0, 0, -4.4)], ["sport", Color(0.98, 0.75, 0.1), Vector3(-9.0, 0, -6.4)], ["pickup", Color(0.2, 0.75, 0.4), Vector3(-13.0, 0, 0.6)]]
+	var rps: Array = on.remotes.values()
+	for r: RemotePlayer in rps:  # konumlar film karesine göre verilsin (kayıt gerçek zamanlı değildir)
+		r.set_physics_process(false)
+	var chat := [[0.35, 0, "Sahile kadar yarış?"], [1.35, 1, "Varım, kaybeden ısmarlar!"], [2.3, 2, "Beni bekleyin"]]
+	var said := [0]
+	var place := func(t: float) -> void:
+		_drive(car, fn, t)
+		for i in rps.size():
+			var r: RemotePlayer = rps[i]
+			var kind := String(spec[i][0])
+			var off: Vector3 = spec[i][2]
+			var path := func(q: float) -> Vector3: return fn.call(q) + off + Vector3(1.4 * sin(q * 0.9 + i * 2.0), 0, 0.25 * sin(q * 1.3 + i))
+			var s := {"car": true, "type": kind, "flags": 0, "t": 0, "color": spec[i][1], "pos": path.call(t), "rot": Quaternion.IDENTITY,
+				"vel": Vector3(21, 0, 0), "steer": 0.0, "health": 100.0, "weapon": -1, "shots": 0}
+			r._ensure_body(s)
+			r._update_extras(s, r.body())
+			if not r.car.freeze:
+				r.car.set_solid(false)
+			_drive(r.car, path, t)
+	place.call(0.0)
+	await _wait(0.8)
+	place.call(0.0)
+	for r: RemotePlayer in rps:
+		r.car.reset_physics_interpolation()
+	_title("AYNI ŞEHİR KODUNU YAZ, BİRLİKTE OYNA", 1.9, 99.0, 74)
+	_tick = func(t: float) -> void:
+		place.call(t)
+		on._update_ui(1.0 / FPS)
+		if said[0] < chat.size() and t >= float(chat[said[0]][0]):
+			var e: Array = chat[said[0]]
+			clients[int(e[1])].call("send_chat", e[2])
+			said[0] += 1
+		var p: Vector3 = fn.call(t)
+		var u := _ease(t / 5.0)
+		_look(p + Vector3(lerpf(13.5, 10.0, u), lerpf(1.7, 4.4, u), lerpf(3.6, 4.0, u)), p + Vector3(-3.0, 1.1, -1.6), 58.0)
