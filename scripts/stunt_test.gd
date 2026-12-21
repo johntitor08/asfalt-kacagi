@@ -323,9 +323,20 @@ func _snatch_tests() -> void:
 	if ok:
 		th = sn.thief
 		await _wait(2.5)
-		var kind := Combat.apply({"collider": th, "position": th.global_position}, 10.0, game.walker.global_position)
+		# pompalı yakından (8 saçma x 14): durdurur ama öldürmez
+		var kind := Combat.apply({"collider": th, "position": th.global_position}, 112.0, game.walker.global_position)
+		var kinds: Array[String] = [kind]
+		game.arsenal._judge(kinds)
 		await _wait(0.2)
-		_check(kind == "thief" and sn.state == "bag" and game.wanted.stars == 0, "hirsizi vurmak durduruyor, aranma getirmiyor (%s)" % kind)
+		_check(kind == "thief" and not th.is_destroyed and sn.state == "bag" and game.wanted.stars == 0, "hirsizi vurmak durduruyor, oldurmuyor, aranma getirmiyor (%s, can %.0f)" % [kind, th.health])
+		# seri atışın devamı: yere düşmüş hırsıza gelen mermiler de suç sayılmaz
+		for k in 6:
+			kinds = [Combat.apply({"collider": th, "position": th.global_position}, 15.0, game.walker.global_position)]
+			game.arsenal._judge(kinds)
+			await _wait(0.09)
+		_check(kinds[0] == "thief" and not th.is_destroyed and game.wanted.stars == 0 and game.wanted.heat < 0.01, "seri atisin devami aranma getirmiyor (%s, isi %.2f)" % [kinds[0], game.wanted.heat])
+		await _wait(Snatch.CAUGHT_GRACE + 0.3)
+		_check(not Snatch.is_thief(th), "bir sure sonra yere dusen hirsiz yine siradan yaya")
 		if sn.state == "bag":
 			game.walker.global_position = sn.bag.global_position + Vector3(0.3, 0.3, 0)
 		await _wait(0.2)

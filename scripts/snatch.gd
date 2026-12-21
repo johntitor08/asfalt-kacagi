@@ -15,6 +15,7 @@ const RETURN_TIME := 120.0
 const ESCAPE_DIST := 150.0
 const TACKLE_DIST := 1.4
 const REWARD := 300
+const CAUGHT_GRACE := 2.5    # sn: hırsız durduktan sonra gelen mermiler (seri atışın devamı) suç sayılmaz
 const HOURS := Vector2(7.0, 23.0)
 
 var game: Game
@@ -45,7 +46,7 @@ func _me() -> Node3D:
 func _blocked() -> bool:
 	var h := game.daynight.hours
 	return game.story.active or h < HOURS.x or h > HOURS.y or game.wanted.stars > 0 or game.missions.active or game.race.active \
-		or game.vigilante.active or game.fire.active or game.bounty.active or game.smuggling.active or game.taxi.carrying or (game.cash_van and game.cash_van.state == "stopped")
+		or game.vigilante.active or game.fire.active or (game.metro and game.metro.busy()) or game.bounty.active or game.smuggling.active or game.taxi.carrying or (game.cash_van and game.cash_van.state == "stopped")
 
 
 func _physics_process(delta: float) -> void:
@@ -103,6 +104,13 @@ func start() -> bool:
 	return true
 
 
+## Kaçan ya da az önce durdurulmuş kapkaççı mı? Ona isabet suç sayılmaz ve onu öldürmez.
+static func is_thief(n: Node) -> bool:
+	if n is Pedestrian and (n as Pedestrian).thief_run:
+		return true
+	return n.has_meta("caught_until") and Engine.get_physics_frames() < int(n.get_meta("caught_until"))
+
+
 ## Kaldırım boyunca, oyuncudan uzaklaşan yön (hırsız kurbanın yanında bu yönde belirir).
 func _sidewalk_dir(p: Vector3, from: Vector3) -> Vector3:
 	var cx := (floorf(p.x / City.BLOCK) + 0.5) * City.BLOCK
@@ -133,6 +141,7 @@ func _drop() -> void:
 	var p := thief.global_position
 	thief.thief_run = false
 	thief.remove_meta("thief")
+	thief.set_meta("caught_until", Engine.get_physics_frames() + int(CAUGHT_GRACE * Engine.physics_ticks_per_second))
 	var held := thief.get_node_or_null("canta")
 	if held:
 		held.queue_free()

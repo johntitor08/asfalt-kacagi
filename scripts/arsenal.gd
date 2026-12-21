@@ -247,7 +247,8 @@ func _judge(kinds: Array[String]) -> void:
 		wanted.add_heat(0.5, "Bir sivili vurdun!")
 	if kinds.has("police_car"):
 		wanted.add_heat(0.4, "Polis aracına ateş ettin!")
-	if wanted.stars == 0 and _crime_cd <= 0.0 and not (game.vigilante and game.vigilante.active) and wanted.police_sees_player(60.0):
+	var chasing_thief := kinds.has("thief") or (game.snatch and game.snatch.state == "chase")  # kapkaççıya ateş: suç değil
+	if wanted.stars == 0 and _crime_cd <= 0.0 and not (game.vigilante and game.vigilante.active) and not chasing_thief and wanted.police_sees_player(60.0):
 		_crime_cd = 4.0
 		wanted.add_heat(1.0, "Polisin önünde ateş açtın!")
 

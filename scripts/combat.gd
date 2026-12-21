@@ -32,9 +32,10 @@ static func apply(hit: Dictionary, dmg: float, from: Vector3) -> String:
 	if c is OnFoot:
 		(c as Humanoid).take_hit(dmg, from)
 		return "player"
-	if c is Pedestrian and (c as Pedestrian).thief_run:  # kapkaççı: durdurmak suç değil, öldürmek suç
-		(c as Humanoid).take_hit(dmg, from)
-		return "ped" if (c as Humanoid).is_destroyed else "thief"
+	if c is Pedestrian and Snatch.is_thief(c as Node):  # kapkaççı: durdurmak suç değil; durduran atış onu öldürmez
+		var h := c as Humanoid
+		h.take_hit(minf(dmg, maxf(h.health - 1.0, 0.0)), from)
+		return "thief"
 	if c is Humanoid:
 		(c as Humanoid).take_hit(dmg, from)
 		return "ped"
