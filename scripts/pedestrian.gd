@@ -25,6 +25,8 @@ var _corner := 0
 var _step := 1
 var _speed := 1.5
 var _flee_t := 0.0
+var _dodge := Vector3.ZERO     # kaçarken önüne çıkan engelin yanından dolaşma yönü
+var _dodge_t := 0.0
 var _flee_from := Vector3.ZERO
 var _scan := 0.0
 var _far := false         # oyuncudan uzakta: çarpışma hesabı yapılmadan yürür
@@ -253,10 +255,20 @@ func _thief_move(delta: float) -> void:
 	var dir := _goal - me
 	dir.y = 0.0
 	dir = dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
+	if _dodge_t > 0.0:
+		_dodge_t -= delta
+		dir = (dir * 0.5 + _dodge).normalized()
 	velocity.x = dir.x * speed
 	velocity.z = dir.z * speed
 	velocity.y = -0.5 if is_on_floor() else velocity.y - GRAVITY * delta
 	move_and_slide()
+	if is_on_wall() and _dodge_t <= 0.0:
+		var n := get_wall_normal()
+		if n.dot(dir) < -0.6:  # direğe, ağaca, tezgâha karşıdan çarptı: yakın olan yanından dolaş
+			_dodge = n.cross(Vector3.UP).normalized()
+			if _dodge.dot(dir) < 0.0:
+				_dodge = -_dodge
+			_dodge_t = 0.25
 	face_dir(dir, delta)
 	animate(delta, speed)
 	if get_real_velocity().length() < 1.0:
