@@ -208,8 +208,8 @@ func _photo() -> void:
 	var man := game.rage.man
 	var cam := Camera3D.new()
 	add_child(cam)
-	var side := man.global_position + Vector3(-3.4, 2.0, 0) - man.facing() * 3.6
-	cam.look_at_from_position(side, man.global_position + Vector3.UP * 1.2 + man.facing() * 2.0)
+	var side := man.facing().cross(Vector3.UP)
+	cam.look_at_from_position(man.global_position + side * 4.2 + man.facing() * 2.6 + Vector3.UP * 2.0, man.global_position + Vector3.UP * 1.3 - man.facing() * 0.4)
 	cam.fov = 60.0
 	cam.current = true
 	for k in 3:
@@ -218,4 +218,4 @@ func _photo() -> void:
 		get_viewport().get_texture().get_image().save_png(ProjectSettings.globalize_path("res://rage_shot_%d.png" % k))
 	cam.current = false
 	cam.queue_free()
-	game.camera.current = true
+	game.camera._cam.make_current()
