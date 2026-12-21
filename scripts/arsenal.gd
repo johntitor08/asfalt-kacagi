@@ -211,7 +211,9 @@ func fire(aim_point := Vector3.INF) -> void:
 			var kind := Combat.apply(hit, float(w.dmg) * game.poyraz.smith.mult(current), muzzle)
 			Combat.impact(fx, stop, kind)
 			if kind == "cop" or kind == "ped":
-				if was_alive and victim.is_destroyed:
+				if not was_alive:
+					kind = "dead"  # yerde yatan ölüye isabet yeni suç değil
+				elif victim.is_destroyed:
 					kind += "_kill"
 				victims.append(victim)
 			kinds.append(kind)

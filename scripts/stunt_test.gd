@@ -447,6 +447,7 @@ func _snatch_real(spot: Vector3) -> void:
 		game.walker.reset_physics_interpolation()
 		await _wait(0.05)
 		var shots: int = [3, 14, 2][wi]
+		_clear_street()  # iz toplanırken yeni sokak sahnesi kurulmuş olabilir
 		for k in shots:  # hırsız düştükten sonra da ateş sürer (seri atışın devamı)
 			if is_instance_valid(th):
 				game.arsenal.fire(th.global_position + Vector3.UP * 1.1)
@@ -468,7 +469,9 @@ func _snatch_real(spot: Vector3) -> void:
 		game.wanted.reset()
 		others[0] = 0
 		sn.last_end = ""
-		await _in_car("sedan", Transform3D(Basis.IDENTITY, spot + Vector3(0, 0.8, 0)))
+		_ram_kmh = 0
+		# her deneme başka blokta: bir sokakta düz ve direksiz yer çıkmayabilir
+		await _in_car("sedan", Transform3D(Basis.IDENTITY, spot + Vector3([0, 1, 0, -1, 0][n], 0, [0, 0, 1, 0, -1][n]) * City.BLOCK + Vector3(0, 0.8, 0)))
 		if not await _start_event():
 			_check(false, "surus: kapkac basladi")
 			break
@@ -477,6 +480,7 @@ func _snatch_real(spot: Vector3) -> void:
 		kmh = _ram_kmh
 		if hit and others[0] == 0:
 			break
+		print("[akro] surus denemesi %d olmadi: carpti %s, %d km/s, baska yaya %d, %s %s" % [n, hit, kmh, others[0], sn.state, sn.last_end])
 		sn.end("test", "test")
 		game.peds._timer = 0.0
 		await _wait(0.2)
@@ -509,6 +513,7 @@ func _ram(th: Pedestrian) -> bool:
 			break
 	if not found:
 		return false
+	_clear_street()
 	dir = dir.normalized()
 	var car := game.player
 	car.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP), back + Vector3.UP * 0.9)
@@ -624,10 +629,14 @@ func _snatch_foot(spot: Vector3, what: String, enerji: float) -> void:
 
 func _start_event() -> bool:
 	var sn := game.snatch
-	for k in 40:
+	for k in 160:  # kurban 20-60 m uzakta olmalı; sokak boşaltıldıysa yayaların gelmesi sürebilir
 		if sn.state == "chase":
 			return true
 		if sn.state == "idle" and sn.start():
 			return true
 		await _wait(0.25)
+	var m := game.current_target().global_position
+	print("[akro] kapkac baslamadi: olay %s, oyun %s, oyuncu %s, yonetici %s, bekleme %.1f, yaya uzakliklari %s" % [sn.state, game.game_state, m.snappedf(1.0),
+		game.peds.player.global_position.snappedf(1.0) if is_instance_valid(game.peds.player) else "yok", game.peds._timer,
+		game.peds.peds.map(func(p: Pedestrian) -> String: return "%.0f%s%s" % [p.global_position.distance_to(m), "d" if p.is_down else "", "h" if p.hailing or p.walk_to != Vector3.INF else ""])])
 	return false

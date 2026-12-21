@@ -22,6 +22,32 @@ func _wait(t: float) -> void:
 	await get_tree().create_timer(t).timeout
 
 
+## Yerde yatan ölüye ateş etmek yeni suç değildir: ısı artmaz.
+func _corpse(what: String, h: Humanoid) -> void:
+	var a := game.arsenal
+	var hits := 0
+	var up := 0.0
+	a.current = 0
+	var home := game.walker.global_position
+	h.global_position = home + Vector3(0, 60, -3)  # havada: araya başka memur, araç ya da duvar girmesin
+	game.walker.global_position = home + Vector3(0, 60, 0)
+	for k in 3:  # yeni yerleri fizik dünyasına işlensin
+		await get_tree().physics_frame
+	game.walker.face_dir(h.global_position - game.walker.global_position, 1.0, 1000.0)
+	for k in 3:
+		var from := game.walker.muzzle_pos()
+		var hit := Combat.ray(game.get_world_3d(), from, from + (_chest(h) - from) * 1.5, [game.walker.get_rid()])
+		if hit.get("collider") == h:
+			hits += 1
+		a.mag[a.current] = 5
+		var heat := game.wanted.heat
+		a.fire(_chest(h))
+		up += game.wanted.heat - heat
+	game.walker.global_position = home
+	game.walker.velocity = Vector3.ZERO
+	print("[ctest] %s olu %s: %d isabet, isi +%.2f" % ["OK  " if h.is_destroyed and hits > 0 and up < 0.001 else "HATA", what, hits, up])
+
+
 func _chest(h: Node3D) -> Vector3:
 	return h.global_position + Vector3.UP * 1.2
 
@@ -67,6 +93,8 @@ func _run() -> void:
 		await _wait(0.3)
 	print("[ctest] sivil: can=%d olu=%s yildiz=%d mermi=%d" % [roundi(p.health), p.is_destroyed, game.wanted.stars, a.mag[0]])
 
+	await _corpse("sivil", p)
+
 	# 2) 2 yıldız: polis gelip insin, ateş etsin
 	game.wanted.add_heat(4.0 - game.wanted.heat, "")
 	var hp_before := w.health
@@ -91,6 +119,11 @@ func _run() -> void:
 			a.fire(_chest(o))
 			await _wait(0.9)
 		print("[ctest] memur: olu=%s isi %.1f -> %.1f yildiz=%d pompali_mermi=%d" % [o.is_destroyed, heat0, game.wanted.heat, game.wanted.stars, a.mag[2]])
+		if not o.is_destroyed:
+			o.take_hit(1000.0, w.global_position)
+		await _corpse("memur", o)
+	else:
+		print("[ctest] HATA memur bulunamadi")
 
 	# 4) Silahçı
 	game.wanted.clear("")
