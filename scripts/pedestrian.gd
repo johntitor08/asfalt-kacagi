@@ -33,8 +33,12 @@ var _dead_t := 0.0
 var _stuck_t := 0.0
 # Kapkaççı: çaldığı çantayla, kovalayandan (chaser) uzaklaşacak şekilde köşeden köşeye koşar.
 const THIEF_SPEED := 6.0
+const THIEF_VS_RUN := 0.85   # yaya kovalayanın koşu hızına göre: yorgun oyuncu da yetişebilsin
+const THIEF_TIRE := Vector2(12.0, 35.0)  # sn: yaya kovalanan kapkaççı bu arada yorulur
+const THIEF_TIRED := 0.7
 var thief_run := false
 var chaser: Node3D
+var _run_t := 0.0
 var _goal := Vector3.INF
 var _prev_goal := Vector3.INF
 
@@ -230,19 +234,31 @@ func release_passenger() -> void:
 	_resnap()
 
 
+## Kaçanın hızı. Kapkaççı ("thief" işaretli) yaya kovalanırken kovalayanın koşu hızından hep biraz
+## yavaştır ve koştukça yorulur; ödül avı ve hikâye kaçakları hep THIEF_SPEED ile koşar.
+func thief_speed() -> float:
+	if not (has_meta("thief") and is_instance_valid(chaser) and chaser is OnFoot):
+		return THIEF_SPEED
+	var tired := lerpf(1.0, THIEF_TIRED, clampf(inverse_lerp(THIEF_TIRE.x, THIEF_TIRE.y, _run_t), 0.0, 1.0))
+	return minf(THIEF_SPEED, OnFoot.RUN * (chaser as OnFoot).run_k * THIEF_VS_RUN) * tired
+
+
 func _thief_move(delta: float) -> void:
 	var me := global_position
+	if is_instance_valid(chaser) and chaser is OnFoot:
+		_run_t += delta
+	var speed := thief_speed()
 	if _goal == Vector3.INF or Vector2(_goal.x - me.x, _goal.z - me.z).length() < 1.0:
 		_pick_goal()
 	var dir := _goal - me
 	dir.y = 0.0
 	dir = dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
-	velocity.x = dir.x * THIEF_SPEED
-	velocity.z = dir.z * THIEF_SPEED
+	velocity.x = dir.x * speed
+	velocity.z = dir.z * speed
 	velocity.y = -0.5 if is_on_floor() else velocity.y - GRAVITY * delta
 	move_and_slide()
 	face_dir(dir, delta)
-	animate(delta, THIEF_SPEED)
+	animate(delta, speed)
 	if get_real_velocity().length() < 1.0:
 		_stuck_t += delta
 		if _stuck_t > 0.8:  # bir şeye takıldı: başka köşeye yönel
