@@ -11,6 +11,7 @@ var next_node: Vector2i
 var cruise_speed := 11.0
 var stuck_limit := 3.0
 var wants_despawn := false
+var held := false            # sürücü dışarıda ya da inmek üzere (RoadRage): araç frenli bekler
 
 var _rng := RandomNumberGenerator.new()
 var _stuck := 0.0
@@ -35,6 +36,11 @@ func _ready() -> void:
 func _physics_process(delta: float) -> void:
 	if car.is_destroyed:
 		car.throttle = 0.0
+		return
+	if held:
+		car.throttle = 0.0
+		car.steer_input = 0.0
+		car.handbrake = true
 		return
 	_drive_lane(delta, cruise_speed * Weather.ai_speed())
 

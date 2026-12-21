@@ -2,7 +2,7 @@ class_name Gangster
 extends Humanoid
 ## Ödül avındaki silahlı koruma. Önce nöbet yerinde bekler; oyuncu yaklaşıp görünürse, biri vurulursa
 ## ya da yakında silah atılırsa (hostile) oyuncuya ateş eder, uzaktaysa yaklaşır, görmüyorsa son görüldüğü
-## yere gider. Onu vurmak ya da ezmek aranma getirmez (Combat "gang" der).
+## yere gider. Öfkeli sürücü (RoadRage) de budur. Onu vurmak ya da ezmek aranma getirmez (Combat "gang" der).
 
 signal alerted
 
@@ -19,6 +19,9 @@ var accuracy := 0.6
 var sees_target := false
 var dist_to_target := INF
 var wants_despawn := false
+var returning := false        # post'a koşar, oyuncuyla ilgilenmez (vurulursa yeniden saldırır)
+var look_from: HumanModel     # doluysa görünüm buradan (araçtaki sürücü)
+var own_car: Vehicle          # siper aldığı kendi aracı; mermileri ona çarpmaz
 
 var _los_t := 0.0
 var _fire_cd := 1.0
@@ -37,6 +40,9 @@ func _ready() -> void:
 
 ## Koyu ceket, kısa saç ya da kel; hazır modellerden işçi olmayan bir erkek.
 func _customize_look(m: HumanModel) -> void:
+	if is_instance_valid(look_from):
+		m.copy_look(look_from)
+		return
 	m.hair_style = [HumanModel.HAIR_SHORT, HumanModel.HAIR_BALD][randi() % 2]
 	m.hair_color = [Color(0.06, 0.05, 0.04), Color(0.2, 0.13, 0.07)][randi() % 2]
 	m.kenney_id = ["character-male-a", "character-male-b", "character-male-f"][randi() % 3]
@@ -48,6 +54,7 @@ func alert() -> void:
 	if hostile or is_destroyed:
 		return
 	hostile = true
+	returning = false
 	alerted.emit()
 
 
@@ -82,7 +89,7 @@ func _physics_process(delta: float) -> void:
 			sees_target = _check_los()
 		if sees_target:
 			_last_seen = target.global_position
-			if not hostile and dist_to_target < SPOT_RANGE:
+			if not hostile and not returning and dist_to_target < SPOT_RANGE:
 				alert()
 	else:
 		sees_target = false
@@ -93,7 +100,7 @@ func _physics_process(delta: float) -> void:
 		to_post.y = 0.0
 		if to_post.length() > 1.0:
 			dir = to_post.normalized()
-			spd = 2.0
+			spd = RUN if returning else 2.0
 	else:
 		var to := target.global_position - global_position
 		to.y = 0.0
@@ -141,4 +148,6 @@ func _shoot() -> void:
 	var tv := TargetUtil.velocity(target).length()
 	var chance := clampf(accuracy - dist_to_target * 0.012 - tv * 0.03, 0.08, accuracy)
 	var ex: Array[RID] = [get_rid()]
+	if is_instance_valid(own_car):
+		ex.append(own_car.get_rid())
 	Combat.npc_shot(self, muzzle_pos(), target, chance, DAMAGE, ex)

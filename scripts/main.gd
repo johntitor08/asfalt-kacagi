@@ -14,6 +14,7 @@ extends Node3D
 ##   --biz-test / --biz-shot : işletmeler, Liman ihracatı ve kayıp kasetler testi / ekran görüntüleri
 ##   --side-test / --side-shot : modifiye atölyesi, para nakil aracı ve kanunsuz görevleri testi / ekran görüntüleri
 ##   --stunt-test / --stunt-shot : atlama rampaları, drift puanı ve kapkaç olayı testi / ekran görüntüleri
+##   --rage-test / --rage-shot : çarpışınca inip ateş eden öfkeli sürücü testi / ekran görüntüsü
 ##   --hunt-test / --hunt-shot : hız kameraları, günlük görevler ve ödül avı testi / ekran görüntüleri
 ##   --road-test / --road-shot : polis barikatı, çivili şerit, gece kaçakçılığı ve fotoğraf avı testi / ekran görüntüleri
 ##   --street-test / --street-shot : sokak hayatı (satıcılar, müzisyenler, hayvanlar, bardak oyunu) testi / ekran görüntüleri
@@ -105,6 +106,7 @@ var story: Story
 var achievements: Achievements
 var snatch: Snatch
 var bounty: Bounty
+var rage: RoadRage
 var cameras: SpeedCameras
 var daily: DailyChallenges
 var roadblocks: Roadblocks
@@ -357,6 +359,10 @@ func _ready() -> void:
 	bounty.game = self
 	bounty.city = city
 	add_child(bounty)
+	rage = RoadRage.new()
+	rage.game = self
+	rage.enabled = not test_mode  # testlerde trafik kazası çatışmaya dönmesin
+	add_child(rage)
 	cameras = SpeedCameras.new()
 	cameras.game = self
 	cameras.city = city
@@ -512,6 +518,11 @@ func _ready() -> void:
 		stt.set("game", self)
 		stt.set("shot_mode", args.has("--stunt-shot"))
 		add_child(stt)
+	if args.has("--rage-test") or args.has("--rage-shot"):
+		var rgt: Node = load("res://scripts/rage_test.gd").new()
+		rgt.set("game", self)
+		rgt.set("shot_mode", args.has("--rage-shot"))
+		add_child(rgt)
 	if args.has("--hunt-test") or args.has("--hunt-shot"):
 		var ht: Node = load("res://scripts/hunt_test.gd").new()
 		ht.set("game", self)
@@ -1044,11 +1055,13 @@ func _try_enter() -> bool:
 	if car.ai:
 		stats["calinan"] += 1
 		var was_police := car.is_police
+		var driver_out := rage.car_taken(car)
 		_strip_ai(car)
 		if was_police:
 			wanted.add_heat(2.0, "Polis aracı çaldın!")
 		else:
-			peds.spawn_fleeing(_exit_point(car) + car.global_basis.z * 1.4, car.global_position)
+			if not driver_out:
+				peds.spawn_fleeing(_exit_point(car) + car.global_basis.z * 1.4, car.global_position)
 			if wanted.police_sees_player(60.0):
 				wanted.add_heat(1.0, "Polisin gözü önünde araba çaldın!")
 			else:
@@ -1159,6 +1172,7 @@ func _on_player_crashed(other: Node, impact: float) -> void:
 	var v := other as Vehicle
 	if v == null or v.remote:
 		return
+	rage.on_crash(v, impact)
 	var now := Time.get_ticks_msec() / 1000.0
 	if v.is_police and v.ai != null and impact > 3.0 and now - _last_police_hit > 4.0:
 		_last_police_hit = now
@@ -1174,9 +1188,10 @@ func _on_pedestrian_hit(by: Vehicle, speed: float) -> void:
 		wanted.add_heat(0.5, "Yayaya çarptın!")
 
 
-func _on_walker_knocked(_by: Vehicle, speed: float) -> void:
+func _on_walker_knocked(by: Vehicle, speed: float) -> void:
 	audio.crash(speed)
 	camera.add_shake(0.8)
+	rage.on_crash(by, speed)
 
 
 func _on_walker_hurt(amount: float) -> void:
@@ -1507,6 +1522,7 @@ func apply_state(d: Dictionary) -> void:
 	monsters.reset()
 	story.reset()
 	bounty.reset()
+	rage.reset()
 	smuggling.reset()
 	street.reset()
 	roadblocks.reset()

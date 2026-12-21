@@ -403,6 +403,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.moto_park.blips())
 		blips.append_array(game.cameras.blips())
 		blips.append_array(game.bounty.blips())
+		blips.append_array(game.rage.blips())
 		blips.append_array(game.smuggling.blips())
 		blips.append_array(game.roadblocks.blips())
 		blips.append_array(game.heli.blips())
