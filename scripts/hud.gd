@@ -358,8 +358,8 @@ func _process(delta: float) -> void:
 				job = game.air.job()
 			elif game.taxi.active:
 				job = game.taxi
-			elif game.monsters.active:
-				job = game.monsters
+			elif game.monsters.job() != null:
+				job = game.monsters.job()
 		_objective.visible = job.active
 		_objective.text = job.objective
 		_timer.visible = job.active and job.time_left >= 0.0

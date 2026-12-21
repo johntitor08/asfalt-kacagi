@@ -316,6 +316,7 @@ class MapView extends Control:
 			[Explore.COLOR, "Keşfedilmemiş yer / kadim eser"],
 			[Monsters.ZOMBIE_COL, "Canavar adası / zombi"],
 			[Monsters.DRAGON_COL, "Ejderha"],
+			[Treasure.COLOR, "Ada hazinesi"],
 			[Color(1.0, 1.0, 0.55), "Taksi yolcusu / hedefi"],
 			[Color(0.3, 0.5, 1.0), "Polis"],
 		]

@@ -5,6 +5,7 @@ extends Node3D
 ##    kalabalıklaşan dalgalar. Her dalga para, mermi ve can verir; adadan ayrılınca, ölünce ya da şafakta biter.
 ##  - Fener Adası: yalnızca geceleri birkaç zombi.
 ##  - Kızıltepe: Korkanat adlı ejderha (Dragon). Yuvasındaki altınlar E ile alınır, ama uyanır.
+##  - Üç adada birer hazine sandığı (Treasure).
 ## Canavar vurmak suç değildir. Hikâye, deniz ve hava işleri ile feribot sürerken canavarlar oyuncuya ilişmez.
 ## Online oyunda herkes kendi canavarlarını görür.
 
@@ -35,6 +36,7 @@ var game: Game
 var enabled := true            # false (testler): kendiliğinden canavar doğmaz
 var zombies: Array[Zombie] = []
 var dragon: Dragon
+var treasure: Treasure
 var nest := Vector3.ZERO
 var gold_spot := Vector3.ZERO
 var graves: Array[Vector3] = []
@@ -135,6 +137,11 @@ func _build_nest() -> void:
 	cs.position.y = -4.5
 	body.add_child(cs)
 	add_child(body)
+	treasure = Treasure.new()
+	treasure.game = game
+	treasure.monsters = self
+	add_child(treasure)
+	treasure.build(root.transform)
 
 
 ## Harabe Adası'nın güney yamacındaki eski mezarlık.
@@ -245,9 +252,16 @@ func crowd_push(z: Zombie) -> Vector3:
 	return v
 
 
+## HUD'un görev satırı: gece sürüsü ya da hazinenin bekçileri (yoksa null).
+func job() -> Node:
+	if active:
+		return self
+	return treasure if treasure.active else null
+
+
 ## Yakında savaş var mı? (Polis "önümde ateş açtın" demesin.)
 func fighting() -> bool:
-	return active or _clock - _hit_t < 6.0 or (is_instance_valid(dragon) and dragon.hunting())
+	return job() != null or _clock - _hit_t < 6.0 or (is_instance_valid(dragon) and dragon.hunting())
 
 
 ## Silah sesi: zombiler gelir, ejderha uyanır.
@@ -320,7 +334,8 @@ func on_dragon_killed() -> void:
 	_earn(pay)
 	dragon_t = game.play_time + DRAGON_BACK
 	game.hud.flash_big("EJDERHA DÜŞTÜ", Color(1.0, 0.72, 0.25), 3.5)
-	game.hud.show_message("Korkanat'ı yendin: +%s" % Economy.fmt(pay))
+	var key := "" if treasure.opened.has(Treasure.NEST_BOX) else "  Boynundaki anahtar, yuvasındaki sandığı açar."
+	game.hud.show_message("Korkanat'ı yendin: +%s%s" % [Economy.fmt(pay), key])
 	Sfx.play("mission_pass")
 	print("[canavar] ejderha dustu: +%d" % pay)
 
@@ -343,6 +358,9 @@ func _physics_process(delta: float) -> void:
 	prompt = ""
 	_sweep()
 	_nest(delta)
+	treasure.update(delta)
+	if prompt == "":
+		prompt = treasure.prompt
 	if is_instance_valid(dragon) and dragon.state == Dragon.OLU and dragon.landed_t > 17.0:
 		dragon.queue_free()
 		dragon = null
@@ -359,7 +377,7 @@ func _physics_process(delta: float) -> void:
 	_populate(delta, t.global_position)
 	_dragon_near(t.global_position)
 	_hints(delta, t.global_position)
-	if not active:
+	if job() == null:
 		_try_waves(delta)
 
 
@@ -415,7 +433,7 @@ func _populate(delta: float, me: Vector3) -> void:
 		var n := living(isle)
 		if n > want:  # gün ağardı: boşta gezenler toprağa döner
 			for z in zombies:
-				if n > want and is_instance_valid(z) and z.isle == isle and z.alive() and not z.alerted and z.global_position.distance_to(me) > 25.0:
+				if n > want and is_instance_valid(z) and z.isle == isle and z.alive() and not z.alerted and not z.in_wave and z.global_position.distance_to(me) > 25.0:
 					z.wants_despawn = true
 					n -= 1
 		elif n < want and d < NEAR and (_fill_t <= 0.0 or d > float(Isles.LIST[isle][1]) + 45.0) and not quiet():
@@ -460,6 +478,7 @@ func _try_waves(delta: float) -> void:
 
 
 func start_waves() -> void:
+	treasure.give_up(false)
 	active = true
 	wave = 0
 	cleared = 0
@@ -605,13 +624,13 @@ func take_gold() -> void:
 func _hints(delta: float, me: Vector3) -> void:
 	_far_t -= delta
 	var c: Vector3 = Isles.LIST[RUINS][0]
-	var near := _prey != null and not active
+	var near := _prey != null and job() == null
 	if near and me.distance_to(c) < 95.0:
 		if not told.has("harabe"):
-			_tell("harabe", "Harabe Adası: mezarlıktan ölüler kalkıyor. Gece kalırsan sürü gelir!")
+			_tell("harabe", "Harabe Adası: mezarlıktan ölüler kalkıyor, tapınağın ardında mühürlü bir sandık var. Gece kalırsan sürü gelir!")
 	elif near and me.distance_to(nest) < 130.0 and is_instance_valid(dragon):
 		if not told.has("kizil"):
-			_tell("kizil", "Kızıltepe, Korkanat'ın yuvası. Gündüz uyur: yavaş yürürsen uyanmaz.")
+			_tell("kizil", "Kızıltepe, Korkanat'ın yuvası. Gündüz uyur: yavaş yürürsen uyanmaz. Hazine sandığının anahtarı boynunda.")
 	if _far_t > 0.0:
 		return
 	_far_t = randf_range(9.0, 18.0)
@@ -640,6 +659,7 @@ func blips() -> Array:
 	for z in zombies:
 		if is_instance_valid(z) and z.alive() and z.global_position.distance_to(me) < 220.0:
 			out.append([z.global_position, ZOMBIE_COL, 6.0 if z.kind == Zombie.BRUTE else 4.0, false])
+	out.append_array(treasure.blips())
 	return out
 
 
@@ -661,18 +681,20 @@ func draw_map(v: Control, to_screen: Callable) -> void:
 	for s: float in [-1.0, 1.0]:  # iki kanat
 		v.draw_colored_polygon(PackedVector2Array([n + Vector2(0, -2), n + Vector2(s * 8, -5), n + Vector2(s * 6, 2), n + Vector2(s * 3, 1)]), dc)
 	v.draw_colored_polygon(PackedVector2Array([n + Vector2(-1.8, -5), n + Vector2(1.8, -5), n + Vector2(0, 7)]), dc)
+	treasure.draw_map(v, to_screen)
 
 
 # ---------------------------------------------------------------- kayıt
 
 func get_state() -> Dictionary:
-	return {"altin": gold_t, "ejderha": dragon_t, "soylendi": told.duplicate()}
+	return {"altin": gold_t, "ejderha": dragon_t, "soylendi": told.duplicate(), "hazine": treasure.get_state()}
 
 
 func set_state(d: Dictionary) -> void:
 	gold_t = float(d.get("altin", 0.0))
 	dragon_t = float(d.get("ejderha", 0.0))
 	told = (d.get("soylendi", []) as Array).duplicate()
+	treasure.set_state(d.get("hazine", {}))
 
 
 func reset() -> void:
@@ -689,6 +711,7 @@ func reset() -> void:
 		if is_instance_valid(z):
 			z.queue_free()
 	zombies.clear()
+	treasure.reset()
 	if is_instance_valid(dragon):
 		dragon.queue_free()
 	dragon = null

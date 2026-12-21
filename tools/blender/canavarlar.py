@@ -42,6 +42,9 @@ A.PALETTE[:] = [
     ("Yosun", (0.31, 0.40, 0.22)),
     ("Toprak", (0.25, 0.19, 0.13)),
     ("ToprakKoyu", (0.16, 0.12, 0.09)),
+    ("Ahsap", (0.44, 0.27, 0.13)),
+    ("AhsapKoyu", (0.32, 0.19, 0.09)),
+    ("Demir", (0.21, 0.22, 0.25)),
 ]
 A.INDEX.clear()
 A.INDEX.update({n: i for i, (n, _) in enumerate(A.PALETTE)})
@@ -366,6 +369,66 @@ def grave_3():  # açılmış mezar: çukur, yana kaymış kapak
     return p
 
 
+def chest():
+    """Hazine sandığı: tabanı y = 0, önü -Z. Kapak ("kapak") arka üst kenardan döner, içi ("hazine") ayrı düğümdür."""
+    r = random.Random(11)
+    w, h, d = 1.3, 0.56, 0.82
+    p = Part()
+    for k in range(4):  # yatay tahtalar: ön, arka
+        for z in (-d / 2 + 0.03, d / 2 - 0.03):
+            p.box((0, 0.07 + k * 0.14, z), (w - 0.04, 0.13, 0.06), "Ahsap" if k % 2 else "AhsapKoyu")
+        for x in (-w / 2 + 0.03, w / 2 - 0.03):
+            p.box((x, 0.07 + k * 0.14, 0), (0.06, 0.13, d - 0.04), "AhsapKoyu" if k % 2 else "Ahsap")
+    p.box((0, 0.03, 0), (w - 0.06, 0.06, d - 0.06), "AhsapKoyu")
+    for x in (-w / 2, w / 2):  # demir köşeler
+        for z in (-d / 2, d / 2):
+            p.box((x * 0.985, h / 2, z * 0.98), (0.1, h + 0.03, 0.1), "Demir")
+    for x in (-0.34, 0.34):
+        p.box((x, h / 2, -d / 2), (0.09, h + 0.02, 0.03), "Demir")
+    for s in (-1, 1):  # kulplar
+        p.box((s * (w / 2 + 0.05), 0.36, 0), (0.06, 0.05, 0.3), "Altin")
+    base = p.node("sandik", (0, 0, 0))
+
+    g = Part()
+    g.blob((0, 0.36, 0), (0.56, 0.24, 0.33), "Altin", 11, 5, 0.1, r)
+    for k in range(26):
+        a, q = r.uniform(0, math.tau), r.uniform(0.1, 0.9)
+        g.box((0.48 * q * math.cos(a), 0.6 - 0.16 * q, 0.27 * q * math.sin(a)), (0.12, 0.03, 0.12), "Altin", rx=r.uniform(-0.6, 0.6))
+    g.blob((-0.22, 0.6, -0.08), (0.08, 0.09, 0.08), "PulAcik", 6, 3)  # yakut
+    g.blob((0.26, 0.57, 0.05), (0.07, 0.08, 0.07), "Yosun", 6, 3)  # zümrüt
+    g.limb((0.05, 0.45, 0.1), (0.1, 0.65, 0.02), 0.03, 0.03, "Altin")  # kadeh
+    g.limb((0.1, 0.63, 0.02), (0.12, 0.76, -0.01), 0.04, 0.09, "Altin", 8)
+    g.node("hazine", (0, 0, 0), base)
+
+    k = Part()  # kapak: kökü menteşede, öne (-Z) uzanır
+    n = 6
+    arc = [(-d / 2 + d / 2 * math.cos(math.pi * i / n), 0.27 * math.sin(math.pi * i / n)) for i in range(n + 1)]  # (z, y)
+    vs = [(x, y, z) for x in (-w / 2, w / 2) for z, y in arc]
+    m = n + 1
+    k.solid(vs, [tuple(range(m)), tuple(range(2 * m - 1, m - 1, -1))] + [(i, m + i, m + i + 1, i + 1) for i in range(n)] + [(0, n, m + n, m)],
+            lambda i, nr, c: "AhsapKoyu" if i < 2 or i % 2 else "Ahsap")
+    for x in (-w / 2 + 0.03, -0.34, 0.34, w / 2 - 0.03):  # demir kuşaklar
+        for i in range(n):
+            (z0, y0), (z1, y1) = arc[i], arc[i + 1]
+            o = [(-d / 2 + (z + d / 2) * 1.05, y * 1.1) for z, y in ((z0, y0), (z1, y1))]
+            v = [(x + q, y, z) for q in (-0.05, 0.05) for z, y in (arc[i], arc[i + 1], o[1], o[0])]
+            k.solid(v, [(0, 1, 2, 3), (7, 6, 5, 4), (3, 2, 6, 7), (0, 3, 7, 4), (1, 5, 6, 2)], "Demir")
+    k.blob((0, 0.04, -d - 0.03), (0.13, 0.15, 0.07), "Kemik", 8, 5)  # kurukafa kilit
+    k.box((0, -0.1, -d - 0.03), (0.12, 0.1, 0.07), "Kemik")
+    for s in (-1, 1):
+        k.box((s * 0.05, 0.04, -d - 0.09), (0.05, 0.05, 0.03), "Pence")
+    k.node("kapak", (0, h, d / 2), base)
+
+
+def cross():  # gömü yeri: eşelenmiş toprak, üstünde kırmızı çapraz tahtalar
+    p, r = Part(), random.Random(12)
+    p.blob((0, -0.1, 0), (1.25, 0.3, 1.05), lambda i, n, c: "ToprakKoyu" if i % 3 == 0 else "Toprak", 10, 4, 0.1, r)
+    for s in (-1, 1):
+        a, b = (-0.75, 0.2, -0.6 * s), (0.75, 0.2 + 0.05 * (s + 1), 0.6 * s)
+        p.limb(a, b, 0.1, 0.1, "Pul", 4)
+    return p
+
+
 def eye_material():
     m = bpy.data.materials.new("goz")
     m.use_nodes = True
@@ -376,7 +439,7 @@ def eye_material():
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    jobs = {"ejderha": dragon, "yuva": nest, "mezar_1": grave_1, "mezar_2": grave_2, "mezar_3": grave_3}
+    jobs = {"ejderha": dragon, "yuva": nest, "mezar_1": grave_1, "mezar_2": grave_2, "mezar_3": grave_3, "sandik": chest, "carpi": cross}
     for name, fn in jobs.items():
         bpy.ops.wm.read_factory_settings(use_empty=True)
         MATS[:] = [A.make_palette(), eye_material()]

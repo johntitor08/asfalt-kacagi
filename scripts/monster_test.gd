@@ -1,7 +1,8 @@
 extends Node
 ## --monster-test: ada canavarları. Modeller, zombi türleri, isabet (gövde, kafa), suç sayılmaması, kovalama ve vurma,
 ## denize girmemeleri, gece ve gündüz sayıları, gece sürüsü (dalgalar, ödül, rekor, bitiş), karışılmayan anlar,
-## ejderha (uyku, uyanma, av, ateş, siper, peşi bırakma, çarpma, düşürme, ödül, dönüş), altınlar, harita, kayıt.
+## ejderha (uyku, uyanma, av, ateş, siper, peşi bırakma, çarpma, düşürme, ödül, dönüş), altınlar,
+## hazine sandıkları (mühür, bekçiler, gömü haritası, anahtar, ödüller), harita, kayıt.
 ## --monster-shot: yalnızca görüntüler.
 
 const RUINS := Monsters.RUINS
@@ -102,6 +103,7 @@ func _run() -> void:
 	await _numbers()
 	await _waves()
 	await _calm()
+	await _treasure()
 	await _dragon_ai()
 	await _dragon_fight()
 	await _records()
@@ -296,6 +298,120 @@ func _calm() -> void:
 	_check(mon.prey() == null, "sehirdeki oyuncuya ilismezler")
 
 
+# ---------------------------------------------------------------- hazineler
+
+## Sandığın önünde, r uzakta durulacak yer.
+func _by_box(k: int, r := 1.7) -> Vector3:
+	var n := mon.treasure._boxes[k]
+	return mon.treasure.spots[k] - n.global_basis.z.normalized() * r + Vector3.UP * 0.3
+
+
+func _kill_guards() -> bool:
+	return await _until(40.0, func() -> bool:
+		game.walker.health = 100.0
+		if not mon.treasure.active:
+			return true
+		for z in mon.treasure.guards:
+			if is_instance_valid(z) and z.alive() and z.rising <= 0.0:
+				z.take_hit(9999.0, z.global_position + Vector3.RIGHT)
+		return false)
+
+
+func _treasure() -> void:
+	var tr := mon.treasure
+	mon.set_state({})
+	for k in 3:  # yerleri: eğim, çevredeki boşluk
+		var p := tr.spots[k]
+		var lo := INF
+		var hi := -INF
+		var free := 0
+		var space := game.get_world_3d().direct_space_state
+		for j in 8:
+			var d := Vector3.RIGHT.rotated(Vector3.UP, TAU * j / 8.0)
+			if k != Treasure.NEST_BOX:
+				var y := Isles.isle_y(Treasure.ISLE[k], p.x + d.x * 0.7, p.z + d.z * 0.7)
+				lo = minf(lo, y)
+				hi = maxf(hi, y)
+			var q := PhysicsRayQueryParameters3D.create(p + d * 0.9 + Vector3.UP * 1.1, p + d * 3.0 + Vector3.UP * 1.1, 1)
+			q.exclude = [tr._bodies[k].get_rid()]
+			if space.intersect_ray(q).is_empty():
+				free += 1
+		_check(free >= 6 and (k == Treasure.NEST_BOX or hi - lo < 0.5), "%s: cevresi acik (%d/8), egim %.2f m" % [Treasure.NAMES[k], free, 0.0 if k == Treasure.NEST_BOX else hi - lo])
+	_check(tr.blips().is_empty() and not tr._boxes[1].visible and not tr._mark.visible, "baslangicta isaret yok, gomu gizli")
+
+	# gömü haritasız bulunmaz, yuva sandığı anahtarsız açılmaz
+	await _foot(tr.spots[1] + Vector3(1.5, 0.2, 0.0))
+	await _tap("talk")
+	_check(tr.prompt == "" and not tr.active, "gomu haritasiz bulunmuyor")
+	var w := await _foot(_by_box(2))
+	await _frames(20)
+	_check(w.global_position.y > mon.nest.y - 0.3 and mon.prompt.contains("kilitli"), "yuvadaki sandik kilitli: %s" % mon.prompt)
+	await _tap("talk")
+	_check(tr.opened.is_empty(), "anahtarsiz acilmadi")
+
+	# Harabe: mühür, bekçiler, vazgeçme, ödül, harita
+	w = await _foot(_by_box(0))
+	_check(mon.prompt.contains("mühr") and game.hud.prompt.contains("mühr"), "ipucu: %s" % mon.prompt)
+	await _tap("talk")
+	_check(tr.active and mon.living(RUINS) == 4 and mon.job() == tr and tr.opened.is_empty(), "muhur kirilinca %d bekci kalkti" % mon.living(RUINS))
+	_check(tr.guards.any(func(z: Zombie) -> bool: return z.kind == Zombie.BRUTE), "aralarinda dev var")
+	_check(tr.guards.all(func(z: Zombie) -> bool: return z.global_position.distance_to(w.global_position) > 4.0 and Monsters.walkable(z.isle, z.global_position)), "bekciler oyuncunun dibinde degil")
+	await _frames(5)
+	_check(game.hud._objective.visible and game.hud._objective.text.contains("kalan bekçi: 4"), "ekranda: %s" % game.hud._objective.text)
+	w.health = 100.0
+	w.global_position = Isles.dock(RUINS) + Vector3(-22.0, -1.4, 0.0)
+	_check(await _until(9.0, func() -> bool: return not tr.active) and tr.freed.is_empty() and await _until(3.0, func() -> bool: return mon.living() == 0), "adadan ayrilinca bekciler dondu, sandik yine muhurlu")
+	w = await _foot(_by_box(0))
+	await _tap("talk")
+	_check(tr.active and await _kill_guards() and tr.freed == [0], "bekciler dusunce kilit cozuldu")
+	w = await _foot(_by_box(0))
+	_check(tr.freed == [0] and mon.prompt.contains("Hazineyi aç"), "cozulmus kilit kayitta kaldi: %s" % mon.prompt)
+	var money := game.economy.money
+	await _tap("talk")
+	_check(game.economy.money == money + 2500 and tr.opened == [0] and int(game.stats.hazine) == 1 and game.wanted.stars == 0, "Harabe sandigi +%d" % (game.economy.money - money))
+	_check(await _until(2.0, func() -> bool: return tr._part(0, "kapak").rotation.x > 1.6) and tr._part(0, "hazine").visible, "kapak acildi, altinlar gorunuyor")
+	_check(tr._mark.visible and tr.blips().size() == 1, "icinden cikan harita Fener'i isaretledi")
+	await _tap("talk")
+	_check(mon.prompt == "" and game.economy.money == money + 2500, "ikinci kez acilmiyor")
+
+	# Fener: kazma
+	w = await _foot(tr.spots[1] + Vector3(1.6, 0.2, 0.0))
+	_check(mon.prompt.contains("kaz"), "ipucu: %s" % mon.prompt)
+	await _tap("talk")
+	_check(tr.active and mon.living(LIGHT) == 5 and tr._boxes[1].visible and not tr._mark.visible, "gomu cikti, %d bekci" % mon.living(LIGHT))
+	_check(await _kill_guards(), "Fener bekcileri dustu")
+	w = await _foot(_by_box(1))
+	money = game.economy.money
+	await _tap("talk")
+	_check(game.economy.money == money + 4000 and tr.opened == [0, 1] and tr.known(2), "gomu +%d, not Kizitepe'yi gosteriyor" % (game.economy.money - money))
+
+	# bekçi savaşında düşme
+	tr.set_state({"acik": [], "cozuk": []})
+	w = await _foot(_by_box(0))
+	await _tap("talk")
+	w.take_hit(500.0, w.global_position + Vector3.RIGHT)
+	_check(await _until(5.0, func() -> bool: return not tr.active) and tr.freed.is_empty(), "oyuncu dusunce bekci savasi bitti")
+	_check(await _until(10.0, func() -> bool: return game.game_state == "play"), "oyuncu taburcu oldu")
+
+	# Kızıltepe: anahtar
+	tr.set_state({"acik": [0, 1], "cozuk": [0, 1]})
+	game.stats["ejderha"] = 1
+	w = await _foot(_by_box(2))
+	mon.spawn_dragon()
+	await _frames(5)
+	_check(mon.dragon.state == Dragon.UYKU and mon.prompt.contains("Hazineyi aç"), "ejderhayi yenen acabiliyor")
+	money = game.economy.money
+	await _tap("talk")
+	_check(game.economy.money == money + 8000 and tr.opened.size() == 3 and game.achievements.value("hazine") >= 3.0, "Korkanat'in hazinesi +%d, basarim olcusu tamam" % (game.economy.money - money))
+	_check(mon.dragon.state == Dragon.AV and tr.blips().is_empty(), "donen ejderha uyaniyor, haritada isaret kalmadi")
+	mon.set_state({})
+	mon.reset()
+	game.stats["ejderha"] = 0
+	game.stats["hazine"] = 0
+	await _frames(3)
+	_check(not tr._boxes[1].visible and tr._part(0, "kapak").rotation.x == 0.0, "sifirlaninca sandiklar kapali, gomu gizli")
+
+
 # ---------------------------------------------------------------- ejderha
 
 func _rim() -> Vector3:
@@ -475,14 +591,14 @@ func _dragon_fight() -> void:
 # ---------------------------------------------------------------- kayıt, harita, menü
 
 func _records() -> void:
-	mon.set_state({"altin": 500.0, "ejderha": 900.0, "soylendi": ["suru"]})
+	mon.set_state({"altin": 500.0, "ejderha": 900.0, "soylendi": ["suru"], "hazine": {"acik": [0], "cozuk": [0, 1]}})
 	game.stats["zombi"] = 7
 	var s := game.capture_state()
 	_check(s.has("canavar") and float(s.canavar.ejderha) == 900.0, "kayda yaziliyor")
 	game.apply_state({})
-	_check(mon.dragon_t == 0.0 and mon.told.is_empty() and mon.zombies.is_empty() and mon.dragon == null and int(game.stats.zombi) == 0, "yeni oyunda sifir")
+	_check(mon.dragon_t == 0.0 and mon.told.is_empty() and mon.treasure.opened.is_empty() and mon.zombies.is_empty() and mon.dragon == null and int(game.stats.zombi) == 0, "yeni oyunda sifir")
 	game.apply_state(s)
-	_check(mon.dragon_t == 900.0 and mon.gold_t == 500.0 and mon.told == ["suru"] and int(game.stats.zombi) == 7, "kayittan geri geldi")
+	_check(mon.dragon_t == 900.0 and mon.gold_t == 500.0 and mon.told == ["suru"] and mon.treasure.opened == [0] and mon.treasure.freed == [0, 1] and mon.treasure._boxes[1].visible and int(game.stats.zombi) == 7, "kayittan geri geldi")
 	_check(game.menu.stats_text().contains("Canavarlar: 7 zombi"), "istatistik satiri")
 	mon.enabled = true
 	game.map.open()
@@ -568,6 +684,25 @@ func _scenes() -> void:
 	await _shot("nisan")
 	game.arsenal.force_aim = false
 	mon.enabled = false
+	# hazineler
+	var tr := mon.treasure
+	mon.set_state({})
+	w = await _foot(_by_box(0), 11.0)
+	await _view("sandik_uzak", tr.spots[0] + Vector3(-9.0, 5.0, -17.0), tr.spots[0], 60.0)
+	tr.wake_guards(0)
+	await _frames(100)
+	w.health = 100.0
+	await _view("bekciler", tr.spots[0] + Vector3(-7.0, 4.0, -9.0), tr.spots[0] + Vector3.UP, 65.0, true)
+	tr.give_up(false)
+	w = await _foot(_by_box(0), 11.0)
+	w.global_position += Vector3(-7.0, 0.3, -7.0)
+	await _view("sandik", tr.spots[0] + Vector3(-1.6, 1.9, -3.4), tr.spots[0] + Vector3.UP * 0.4, 55.0)
+	tr.open(0)
+	await _frames(70)
+	await _view("sandik_acik", tr.spots[0] + Vector3(-1.2, 2.1, -2.8), tr.spots[0] + Vector3.UP * 0.5, 55.0)
+	await _view("carpi", tr.spots[1] + Vector3(-3.0, 3.0, -5.0), tr.spots[1], 55.0)
+	await _view("carpi_uzak", tr.spots[1] + Vector3(-14.0, 8.0, -14.0), tr.spots[1], 60.0)
+	await _view("yuva_sandik", tr.spots[2] - tr._boxes[2].global_basis.z.normalized() * 6.0 + Vector3(0, 4.0, 0), tr.spots[2] + Vector3.UP * 0.6, 60.0)
 	# ejderha uyurken
 	w = await _foot(_on(0, 10.0, 6.0), 11.0)
 	mon.enabled = true
@@ -575,6 +710,7 @@ func _scenes() -> void:
 	await _frames(40)
 	var d := mon.dragon
 	var n := mon.nest
+	await _view("uyuyor_sandik", n + (tr.spots[2] - n) * 2.4 + Vector3.UP * 5.5, n + Vector3.UP * 0.5, 60.0)
 	await _view("uyuyor", n + Vector3(-9.0, 6.5, 9.0), n + Vector3(0, 0.8, 0), 60.0)
 	await _view("yuva_uzak", n + Vector3(-52.0, 20.0, 40.0), n, 60.0)
 	w = await _foot(_on(0, -45.0, 14.0), 17.6)
@@ -610,7 +746,7 @@ func _scenes() -> void:
 	await _until(12.0, func() -> bool: return d.state == Dragon.OLU)
 	await _frames(50)
 	await _view("yerde", d.global_position + Vector3(-9.0, 6.0, 9.0), d.global_position, 60.0)
-	mon.set_state({})
+	mon.set_state({"soylendi": ["harabe", "kizil"], "hazine": {"acik": [0], "cozuk": [0]}})
 	await _look(0.0, -0.1, 0.2)
 	game.map.open()
 	await _frames(20)

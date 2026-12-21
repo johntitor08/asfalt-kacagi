@@ -1285,7 +1285,7 @@ func _default_stats() -> Dictionary:
 		"feribot": 0, "kaplica": 0, "dolap": 0, "usta": 0,
 		"hikaye_kazanc": 0, "itfaiye_sondurulen": 0, "itfaiye_kazanc": 0, "itfaiye_seviye": 0,
 		"parasut": 0, "hava_tur": 0, "hava_ambulans": 0, "hava_kazanc": 0,
-		"zombi": 0, "ejderha": 0, "suru_rekor": 0, "canavar_kazanc": 0}
+		"zombi": 0, "ejderha": 0, "suru_rekor": 0, "hazine": 0, "canavar_kazanc": 0}
 
 
 ## Büyük haritadan hedef noktası (dünya x, z). Şehrin dışındaysa sınıra çekilir.
