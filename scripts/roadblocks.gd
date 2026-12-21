@@ -97,7 +97,7 @@ func place_ahead() -> bool:
 
 ## Yol parçası barikata uygun mu? (rampa yok, yakında işaret ya da başka barikat yok)
 func spot_free(a: Vector2i, b: Vector2i, c: Vector3) -> bool:
-	if game.stunts.blocks(a, b):
+	if game.stunts.blocks(a, b) or Havaray.blocks(a, b):
 		return false
 	var marks: Array = game.stunts._marker_points()
 	marks.append(game.bounty.marker.global_position)

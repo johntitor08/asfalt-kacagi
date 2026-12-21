@@ -49,7 +49,7 @@ func _block_reason() -> String:
 		return "Kanunsuz görevi için bir polis aracına bin."
 	if game.wanted.stars > 0:
 		return "Aranırken kanunsuz görevi alınamaz."
-	if game.story.active or game.missions.active or game.race.active or game.bounty.active or game.smuggling.active or game.fire.active:
+	if game.story.active or game.missions.active or game.race.active or game.bounty.active or game.smuggling.active or game.fire.active or (game.metro and game.metro.busy()):
 		return "Önce şu anki işini bitir."
 	if game.taxi.carrying:
 		return "Önce yolcunu bırak."
@@ -77,9 +77,9 @@ func start() -> bool:
 ## Oyuncudan 120-220 m ötede, rastgele kavşaklardan kaçan bir şüpheli.
 func _spawn() -> bool:
 	var me := game.player
-	var info := city.random_spawn(me.global_position, 120.0, 220.0, [])
+	var info := Havaray.spawn_clear(city, me.global_position, 120.0, 220.0)
 	if info.is_empty():
-		info = city.random_spawn(me.global_position, 60.0, 320.0, [])
+		info = Havaray.spawn_clear(city, me.global_position, 60.0, 320.0)
 	if info.is_empty():
 		end("Şüpheli bulunamadı.")
 		return false
@@ -129,7 +129,7 @@ func _extend(n: int) -> void:
 		var recent := _nodes.slice(maxi(_nodes.size() - 8, 0))
 		var opts: Array[Vector2i] = []
 		for nb in city.neighbors(cur):
-			if nb != prev and not recent.has(nb):
+			if nb != prev and not recent.has(nb) and not Havaray.blocks(cur, nb):
 				opts.append(nb)
 		if opts.is_empty():
 			for nb in city.neighbors(cur):

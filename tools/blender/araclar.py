@@ -52,6 +52,8 @@ PALETTE = [
     ("Ic", (0.16, 0.15, 0.15)),
     ("Itfaiye", (0.78, 0.14, 0.04)),     # ton 0.022: stop sanılmasın (stop < 0.015)
     ("ItfaiyeKoyu", (0.45, 0.07, 0.03)),
+    ("Havaray", (0.04, 0.58, 0.6)),       # havaray şeridi (havaray.py)
+    ("HavarayKoyu", (0.03, 0.3, 0.33)),
 ]
 GRID = 8
 CELL = 8

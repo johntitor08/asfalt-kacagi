@@ -97,7 +97,7 @@ func _place_giver(i: int) -> void:
 		var dir: Vector3 = info["dir"]
 		var p: Vector3 = info["pos"] + dir.cross(Vector3.UP) * 4.6
 		p.y = City.CURB_H
-		var ok := true
+		var ok := not Havaray.blocks(info["from"], info["to"])
 		for j in givers.size():
 			if j != i and givers[j].position.distance_to(p) < 150.0:
 				ok = false
@@ -118,7 +118,7 @@ func _hint(text: String) -> void:
 
 
 func _can_offer() -> bool:
-	return not game.missions.active and not (game.story and game.story.active) and not game.taxi.carrying and not (game.fire and game.fire.active)
+	return not game.missions.active and not (game.story and game.story.active) and not game.taxi.carrying and not (game.fire and game.fire.active) and not (game.metro and game.metro.busy())
 
 
 # ---------------------------------------------------------------- akış
@@ -283,7 +283,7 @@ func _make_route(from: Vector2i, to: Vector2i) -> Array[Vector2i]:
 			var straight := cur + (cur - prev)
 			var opts: Array[Vector2i] = []
 			for n in city.neighbors(cur):
-				if not visited.has(n) and not (game and game.stunts and game.stunts.blocks(cur, n)):
+				if not visited.has(n) and not (game and game.stunts and game.stunts.blocks(cur, n)) and not Havaray.blocks(cur, n):
 					opts.append(n)
 			if opts.is_empty():
 				break

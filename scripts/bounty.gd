@@ -93,7 +93,7 @@ func _try_accept() -> void:
 	var why := ""
 	if game.wanted.stars > 0:
 		why = "Aranırken ilan alamazsın. Önce polisi atlat."
-	elif game.story.active or game.missions.active or game.race.active or game.vigilante.active or game.snatch.active or game.smuggling.active or game.fire.active:
+	elif game.story.active or game.missions.active or game.race.active or game.vigilante.active or game.snatch.active or game.smuggling.active or game.fire.active or (game.metro and game.metro.busy()):
 		why = "Önce elindeki işi bitir."
 	elif game.taxi.carrying:
 		why = "Araçta yolcun var. Önce onu bırak."

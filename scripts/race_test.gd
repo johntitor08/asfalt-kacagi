@@ -78,6 +78,8 @@ func _run() -> void:
 	var ok_route := nodes.size() == StreetRace.NODES and game.city.manhattan(race.start_node, nodes[0]) == 1
 	var seen := {race.start_node: true}
 	for k in nodes.size():
+		if Havaray.blocks(race.start_node if k == 0 else nodes[k - 1], nodes[k]):
+			ok_route = false  # havaray sütunlarının altından geçmez
 		if seen.has(nodes[k]) or (k > 0 and game.city.manhattan(nodes[k - 1], nodes[k]) != 1):
 			ok_route = false
 		seen[nodes[k]] = true
