@@ -86,6 +86,8 @@ func _run() -> void:
 		await _drift_tests()
 	if _part in ["", "kapkac"]:
 		await _snatch_tests()
+	if _part in ["", "kapkac"]:
+		await _snatch_empty_street(spot)
 	if _part in ["", "ates"]:
 		await _snatch_real(spot)
 	if _part in ["", "dinc"]:
@@ -408,6 +410,40 @@ func _snatch_tests() -> void:
 	sn.wait = 9999.0
 
 
+## Yakında hiç yaya yokken de (hepsi uzağa düştüyse kontenjan dolu kalır, yenisi gelmez) olay hemen başlar.
+func _snatch_empty_street(spot: Vector3) -> void:
+	var sn := game.snatch
+	var places := {"merkez": spot}
+	for d: int in [City.SANAYI, City.BAHCE, City.MERCAN, City.KARCAM]:  # tenha mahalleler ve adalar
+		var c: Vector2 = game.city.district_centers[d]
+		places[City.DISTRICTS[d].name] = game.city.node_pos(City.block_at(Vector3(c.x, 0, c.y))) + Vector3(9.0, City.CURB_H + 0.2, 9.0)
+	for name: String in places:
+		await _on_foot(places[name])
+		game.wanted.reset()
+		var good := 0
+		var near := INF
+		var far := 0.0
+		for k in 5:
+			_clear_street()
+			if sn.start():
+				await _wait(0.3)
+				if sn.state == "chase" and is_instance_valid(sn.victim) and sn.victim.is_on_floor():
+					good += 1
+					var d := sn.victim.global_position.distance_to(game.walker.global_position)
+					near = minf(near, d)
+					far = maxf(far, d)
+				sn.end("test", "test")
+			await _wait(0.1)
+		game.peds._timer = 0.0
+		_check(good == 5 and near > 20.0 and far < 61.0, "bos sokakta (%s) kapkac basladi: %d/5, kurban %.0f-%.0f m uzakta" % [name, good, near, far])
+	# kaldırımı olmayan yerde (açık deniz) olay kurulmaz
+	game.walker.global_position = Vector3(City.MID_SEA + 200.0, 300.0, -400.0)
+	_clear_street()
+	_check(not sn.start(), "kaldirim olmayan yerde kapkac kurulmuyor")
+	game.peds._timer = 0.0
+	await _on_foot(spot)
+
+
 ## Sokakta yalnızca hırsız ve kurban kalsın: araya giren başka bir yayayı vurmak gerçek suçtur, ölçümü bozar.
 func _clear_street() -> void:
 	for n in game.find_children("*", "CharacterBody3D", true, false):  # sokak sahnelerindekiler yaya listesinde değil
@@ -572,19 +608,25 @@ func _sees(from: Vector3, to: Vector3, half := 0.5) -> bool:
 func _snatch_foot(spot: Vector3, what: String, enerji: float) -> void:
 	var sn := game.snatch
 	for metre: float in [25.0, 40.0, 55.0]:
-		await _on_foot(spot)
-		game.wanted.reset()
-		if not await _start_event():
-			_check(false, "%s: kapkac basladi" % what)
+		var tr := PackedVector3Array()
+		for n in 3:  # iz toplanırken trafikten bir araç hırsıza çarparsa yeniden kur
+			await _on_foot(spot)
+			game.wanted.reset()
+			if not await _start_event():
+				break
+			tr = await _trail(sn.thief, metre)
+			if sn.state == "chase":
+				break
+			print("[akro] iz toplanirken hirsiz durdu (%s), yeniden" % sn.state)
+			sn.end("test", "test")
+			await _wait(0.2)
+		if sn.state != "chase":
+			_check(false, "%s: kapkac kovalamasi kuruldu" % what)
 			continue
 		game.life.started = true
 		game.life.needs.enerji = enerji
 		var w := game.walker
 		var th := sn.thief
-		var tr := await _trail(th, metre)
-		if sn.state != "chase":
-			_check(false, "%s: iz toplanirken olay bitti (%s)" % [what, sn.last_end])
-			continue
 		w.global_position = tr[0] + Vector3.UP * 0.2
 		w.velocity = Vector3.ZERO
 		w.reset_physics_interpolation()
@@ -622,6 +664,8 @@ func _snatch_foot(spot: Vector3, what: String, enerji: float) -> void:
 		var ok := sn.state in ["bag", "carry"]
 		_check(ok and game.wanted.stars == 0, "yaya %s, %.0f m geriden: %s (%.1f sn, kosu carpani %.2f, en cok %.1f m/s, kalan %.0f m)" % [
 			what, metre, "yakaladi" if ok else "yakalayamadi", t, w.run_k, top, 0.0 if ok or not is_instance_valid(th) else th.global_position.distance_to(w.global_position)])
+		if not ok:
+			print("[akro]   oyuncu %s (hiz %.1f, yerde %s), izde %d/%d, bitis: %s" % [w.global_position.snappedf(0.1), w.get_real_velocity().length(), w.is_down, at, tr.size(), sn.last_end])
 		if sn.state != "idle":
 			sn.end("test", "test")
 		await _wait(0.3)
@@ -629,7 +673,7 @@ func _snatch_foot(spot: Vector3, what: String, enerji: float) -> void:
 
 func _start_event() -> bool:
 	var sn := game.snatch
-	for k in 160:  # kurban 20-60 m uzakta olmalı; sokak boşaltıldıysa yayaların gelmesi sürebilir
+	for k in 40:
 		if sn.state == "chase":
 			return true
 		if sn.state == "idle" and sn.start():

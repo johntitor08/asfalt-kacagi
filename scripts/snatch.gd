@@ -80,6 +80,8 @@ func start() -> bool:
 		if d > 20.0 and d < 60.0:
 			pick = p
 			break
+	if pick == null:  # yakında yaya yok (kontenjan uzakta dolmuş olabilir): kurbanı olay getirir
+		pick = game.peds.spawn_near(me.global_position, 25.0, 58.0)
 	if pick == null:
 		return false
 	victim = pick

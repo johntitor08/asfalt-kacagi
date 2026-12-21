@@ -54,6 +54,41 @@ func _physics_process(delta: float) -> void:
 		_add(p, pos)
 
 
+## from noktasına near-far metre uzaktaki bir kaldırımda yaya oluşturur (kontenjana bakmaz); mümkünse
+## kameranın görmediği yerde. Çevrede yaya gezen bir kaldırım yoksa null.
+func spawn_near(from: Vector3, near: float, far: float) -> Pedestrian:
+	var cam := get_viewport().get_camera_3d()
+	var pb := Vector2i(floori(from.x / City.BLOCK), floori(from.z / City.BLOCK))
+	var seen: Pedestrian = null
+	var seen_pos := Vector3.ZERO
+	for k in 80:
+		var block := pb + Vector2i(rng.randi_range(-1, 1), rng.randi_range(-1, 1))
+		if city.ped_weight(block) <= 0.0:
+			continue
+		var corner := rng.randi() % 4
+		var step := 1 if rng.randf() < 0.5 else -1
+		var p := _make(block, corner, step)
+		var pos := p.corner_pos(corner).lerp(p.corner_pos(posmod(corner + step, 4)), rng.randf())
+		var d := pos.distance_to(from)
+		if d <= near or d >= far:
+			p.free()
+			continue
+		if cam and cam.is_position_in_frustum(pos + Vector3.UP):
+			if seen:
+				p.free()
+			else:
+				seen = p
+				seen_pos = pos
+			continue
+		if seen:
+			seen.free()
+		_add(p, pos)
+		return p
+	if seen:
+		_add(seen, seen_pos)
+	return seen
+
+
 func _make(block: Vector2i, corner: int, step: int) -> Pedestrian:
 	var p := Pedestrian.new()
 	p.setup(city, block, corner, step, rng)
