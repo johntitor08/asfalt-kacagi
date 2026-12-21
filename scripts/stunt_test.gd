@@ -300,8 +300,14 @@ func _snatch_tests() -> void:
 	_check(sn.blips().size() == 1 and game.hud._objective.visible and game.hud._objective.text.contains("KAPKAÇ"), "haritada isaret ve hedef satiri")
 	var p0 := th.global_position
 	var d0 := th.global_position.distance_to(game.walker.global_position)
+	var f0 := Engine.get_physics_frames()
 	await _wait(3.0)
+	var steps := Engine.get_physics_frames() - f0
+	var early := th.global_position.distance_to(p0)
+	while Engine.get_physics_frames() - f0 < 180:  # tarayıcı ilk karelerde takılırsa oyun saniyeden geri kalır
+		await get_tree().physics_frame
 	var moved := th.global_position.distance_to(p0)
+	print("[akro] 3 sn'de %d fizik adimi, %.0f m; 180 adimda %.0f m" % [steps, early, moved])
 	_check(moved > 12.0 and th.global_position.distance_to(game.walker.global_position) > d0, "hirsiz kaciyor (%.0f m kostu)" % moved)
 	if shot_mode:
 		var cam := Camera3D.new()
