@@ -360,6 +360,8 @@ func _process(delta: float) -> void:
 				job = game.air.job()
 			elif game.taxi.active:
 				job = game.taxi
+			elif game.monsters.job() != null:
+				job = game.monsters.job()
 		_objective.visible = job.active
 		_objective.text = job.objective
 		_timer.visible = job.active and job.time_left >= 0.0
@@ -407,6 +409,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.sea.blips())
 		blips.append_array(game.air.blips())
 		blips.append_array(game.poyraz.blips())
+		blips.append_array(game.monsters.blips())
 		blips.append_array(game.story.blips())
 		_heli.text = game.heli.status_text()
 		_heli.modulate = Color(1.0, 0.4, 0.35) if game.heli.sees else Color(1.0, 0.85, 0.45)

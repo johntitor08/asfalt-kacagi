@@ -32,6 +32,10 @@ const LIST := [
 	["hikaye", "Kayıp Defter", "Hikâyeyi bitir", "@hikaye", 10],
 	["itfaiye", "Ateşle dans", "10 yangın söndür", "itfaiye_sondurulen", 10],
 	["havaray", "Raydaki usta", "Havarayla bir tam tur sür", "havaray_tur", 1],
+	["zombi50", "Mezarcı", "Adalarda 50 zombi devir", "zombi", 50],
+	["suru5", "Şafağa kadar", "Gece sürüsünün 5 dalgasını temizle", "suru_rekor", 5],
+	["ejderha", "Ejderha avcısı", "Kızıltepe'nin ejderhasını düşür", "ejderha", 1],
+	["hazine", "Define avcısı", "Canavar adalarının 3 hazinesini de aç", "hazine", 3],
 	["eser", "Koleksiyoncu", "8 kadim eserin hepsini bul", "@eser", 8],
 ]
 const TITLES := [[0, "Acemi"], [3, "Sokak Çocuğu"], [7, "Tanınan Yüz"], [12, "Şehrin Kurdu"], [17, "Efsane"], [21, "Asfalt Kralı"]]

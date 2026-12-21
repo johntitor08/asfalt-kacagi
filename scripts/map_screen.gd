@@ -223,6 +223,7 @@ class MapView extends Control:
 			draw_string_outline(font, sp + Vector2(8, 5), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 5, Color(0, 0, 0, 0.8))
 			draw_string(font, sp + Vector2(8, 5), nm, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.95, 0.95, 0.9) if seen else Explore.COLOR)
 
+		game.monsters.draw_map(self, to_screen)
 		var hud := game.hud
 		for b in hud.blips:
 			var wp: Vector3 = b[0]
@@ -318,6 +319,9 @@ class MapView extends Control:
 			[Spa.COLOR, "Kaplıca"],
 			[Gunsmith.COLOR, "Silah ustası"],
 			[Explore.COLOR, "Keşfedilmemiş yer / kadim eser"],
+			[Monsters.ZOMBIE_COL, "Canavar adası / zombi"],
+			[Monsters.DRAGON_COL, "Ejderha"],
+			[Treasure.COLOR, "Ada hazinesi"],
 			[Color(1.0, 1.0, 0.55), "Taksi yolcusu / hedefi"],
 			[Color(0.3, 0.5, 1.0), "Polis"],
 		]

@@ -11,6 +11,7 @@ signal hurt(amount: float)
 signal died
 
 const GRAVITY := 20.0
+const STEP := 0.26             # zıplamadan çıkılan en yüksek basamak
 
 var shirt_color := Color(0.2, 0.4, 0.8)
 var pants_color := Color(0.15, 0.15, 0.2)
@@ -162,6 +163,20 @@ func face_dir(dir: Vector3, delta: float, rate := 12.0) -> void:
 	if Vector2(dir.x, dir.z).length() < 0.1:
 		return
 	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-delta * rate))
+
+
+## Kaldırım gibi alçak basamağa zıplamadan çıkar.
+func step_up(hv: Vector3, delta: float) -> void:
+	if hv.length() < 0.6 or not test_move(global_transform, hv * delta):
+		return
+	var up := Vector3.UP * STEP
+	var fwd := hv.normalized() * 0.13
+	if test_move(global_transform, up) or test_move(global_transform.translated(up), fwd):
+		return
+	var hit := KinematicCollision3D.new()
+	if not test_move(global_transform.translated(up + fwd), -up, hit) or hit.get_normal().y < 0.6:
+		return
+	global_position += up + fwd + hit.get_travel()
 
 
 ## Hızla gelen bir aracın kutusunun içine girdiysek yere düş.
