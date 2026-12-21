@@ -90,6 +90,7 @@ func _apply() -> void:
 			sun.light_color = Color(0.55, 0.65, 1.0)
 			sun.light_energy = 0.25 * smoothstep(0.0, 0.3, mh)
 			sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY  # ay: gökyüzünde güneş diski çizme
+		sun.light_specular = 1.0 - 0.9 * cl  # bulutun arkasındaki güneş ya da ay suda ve kaportada parlamaz
 		sun.rotation_degrees = Vector3(-elev, az, 0.0)
 
 	if sky_mat:
@@ -111,8 +112,10 @@ func _apply() -> void:
 		env.fog_light_color = fog_col.lerp(Color(0.6, 0.63, 0.67) * lerpf(0.12, 1.0, day), maxf(cl * 0.6, fg))
 		env.fog_density = 0.0022 + Weather.rain * 0.005 + fg * fg * 0.02
 		env.fog_sky_affect = 0.25 + 0.7 * maxf(fg, Weather.rain * 0.5)
+		var glare := 1.0 - 0.28 * smoothstep(0.3, 0.9, h) * (1.0 - cl)  # açık öğlen kar, kumsal ve meydan beyaza kaçmasın
+		env.tonemap_exposure = 1.1 * glare
 		if WebPort.compat():  # web çizim motoru gündüzü daha parlak, geceyi daha karanlık gösterir
-			env.tonemap_exposure = lerpf(1.6, 0.95, day)
+			env.tonemap_exposure = lerpf(1.6, 0.95, day) * glare
 			env.ambient_light_energy *= lerpf(1.5, 1.0, day)
 
 

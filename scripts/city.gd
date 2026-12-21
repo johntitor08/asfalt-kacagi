@@ -291,12 +291,23 @@ void fragment() {
 	vec2 p = wpos.xz;
 	float a = sin(p.x * 0.31 + TIME * 1.2) + sin(p.y * 0.23 - TIME * 0.9 + p.x * 0.07);
 	float b = sin(p.y * 0.41 + TIME * 1.5) + sin(p.x * 0.17 + p.y * 0.11 - TIME * 0.7);
+	// yakındaki ince kırışıklar güneşin ve ayın yansımasını tek leke olmaktan çıkarır; uzakta titremesin diye söner
+	float near = exp(-length(VERTEX) / 45.0);
+	a += near * (sin(p.x * 2.1 + p.y * 1.3 + TIME * 2.3) + sin(p.x * 3.7 - p.y * 2.9 - TIME * 3.1) * 0.7);
+	b += near * (sin(p.y * 2.4 - p.x * 1.1 - TIME * 2.0) + sin(p.y * 4.1 + p.x * 2.3 + TIME * 2.7) * 0.7);
 	vec3 n = normalize(vec3(a * 0.05, 1.0, b * 0.05));
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ALBEDO = deep;
 	ROUGHNESS = 0.06;
 	METALLIC = 0.1;
 	SPECULAR = 0.7;
+}
+// Hazır ışık modeli bu kadar pürüzsüz yüzeyde güneşi binlerce kat parlatır, parıltı da onu beyaz bir topa
+// çevirir (gece ay bile). Yansıma burada sınırlı parlaklıkta hesaplanır.
+void light() {
+	DIFFUSE_LIGHT += clamp(dot(NORMAL, LIGHT), 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI;
+	float s = pow(clamp(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0, 1.0), 260.0);
+	SPECULAR_LIGHT += s * 0.3 * SPECULAR_AMOUNT * ATTENUATION * LIGHT_COLOR;
 }
 """
 	_water_mat.shader = sh

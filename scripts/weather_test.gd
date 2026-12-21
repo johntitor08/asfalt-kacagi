@@ -158,6 +158,21 @@ func _run() -> void:
 	await _wait(0.3)
 	_check(w.state == game.start_weather, "yeni oyun acik havayla basliyor")
 
+	# parlama: öğlen pozlama kısılır, bulutlu havada güneş ve ay parlamaz, su kendi sınırlı yansımasını kullanır
+	var dn := game.daynight
+	dn.hours = 7.0
+	dn._apply()
+	var early := game._env.tonemap_exposure
+	dn.hours = 12.0
+	dn._apply()
+	_check(game._env.tonemap_exposure < early * 0.8 and game._sun.light_specular > 0.99, "oglen pozlama kisiliyor (%.2f -> %.2f)" % [early, game._env.tonemap_exposure])
+	w.set_state("saganak", true)
+	dn.hours = 23.5
+	dn._apply()
+	_check(game._sun.light_specular < 0.2, "bulutlu gecede ay suda parlamiyor (%.2f)" % game._sun.light_specular)
+	_check(game.city._water_mat.shader.code.contains("void light()"), "suyun yansimasi sinirli")
+	w.set_state("acik", true)
+
 	if shot_mode:
 		await _shots(road_z)
 	print("[hava] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
