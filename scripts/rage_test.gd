@@ -178,6 +178,9 @@ func _run() -> void:
 	game.snatch.active = true
 	_check(not r.on_crash(v, 9.0), "kapkac surerken olmaz")
 	game.snatch.active = false
+	game.heist.active = true
+	_check(not r.on_crash(v, 9.0), "soygun surerken olmaz")
+	game.heist.active = false
 	game.player.is_police = true
 	_check(not r.on_crash(v, 9.0), "polis aracindaki oyuncuya olmaz")
 	game.player.is_police = false

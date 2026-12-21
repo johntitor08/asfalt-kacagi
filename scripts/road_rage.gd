@@ -66,7 +66,7 @@ func _blocked() -> bool:
 	if is_instance_valid(p) and (p.is_police or p.air != null or p.boat != null):
 		return true
 	return game.wanted.stars > 0 or game.story.active or game.missions.active or game.race.active or game.vigilante.active \
-		or game.fire.active or game.bounty.active or game.smuggling.active or game.snatch.active or game.taxi.carrying \
+		or game.fire.active or game.bounty.active or game.smuggling.active or game.snatch.active or game.heist.active or game.taxi.carrying \
 		or (game.metro and game.metro.busy()) or (game.cash_van and game.cash_van.state == "stopped")
 
 

@@ -20,11 +20,12 @@ TAIL = 2.0
 # [sahne, süre, sahne sesinin düzeyi] (müziğin altında kalır; kovalamaca ve rampa öne çıkar)
 ORDER = [(1, BAR * 2, 0.25), (2, BAR * 2, 0.7), (3, BAR, 0.4), (4, BAR, 0.4), (21, BAR * 2, 0.6), (5, BAR * 2, 0.7),
          (6, CBAR * 2, 0.75), (7, CBAR * 2, 0.75), (14, CBAR * 2, 0.8), (18, CBAR * 2, 0.7), (8, CBAR * 2, 0.9), (9, CBAR * 2, 1.0),
-         (10, BAR * 2, 0.9), (11, BAR * 2, 0.8), (25, BAR * 2, 0.8), (26, BAR * 2, 0.4), (15, BAR * 2, 0.6), (17, BAR * 2, 0.6),
-         (22, CBAR * 3, 0.9), (24, CBAR * 2, 0.8), (23, CBAR * 3, 1.0),
+         (10, BAR * 2, 0.9), (11, BAR * 2, 0.8), (25, BAR * 2, 0.8), (26, BAR * 2, 0.4), (15, BAR, 0.6), (17, BAR, 0.6),
+         (22, CBAR * 3, 0.9), (24, CBAR * 2, 0.8), (23, CBAR * 3, 1.0), (29, CBAR * 2, 0.8), (30, CBAR * 2, 0.8), (31, CBAR * 2, 0.9),
          (27, BAR * 2, 0.6), (13, BAR * 2 + TAIL, 0.15)]
 
-src, music, out = sys.argv[sys.argv.index("--") + 1:]
+# göreli yolla Blender ses dosyasını hata vermeden boş (1 karelik) şerit yapıyor: hepsi mutlak
+src, music, out = (os.path.abspath(p) for p in sys.argv[sys.argv.index("--") + 1:])
 sc = bpy.context.scene
 sc.render.fps = FPS
 sc.render.resolution_x, sc.render.resolution_y = 1920, 1080
@@ -74,9 +75,9 @@ for i, (n, dur, vol) in enumerate(ORDER):
     t += dur
 end = frame(t)
 
-# müzik: [parça, ölçü, kaçıncı ölçüden, kaç ölçü]; canavarlar bölümünde kovalamaca müziği geri gelir
-M = [("synthwave", BAR, 0, 10, 0.85), ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 4, 0.95), ("synthwave", BAR, 2, 12, 0.9),
-     ("chase", CBAR, 0, 8, 0.95), ("synthwave", BAR, 12, 4, 0.9)]
+# müzik: [parça, ölçü, kaçıncı ölçüden, kaç ölçü]; canavarlar ve soygun bölümlerinde kovalamaca müziği geri gelir
+M = [("synthwave", BAR, 0, 10, 0.85), ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 4, 0.95), ("synthwave", BAR, 2, 10, 0.9),
+     ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 6, 0.95), ("synthwave", BAR, 12, 4, 0.9)]
 parts, t3 = [], 0.0
 for name, bar, skip, n, vol in M:
     parts.append((name, t3, skip * bar, n * bar, vol))
@@ -85,6 +86,7 @@ assert abs(t3 + TAIL - t) < 0.01, f"müzik {t3 + TAIL:.2f}, görüntü {t:.2f} s
 for k, (name, at, skip, length, vol) in enumerate(parts):
     s = strips.new_sound(f"m{k}", f"{music}/{name}.wav", channel=5 + k % 2, frame_start=1)
     a, n = frame(at), frame(at + length) - frame(at)
+    assert s.frame_duration >= round(skip * FPS) + n - 2, f"{name}.wav okunamadı ya da kısa ({s.frame_duration} kare)"
     trim(s, a, round(skip * FPS), n)
     fade(s, "volume", [(a, vol), (a + n - 3, vol), (a + n, 0.0)] if k < len(parts) - 1 else [(a, vol), (a + n - 1, vol)])
 # son akor: döngünün başındaki La minör vuruş, kapanışta söner

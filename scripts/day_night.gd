@@ -113,6 +113,8 @@ func _apply() -> void:
 		env.fog_density = 0.0022 + Weather.rain * 0.005 + fg * fg * 0.02
 		env.fog_sky_affect = 0.25 + 0.7 * maxf(fg, Weather.rain * 0.5)
 		var glare := 1.0 - 0.28 * smoothstep(0.3, 0.9, h) * (1.0 - cl)  # açık öğlen kar, kumsal ve meydan beyaza kaçmasın
+		if is_instance_valid(focus) and focus.is_inside_tree() and focus.global_position.x < -2000.0:  # ev ve soygun yeri: iç mekân
+			glare = 1.0
 		env.tonemap_exposure = 1.1 * glare
 		if WebPort.compat():  # web çizim motoru gündüzü daha parlak, geceyi daha karanlık gösterir
 			env.tonemap_exposure = lerpf(1.6, 0.95, day) * glare

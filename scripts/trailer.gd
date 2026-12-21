@@ -15,9 +15,9 @@ const BAR := 4.0 * 60.0 / 102.0  # synthwave ölçüsü (sn)
 const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
 ## Sahne süreleri (sn); kurgudaki sıra fragman.py'dedir (14: motosiklet, 15-16: ev, 17-18: deniz, 19-20: Poyraz,
 ## 21: havaray, 22-24: canavarlar ve hazine, 25: itfaiye, 26: hikâye, 27: online,
-## 28: kapak görseli, yalnızca --kare ile).
+## 28: kapak görseli, yalnızca --kare ile; 29-31: büyük soygun: baskın, kasa, kaçış).
 const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2,
-	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0]
+	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2]
 
 var game: Game
 var shot := 1
@@ -1227,3 +1227,116 @@ func _shot_28() -> void:
 		d._stream.global_transform = Transform3D(Basis.looking_at(d.fire_aim - from, Vector3.UP), from)
 		d._stream.lifetime = 0.7
 		_look(Vector3(x - 15.5, 1.15, z - 0.8), Vector3(x + 10.0, 4.6, z - 0.2), 32.0)
+
+
+## Kule Bank'ın içi (mode 0 sessiz, 1 baskın). Bekçilerin görüş konileri kadraja girmesin diye kameralar kapalı.
+func _heist(mode: int) -> Heist:
+	var h := game.heist
+	await _on_foot(h.marker.global_position)
+	h.set_state({"kez": [1, 1, 1]})
+	_time(22.0)
+	h.target_i = 2
+	h.mode = mode
+	h.hacker = 2
+	h.driver = 2
+	var why := h.start()
+	assert(why == "", why)
+	h.enter_now()
+	await _wait(0.1)
+	cam.make_current()
+	return h
+
+
+## Büyük soygun: kapıdan baskın.
+func _shot_29() -> void:
+	var h := await _heist(1)
+	var s := h.site
+	var w := game.walker
+	var f := s.front_dir
+	var r := f.cross(Vector3.UP)
+	w.global_position = s.front + f * 2.5
+	w.reset_physics_interpolation()
+	for k in 60 * 6:
+		await get_tree().physics_frame
+		w.health = 100.0
+		if k > 40 and h.crew.any(func(g: HeistGuard) -> bool: return g.sees_target and g.dist_to_target < 14.0):
+			break
+	_title("BÜYÜK SOYGUN", 0.15)
+	var gun := [0.35]
+	_tick = func(t: float) -> void:
+		w.health = 100.0
+		var near: HeistGuard = null
+		for g in h.crew:
+			if is_instance_valid(g) and g.up() and g.sees_target and (near == null or g.dist_to_target < near.dist_to_target):
+				near = g
+		if near and t >= float(gun[0]):
+			gun[0] = t + 0.1
+			game.arsenal.mag[1] = 30
+			game.arsenal.fire(near.global_position + Vector3.UP * 1.15)
+		var u := _ease(t / 3.6)
+		var at := s.front + f * 2.5
+		_look(at - f * lerpf(1.9, 2.3, u) + r * lerpf(1.6, 0.9, u) + Vector3.UP * lerpf(2.3, 2.0, u), at + f * 8.0 + Vector3.UP * 1.0, 68.0)
+
+
+## Kasa kapısı döner, içerideki altınlar görünür.
+func _shot_30() -> void:
+	var h := await _heist(0)
+	var s := h.site
+	for g in h.crew:
+		g.queue_free()
+	h.crew.clear()
+	var w := game.walker
+	var door := s.center(s.vault)
+	var f := ((door - s.vault_front) * Vector3(1, 0, 1)).normalized()
+	var r := f.cross(Vector3.UP)
+	w.global_position = s.vault_front - f * 0.2 + r * 0.95
+	w.reset_physics_interpolation()
+	await _wait(0.4)
+	_title("KASAYI BOŞALT", 0.5)
+	var gold := door + f * 6.0
+	for l: Dictionary in s.loot:
+		if l.kind == "a" and (l.pos as Vector3).distance_to(door) < gold.distance_to(door) + 3.0:
+			gold = l.pos
+			break
+	var opened := [false]
+	_tick = func(t: float) -> void:
+		w.face_dir(f, 1.0, 1000.0)
+		if t > 0.3 and not opened[0]:
+			opened[0] = true
+			s.open_vault()
+		# önce kapıdan dümdüz geçer, sonra altınlara döner
+		var from := s.vault_front - f * 2.6 + Vector3.UP * 1.7
+		_look(from.lerp(door + f * 1.9 + Vector3.UP * 1.9, _ease((t - 0.6) / 2.0)), (door + f * 6.0 + Vector3.UP * 1.3).lerp(gold + Vector3.UP * 0.5, _ease((t - 1.5) / 1.3)), 64.0)
+
+
+## Bankanın önünden siyah spor arabayla kaçış; polis arkada.
+func _shot_31() -> void:
+	_time(22.0)
+	_fog = 0.5
+	var door := game.heist.door_pos(2)
+	var x := 8 * City.BLOCK
+	var car := _stage(Vector3(x + City.LANE, 0, door.z), "sport", Color(0.03, 0.03, 0.04))
+	var cops := _chasers(3)
+	await _wait(2.5)
+	_script(car)
+	_no_traffic()
+	_clear(Vector3(x, 0, door.z + 70.0), Vector3(x, 0, door.z - 130.0), 8.0)
+	Sfx.play("heist_bell", door, 2.0, 1.0, 20.0)
+	var fn := func(t: float) -> Vector3:
+		var q := maxf(t, 0.0)
+		return Vector3(x + lerpf(5.2, 1.4, smoothstep(0.3, 1.6, q)), 0, door.z - 4.0 - 5.0 * q - 5.2 * q * q)
+	var cop := func(i: int, t: float) -> Vector3:
+		return Vector3(x + [-1.6, 3.2, 0.6][i], 0, door.z + 29.0 + 10.0 * i - 27.0 * t)
+	_title("VE ORTADAN KAYBOL", 0.3)
+	for n: Node in game.find_children("*", "Node3D", true, false):
+		if n is WorldMarker:  # görev yöneticisi işareti her karede yeniden açıyor: parçalarını gizle
+			for c in n.get_children():
+				if c is Node3D:
+					(c as Node3D).visible = false
+	_tick = func(t: float) -> void:
+		_drive(car, fn, t, NetState.NITRO if t < 1.6 else 0)
+		for i in cops.size():
+			_drive(cops[i], func(q: float) -> Vector3: return cop.call(i, q), t, NetState.SIREN | NetState.POLICE)
+		var p: Vector3 = fn.call(t)
+		var u := _ease(t / 3.4)
+		_look(Vector3(x - 4.5, lerpf(1.1, 1.9, u), minf(door.z - 13.0, p.z - 7.0)), p + Vector3(lerpf(1.0, 0.0, u), 0.9, lerpf(1.0, 3.0, u)), lerpf(60.0, 56.0, u))
