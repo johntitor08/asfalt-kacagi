@@ -6,7 +6,7 @@ Araç çal, polisten kaç, yarış, helikopter uçur, yangın söndür, şehrin 
 
 **Online:** aynı şehir kodunu yazan arkadaşlarınla aynı şehirde sür ve sohbet et (aşağıda "Online oyun").
 
-Fragman: https://youtu.be/eHIduOE_ZsE
+Fragman: https://youtu.be/EXiPzRLy-w4
 
 Şehrin yerleşimi ve sesler kodla üretiliyor. Araç, silah, bina, sokak eşyası, ev eşyası ve tabela modelleri Blender'da betiklerle yapıldı (`tools/blender`); ağaçlar hazır bir low-poly paketten çevrildi; karakter modelleri Kenney'in ücretsiz (CC0) "Mini Characters" paketinden geliyor (`assets/kenney`). Ayarlardan kodla çizilen modellere de geçilebilir.
 
