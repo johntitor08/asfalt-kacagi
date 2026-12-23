@@ -55,6 +55,7 @@ func start() -> void:
 	lamp.position = Vector3(1.0, 6.5, -1.0)
 	_props.add_child(lamp)
 	_cam = Camera3D.new()
+	_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_cam.fov = 46.0
 	_cam.far = 1500.0
 	add_child(_cam)

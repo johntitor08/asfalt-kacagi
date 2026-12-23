@@ -32,13 +32,6 @@ func _drive(t: float, speed: float) -> void:
 func _run() -> void:
 	game.menu.set_process_unhandled_input(false)
 	await _wait(0.5)
-	if OS.get_cmdline_user_args().has("--yalniz-sahne"):
-		game.enter_menu()
-		await _wait(6.0)
-		var n := OS.get_cmdline_user_args()[-1].trim_prefix("--sahne=").replace(",", "_")
-		await _shot("sahne_" + n)
-		get_tree().quit()
-		return
 	for c: Vehicle in game.traffic.cars:
 		if is_instance_valid(c) and c.global_position.distance_to(game.player.global_position) < 90.0:
 			c.queue_free()

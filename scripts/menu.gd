@@ -354,7 +354,13 @@ func _pause_root() -> void:
 	var d := game.daily.menu_text()
 	var cut := d.find("\n")
 	_daily_head.text = "GÜNLÜK GÖREVLER"
-	_daily.text = d.substr(cut + 1).replace("·  [TAMAM]", "✓ ").replace("·  ", "□  ")
+	var rows := d.substr(cut + 1).split("\n")
+	for i in rows.size():
+		if rows[i].begins_with("·  [TAMAM]"):
+			rows[i] = "✓ " + rows[i].trim_prefix("·  [TAMAM]")
+		elif rows[i].begins_with("·  "):
+			rows[i] = "□  " + rows[i].trim_prefix("·  ")
+	_daily.text = "\n".join(rows)
 	var s := game.stats
 	_figures.items = [
 		[SaveSystem.fmt_time(game.play_time), "oynama süresi"],
