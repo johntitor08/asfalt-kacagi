@@ -18,6 +18,7 @@ const SHOUTS := ["Arabama ne yaptın!", "Önüne baksana!", "Bunu ödeyeceksin!"
 
 var game: Game
 var enabled := true
+var fist_chance := 0.45        # sürücü silah yerine yumrukla gelir (oyuncu yayaysa ya da inerse dövüşülür)
 var chance := 0.25
 var state := "idle"           # idle / stopping / fight / return
 var car: Vehicle              # öfkeli sürücünün aracı (çalınırsa null)
@@ -66,7 +67,7 @@ func _blocked() -> bool:
 	if is_instance_valid(p) and (p.is_police or p.air != null or p.boat != null):
 		return true
 	return game.wanted.stars > 0 or game.story.active or game.missions.active or game.race.active or game.vigilante.active \
-		or game.fire.active or game.bounty.active or game.smuggling.active or game.snatch.active or game.heist.active or game.taxi.carrying \
+		or game.fire.active or game.club.active or game.bounty.active or game.smuggling.active or game.snatch.active or game.heist.active or game.taxi.carrying \
 		or (game.metro and game.metro.busy()) or (game.cash_van and game.cash_van.state == "stopped")
 
 
@@ -108,6 +109,9 @@ func _get_out(me: CollisionObject3D) -> void:
 	man.target = me
 	man.accuracy = ACCURACY
 	man.hostile = true
+	if _rng.randf() < fist_chance:
+		man.fists = Fighter.new()
+		man.fists.damage = 8.0
 	man.position = game._exit_point(car)
 	game.add_child(man)
 	man.reset_physics_interpolation()
@@ -115,7 +119,7 @@ func _get_out(me: CollisionObject3D) -> void:
 	car.set_driver(null)
 	game._door_sound(car)
 	_shout(SHOUTS[_rng.randi() % SHOUTS.size()])
-	game.hud.show_message("Öfkeli sürücü arabasından indi: silahı var! Kaç ya da karşılık ver.")
+	game.hud.show_message("Öfkeli sürücü arabasından indi: %s! Kaç ya da karşılık ver." % ("yumruklarını sıkmış" if man.fists else "silahı var"))
 	state = "fight"
 	_t = 0.0
 	print("[ofke] surucu indi")
@@ -126,6 +130,12 @@ func _fight() -> void:
 		return
 	var me := game.current_target()
 	man.target = me
+	if man.beaten:  # nakavt: kalkınca süklüm püklüm arabasına döner
+		man.returning = true
+		man.hostile = false
+		state = "return"
+		_t = 0.0
+		return
 	var gone := not is_instance_valid(me) or TargetUtil.is_dead(me) or game.game_state != "play" \
 		or me.global_position.distance_to(man.global_position) > LEAVE_DIST
 	if gone or _t > FIGHT_TIME or game.wanted.stars > 0:

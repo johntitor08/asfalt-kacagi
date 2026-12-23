@@ -13,6 +13,9 @@ const CAR_DIR := "res://assets/kenney/cars/"
 ## kullanır; varsa hazır paketin araçları yerine bunlar yüklenir.
 const BLENDER_CAR_DIR := "res://assets/models/araclar/"
 const CHAR_DIR := "res://assets/kenney/characters/"
+## Blender'da yapılan insan modelleri (tools/blender/insanlar.py), hazır karakterlerle aynı adlarda. Varsa hazır
+## paketin yerine bunlar yüklenir; oranları doğaldır ve hareketlerini HumanModel hesaplar.
+const BLENDER_CHAR_DIR := "res://assets/models/insanlar/"
 const CAR_FILES := {
 	"sedan": "sedan", "hatch": "hatchback-sports", "sport": "sedan-sports", "taxi": "taxi",
 	"pickup": "truck", "van": "van", "truck": "delivery", "itfaiye": "itfaiye",
@@ -24,6 +27,9 @@ const PEDS := [
 	"character-female-b", "character-female-c", "character-female-d", "character-female-e", "character-female-f",
 	"character-worker",
 ]
+## Yalnızca kendi modellerimizde bulunan yayalar.
+const EXTRA_PEDS := ["character-male-h", "character-female-g", "kadin-ceket", "kadin-tisort", "kadin-isci", "kadin-kapuson", "kadin-kazak",
+	"erkek-esofman", "erkek-palto", "erkek-tulum"]
 const PLAYER := "character-male-d"
 const OFFICER := "character-male-c"
 const HUMAN_HEIGHT := 1.72   # modelin metre cinsinden boyu (kafa dahil)
@@ -31,6 +37,7 @@ const REST_SINK := 9.8 * 1200.0 / (4.0 * Vehicle.SPRING_K)  # dururken yayın ç
 
 static var kenney := true
 static var _scenes := {}
+static var _own := -1         # kendi insan modellerimiz var mı (ilk soruşta bakılır)
 static var _car_info := {}   # dosya -> ShaderMaterial
 static var _lamp_info := {}  # dosya -> {head: [AABB], tail: [AABB], bar: AABB} (model uzayında)
 static var _shader: Shader
@@ -50,8 +57,39 @@ static func preload_all() -> void:
 		return
 	for f: String in CAR_FILES.values() + [POLICE_CAR]:
 		scene(car_path(f))
-	for c: String in PEDS + [PLAYER, OFFICER]:
-		scene(CHAR_DIR + c + ".glb")
+	for c: String in peds() + [PLAYER, OFFICER]:
+		scene(char_path(c))
+
+
+## İnsanlar kendi modellerimizle mi çizilir (hazır modeller açık ve dosyalar yerinde)?
+static func own_people() -> bool:
+	if _own < 0:
+		_own = int(ResourceLoader.exists(BLENDER_CHAR_DIR + PLAYER + ".glb"))
+	return kenney and _own == 1
+
+
+## Hazır paketin kısa bacaklı karakterleri mi çiziliyor (koltuk ve bank hizaları onlara göre değişir)?
+static func small_people() -> bool:
+	return kenney and not own_people()
+
+
+static func peds() -> Array:
+	return PEDS + EXTRA_PEDS if own_people() else PEDS
+
+
+static func is_female(id: String) -> bool:
+	return id.contains("female") or id.begins_with("kadin")
+
+
+static func part_path(name: String) -> String:
+	return BLENDER_CHAR_DIR + "parca/" + name + ".glb"
+
+
+static func char_path(id: String) -> String:
+	if not own_people():
+		return CHAR_DIR + (id if not EXTRA_PEDS.has(id) else "character-female-d" if is_female(id) else PLAYER) + ".glb"
+	var p := BLENDER_CHAR_DIR + id + ".glb"
+	return p if ResourceLoader.exists(p) else BLENDER_CHAR_DIR + PLAYER + ".glb"
 
 
 static func car_file(v: Vehicle) -> String:

@@ -100,6 +100,9 @@ var metro: Havaray
 var stunts: StuntJumps
 var drift: Drift
 var tricks: MotoTricks
+var surf: CarSurf
+var brawl: Brawl
+var club: FightClub
 var moto_park: MotoPark
 var sea: Sea
 var poyraz: Poyraz
@@ -325,6 +328,16 @@ func _ready() -> void:
 	drift = Drift.new()
 	drift.game = self
 	add_child(drift)
+	surf = CarSurf.new()
+	surf.game = self
+	add_child(surf)
+	brawl = Brawl.new()
+	brawl.game = self
+	add_child(brawl)
+	club = FightClub.new()
+	club.game = self
+	club.enabled = not test_mode or args.has("--brawl-test") or args.has("--brawl-shot") or args.has("--map-shot")
+	add_child(club)
 	tricks = MotoTricks.new()
 	tricks.game = self
 	add_child(tricks)
@@ -550,6 +563,16 @@ func _ready() -> void:
 		hlt.set("game", self)
 		hlt.set("shot_mode", args.has("--heli-shot"))
 		add_child(hlt)
+	if args.has("--brawl-test") or args.has("--brawl-shot"):
+		var bwt: Node = load("res://scripts/brawl_test.gd").new()
+		bwt.set("game", self)
+		bwt.set("shot_mode", args.has("--brawl-shot"))
+		add_child(bwt)
+	if args.has("--surf-test") or args.has("--surf-shot"):
+		var sft: Node = load("res://scripts/surf_test.gd").new()
+		sft.set("game", self)
+		sft.set("shot_mode", args.has("--surf-shot"))
+		add_child(sft)
 	if args.has("--moto-test") or args.has("--moto-shot"):
 		var mtt: Node = load("res://scripts/moto_test.gd").new()
 		mtt.set("game", self)
@@ -820,6 +843,7 @@ func _spawn_player_car(xf := Transform3D(), color := START_COLOR, health := 100.
 func _spawn_walker(pos: Vector3, health: float) -> void:
 	walker = OnFoot.new()
 	walker.camera = camera
+	walker.surf = surf
 	walker.health = health
 	walker.position = pos
 	add_child(walker)
@@ -1046,6 +1070,8 @@ func unpark_car(d: Dictionary, xf: Transform3D) -> void:
 func _nearest_enterable() -> Vehicle:
 	if not is_instance_valid(walker):
 		return null
+	if surf.riding():
+		return surf.car if is_instance_valid(surf.car) and not surf.car.remote and not surf.car.is_destroyed else null
 	var best: Vehicle = null
 	var bd := ENTER_RANGE
 	var probe := walker.global_position + Vector3.UP * 0.9
@@ -1089,6 +1115,11 @@ func _try_enter() -> bool:
 		wanted.add_heat(2.0, "Sahil polisinin teknesini çaldın!")
 	elif car.air:
 		air.take(car)
+	if surf.riding():  # üstündeki araca kapıdan dalar: araç durmadan direksiyon onun
+		surf.finish("bindi")
+		_door_sound(car)
+		_finish_enter(car)
+		return true
 	var door_pos := _exit_point(car)
 	if instant_doors or not _door_side_free(car, door_pos) or walker.global_position.distance_to(door_pos) > 4.5:
 		_door_sound(car)
@@ -1324,7 +1355,7 @@ func _default_stats() -> Dictionary:
 		"yakalanma": 0, "yaralanma": 0, "hurda": 0, "km": 0.0, "araclar": [], "taksi": 0, "taksi_kazanc": 0,
 		"yaris": 0, "yaris_birinci": 0, "yaris_kazanc": 0, "isletme_kazanc": 0, "ihracat": 0, "ihracat_kazanc": 0,
 		"modifiye_harcama": 0, "nakil_soygun": 0, "nakil_kazanc": 0, "kanunsuz_seviye": 0, "kanunsuz_kazanc": 0,
-		"drift_rekor": 0, "drift_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
+		"drift_rekor": 0, "drift_kazanc": 0, "araba_sorf": 0.0, "araba_sorf_rekor": 0, "nakavt": 0, "kulup_galibiyet": 0, "kulup_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
 		"drift_puan": 0, "rampa_atlayis": 0, "kamera_gecis": 0, "kamera_rekor": 0, "kacis": 0, "odul_avi": 0, "odul_kazanc": 0,
 		"buyuk_soygun": 0, "buyuk_soygun_kazanc": 0, "buyuk_soygun_rekor": 0, "temiz_soygun": 0, "kule_soygun": 0, "bayiltilan": 0,
 		"hayvan_sev": 0, "bardak_kazanc": 0, "sokak_alis": 0,
@@ -1422,8 +1453,9 @@ func start_play(msg := "") -> void:
 		hud.show_message(msg)
 
 
-func new_game() -> void:
-	apply_state({})
+## look: karakter tasarım ekranında seçilen görünüm (PlayerLook); boşsa varsayılan.
+func new_game(look := {}) -> void:
+	apply_state({"karakter": look})
 	start_play("Yeni oyun! Haritadaki renkli işaretlere git, görev al ve para kazan. Turuncu işaretler: silahçı.")
 
 
@@ -1440,7 +1472,7 @@ func continue_game() -> void:
 func start_online(slot: int) -> void:
 	var last := saves.latest() if saves.enabled else ""
 	if last == "" or not saves.load_slot(last):
-		apply_state({})
+		apply_state({"karakter": settings.get_value("karakter")})
 		var xf := player.global_transform
 		player.place(xf.translated(-xf.basis.z * 9.0 * (slot % 5)))
 	start_play()
@@ -1496,10 +1528,12 @@ func capture_state() -> Dictionary:
 		"kamera": cameras.get_state(),
 		"odul": bounty.get_state(),
 		"soygun": heist.get_state(),
+		"kulup": club.get_state(),
 		"gunluk": daily.get_state(),
 		"foto": photos.get_state(),
 		"sokak": street.get_state(),
 		"yasam": life.get_state(),
+		"karakter": OnFoot.look.duplicate(),
 		"deniz": sea.get_state(),
 		"poyraz": poyraz.get_state(),
 		"hava_isleri": air.get_state(),
@@ -1547,6 +1581,7 @@ func apply_state(d: Dictionary) -> void:
 	story.reset()
 	bounty.reset()
 	rage.reset()
+	club.reset()
 	smuggling.reset()
 	street.reset()
 	roadblocks.reset()
@@ -1590,6 +1625,7 @@ func apply_state(d: Dictionary) -> void:
 	stunts.set_state(d.get("rampa", {}))
 	cameras.set_state(d.get("kamera", {}))
 	bounty.set_state(d.get("odul", {}))
+	club.set_state(d.get("kulup", 0))
 	heist.set_state(d.get("soygun", {}))
 	daily.set_state(d.get("gunluk", {}))
 	photos.set_state(d.get("foto", []))
@@ -1601,6 +1637,9 @@ func apply_state(d: Dictionary) -> void:
 	monsters.set_state(d.get("canavar", {}))
 	story.set_state(d.get("hikaye", {}))
 	achievements.set_state(d.get("basarim", null))
+	OnFoot.look = PlayerLook.clean(d.get("karakter"))
+	if not d.has("yasam"):
+		life.outfit = OnFoot.look.kiyafet
 	refresh_look()
 	_last_stars = 0
 	_peak_stars = 0
@@ -1629,8 +1668,21 @@ func apply_state(d: Dictionary) -> void:
 
 ## Oyuncunun kıyafeti değişti (gardırop ya da kayıt): araçtaki ve evdeki model de bununla kurulur.
 func refresh_look() -> void:
-	OnFoot.outfit = life.outfit
+	OnFoot.look.kiyafet = life.outfit
 	OnFoot._player_style(_player_look)
+
+
+## Karakter tasarım ekranında seçilen görünümü oyunun ortasında uygular.
+func set_look(look: Dictionary) -> void:
+	OnFoot.look = PlayerLook.clean(look)
+	life.outfit = OnFoot.look.kiyafet
+	refresh_look()
+	if in_car():
+		player.set_driver(_player_look)
+	elif is_instance_valid(walker):
+		walker.relook()
+	if home.inside:
+		home.me.relook()
 
 
 func _respawn(text: String) -> void:
@@ -1690,7 +1742,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, monsters.prompt, story.prompt, fire.prompt, heist.prompt, metro.prompt].filter(func(s: String) -> bool: return s != "")
+	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), surf.prompt, club.prompt, "" if brawl.busy() else street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, monsters.prompt, story.prompt, fire.prompt, heist.prompt, metro.prompt].filter(func(s: String) -> bool: return s != "")
 	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)

@@ -326,6 +326,13 @@ func _animals() -> void:
 	var car := Vehicle.new()
 	car.configure("sedan")
 	var dir := cat.along
+	for d: Vector3 in [cat.along, -cat.along, side, -side]:  # önü duvarsız olan yönden gelsin
+		var eye := cat.global_position + Vector3.UP * 0.9
+		if Combat.ray(game.get_world_3d(), eye - d * 18.0, eye, [game.walker.get_rid()], 1).is_empty() \
+				and Combat.ray(game.get_world_3d(), eye - d * 18.0 + d.cross(Vector3.UP) * 1.2, eye, [game.walker.get_rid()], 1).is_empty() \
+				and Combat.ray(game.get_world_3d(), eye - d * 18.0 - d.cross(Vector3.UP) * 1.2, eye, [game.walker.get_rid()], 1).is_empty():
+			dir = d
+			break
 	car.transform = Transform3D(Basis.looking_at(dir, Vector3.UP), cat.global_position - dir * 16.0 + Vector3.UP * 0.8)
 	game.add_child(car)
 	car.linear_velocity = dir * 14.0

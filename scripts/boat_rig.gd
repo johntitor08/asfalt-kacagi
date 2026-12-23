@@ -104,7 +104,7 @@ func feet(passenger: bool) -> Vector3:
 	var p: Vector3 = car.seat2_pos if passenger else car.seat_pos
 	if car.type == "fisher":
 		return p
-	return p - Vector3(0, 0.45 if ModelSet.kenney else 0.92, 0)
+	return p - Vector3(0, 0.45 if ModelSet.small_people() else 0.92, 0)
 
 
 func make_crew(look: HumanModel, rng: RandomNumberGenerator, passenger: bool) -> HumanModel:

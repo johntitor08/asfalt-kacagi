@@ -228,11 +228,17 @@ func my_state() -> PackedByteArray:
 		f |= NetState.HORN if game.sfx.horn_player.playing else 0
 	elif is_instance_valid(game.walker):
 		var w := game.walker
-		s.merge({"car": false, "pos": w.global_position, "vel": w.velocity, "health": w.health, "weapon": w.weapon_kind(),
+		s.merge({"car": false, "look": PlayerLook.encode(OnFoot.look), "pos": w.global_position, "vel": w.velocity, "health": w.health, "weapon": w.weapon_kind(),
 			"rot": Quaternion(Vector3.UP, w.facing_yaw())}, true)
-		f |= NetState.AIM if w.aiming else 0
+		f |= NetState.AIM if w.aiming or w.guarding else 0
 		f |= NetState.DOWN if w.is_down else 0
 		f |= NetState.CHUTE if w.chute != null else 0
+		if game.surf.riding() and is_instance_valid(game.surf.car):  # altındaki araç da gider: karşıda boşlukta durmasın
+			var c := game.surf.car
+			f |= NetState.TOP if game.surf.mode == "top" else NetState.BACK
+			s["type"] = c.type
+			s["steer"] = -1.0 if c.remote else clampf(game.surf.at.z / 8.0, -0.5, 0.5) * 0.5 + 0.5
+			s["rot"] = c.global_basis.get_rotation_quaternion()
 	else:
 		return PackedByteArray()
 	s["flags"] = f

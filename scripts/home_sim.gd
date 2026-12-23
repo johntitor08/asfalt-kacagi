@@ -370,7 +370,7 @@ func set_pose(p: String, h := -1.0) -> void:
 	match p:
 		"sit":
 			model.emote = "sit"
-			model.position.y = h - (0.42 if not model.is_kenney() else SIT_DROP * k)
+			model.position.y = h - (SIT_DROP * k if model.is_kenney() else (0.8 if model.is_rigged() else 0.42))
 		"yat":  # sırtüstü, başı yastıkta (eşyanın arkası)
 			model.transform = Transform3D(Basis(Vector3(1, 0, 0), PI * 0.5) * size, Vector3(0, h + 0.17 * k, 0.86 - 1.72 * k))
 			if home and _seat and not _seat.id.begins_with("yatak"):  # koltukta yan yatar
@@ -406,7 +406,7 @@ func _animate(dt: float) -> void:
 			model.rotation.y = sin(_t * 2.6) * 0.9
 			model.rotation.z = sin(_t * 7.0) * 0.08
 			model.emote = "play" if fmod(_t, 4.0) < 2.0 else "yes"
-	_phase += dt * sp * 2.4
+	_phase += dt * sp * HumanModel.stride(sp)
 	model.walk_pose(_phase, sp)
 	model.emote_pose(_t)
 

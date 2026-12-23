@@ -368,6 +368,8 @@ func _process(delta: float) -> void:
 				job = game.heist
 			elif game.story.active:
 				job = game.story
+			elif game.club.active:
+				job = game.club
 			elif game.race.active:
 				job = game.race
 			elif game.vigilante.active:
@@ -433,6 +435,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.cameras.blips())
 		blips.append_array(game.bounty.blips())
 		blips.append_array(game.rage.blips())
+		blips.append_array(game.club.blips())
 		blips.append_array(game.smuggling.blips())
 		blips.append_array(game.roadblocks.blips())
 		blips.append_array(game.heli.blips())
@@ -727,7 +730,7 @@ func _update_help(delta: float) -> void:
 		_help_t = 0.0 if _help_seen.has(mode) else 11.0
 		_help_seen[mode] = true
 		_help.text = {
-			"yaya": "WASD: yürü   ·   Shift: koş   ·   F: araca bin   ·   E: konuş, al, gir   ·   Sağ tık: nişan   ·   Sol tık: ateş   ·   Esc: menü",
+			"yaya": "WASD: yürü   ·   Shift: koş   ·   F: araca bin   ·   E: konuş, al, gir   ·   Sağ tık: nişan, gard   ·   Sol tık: ateş, yumruk   ·   Esc: menü",
 			"araba": "W S: gaz, fren   ·   A D: direksiyon   ·   Boşluk: el freni   ·   F: in   ·   M: harita   ·   N: radyo   ·   Esc: menü ve bütün tuşlar",
 			"moto": "W S: gaz, fren   ·   Shift: ön tekeri kaldır   ·   Boşluk: el freni   ·   F: in",
 			"tekne": "W S: gaz, geri   ·   A D: dümen   ·   F: in   ·   E: olta, onarım",
@@ -891,7 +894,8 @@ func _update_weapon() -> void:
 		_weapon.text = t
 		_weapon.tint = Color(1.0, 0.5, 0.4) if a.total_ammo(a.current) == 0 else Ui.BOYA
 	else:
-		_weapon.text = ""
+		_weapon.text = "YUMRUK" if is_instance_valid(game.walker) else ""
+		_weapon.tint = Ui.BOYA
 	_cross.visible = playing and a.can_fire_here() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	_cross.spread = 1.0 if is_instance_valid(vehicle) else (0.35 if Input.is_action_pressed("aim") else 0.7)
 	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.heist.open or game.street.playing()))

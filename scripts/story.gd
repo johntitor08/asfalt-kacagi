@@ -539,7 +539,7 @@ func _on_spoke(kim: String) -> void:
 		if to != Vector3.INF:
 			var d := to - w.global_position
 			w._visual.rotation.y = atan2(-d.x, -d.z)
-			_frame(w.global_position + Vector3.UP * 1.32, to)
+			_frame(w.global_position + Vector3.UP * 1.62, to)
 
 
 ## Kamera: yüzün önünden, konuşulan kişinin yanından.

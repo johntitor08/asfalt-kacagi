@@ -21,6 +21,8 @@ var dist_to_target := INF
 var wants_despawn := false
 var returning := false        # post'a koşar, oyuncuyla ilgilenmez (vurulursa yeniden saldırır)
 var look_from: HumanModel     # doluysa görünüm buradan (araçtaki sürücü)
+var fists: Fighter             # doluysa silahsızdır, yumrukla dövüşür
+var beaten := false           # yumrukla bayıltıldı
 var own_car: Vehicle          # siper aldığı kendi aracı; mermileri ona çarpmaz
 
 var _los_t := 0.0
@@ -34,7 +36,8 @@ func _ready() -> void:
 	pants_color = Color(0.08, 0.08, 0.1)
 	skin_color = [Color(0.95, 0.78, 0.65), Color(0.8, 0.6, 0.45), Color(0.55, 0.38, 0.27)][randi() % 3]
 	super._ready()
-	set_weapon(0)
+	if fists == null:
+		set_weapon(0)
 	_fire_cd = randf_range(0.6, 1.4)
 
 
@@ -95,6 +98,8 @@ func _physics_process(delta: float) -> void:
 		sees_target = false
 		dist_to_target = INF
 
+	if fists != null and not hostile:
+		_visual.fight_pose(false, false)
 	if not hostile or not target_ok:
 		var to_post := post - global_position
 		to_post.y = 0.0
@@ -104,6 +109,12 @@ func _physics_process(delta: float) -> void:
 	else:
 		var to := target.global_position - global_position
 		to.y = 0.0
+		if fists != null:
+			var v := fists.step(self, target, delta) if dist_to_target < 6.0 or sees_target else Vector3.ZERO
+			velocity = Vector3(v.x, -0.5 if is_on_floor() else velocity.y - GRAVITY * delta, v.z)
+			move_and_slide()
+			animate(delta, Vector2(v.x, v.z).length())
+			return
 		if sees_target and dist_to_target < SHOOT_RANGE:
 			aiming = true
 			face_dir(to, delta, 10.0)

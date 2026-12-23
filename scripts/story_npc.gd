@@ -53,4 +53,4 @@ func show_name(on: bool) -> void:
 
 ## Yüz hizası (konuşma kamerası için).
 func face_point() -> Vector3:
-	return global_position + Vector3.UP * 1.32
+	return global_position + Vector3.UP * 1.62

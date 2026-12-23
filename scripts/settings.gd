@@ -9,6 +9,7 @@ const DEFAULTS := {
 	"mouse": 1.0, "steer": 1.0, "fullscreen": false, "shadows": true, "vsync": true,
 	"quality": 4,  # Quality.AUTO: kare hızına göre
 	"ready_models": true,  # hazır model paketi (Kenney); oyun açılırken okunur
+	"karakter": {},  # son tasarlanan karakter (PlayerLook): tasarım ekranı ve kaydı olmayan online oyuncu bununla başlar
 	"online_ad": "", "online_adres": "",  # online oyundaki ad; boş adres: resmî sunucu
 }
 const BUS_OFFSET := {"Master": 0.0, "Music": -2.0, "SFX": 0.0, "Ambient": -6.0}

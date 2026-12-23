@@ -143,7 +143,7 @@ func _process(delta: float) -> void:
 		_aim_k = move_toward(_aim_k, 1.0 if aim_mode else 0.0, delta * 6.0)
 		global_position = t.origin + Vector3.UP * lerpf(1.6, 1.55, _aim_k)
 		_cam.fov = lerpf(_cam.fov, lerpf(70.0, 52.0, _aim_k), 1.0 - exp(-delta * 8.0))
-		_arm.spring_length = lerpf(_arm.spring_length, lerpf(9.0 if target is OnFoot and (target as OnFoot).sky else 4.0, 2.3, _aim_k), 1.0 - exp(-delta * 8.0))
+		_arm.spring_length = lerpf(_arm.spring_length, lerpf(_foot_arm(), 2.3, _aim_k), 1.0 - exp(-delta * 8.0))
 	if _pitch > 0.0 and not showcase:  # yukarı bakarken (helikoptere nişan) kamera yere ve aracın içine girmesin
 		global_position += Vector3.UP * _pitch * (2.6 if target is Vehicle else 0.5)
 	rotation = Vector3(0.0, yaw, 0.0)
@@ -161,6 +161,16 @@ func _process(delta: float) -> void:
 	else:
 		_cam.h_offset = shoulder
 		_cam.v_offset = 0.0
+
+
+## Yayada kamera uzaklığı: serbest düşüşte ve giden aracın üstünde geriden bakar.
+func _foot_arm() -> float:
+	var w := target as OnFoot
+	if w == null:
+		return 4.0
+	if w.sky:
+		return 9.0
+	return 6.4 if w.surf and w.surf.riding() else 4.0
 
 
 ## Ekranın ortasından (nişangâhtan) çıkan ışın: [başlangıç, yön].

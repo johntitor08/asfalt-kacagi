@@ -22,6 +22,8 @@ const MOTO := 1024       # motosiklet: tür kompakt olarak yazılır, eski sunuc
 
 const AIR := 4096        # helikopter: tür baytı Vehicle.AIR_TYPES sırasıdır
 const CHUTE := 8192      # yaya paraşütle iniyor
+const TOP := 16384       # yaya bir aracın üstünde; altındaki araç "type"tadır (steer < 0: araç zaten görünen bir oyuncununki)
+const BACK := 32768      # yaya bir aracın arkasına tutunmuş
 
 
 static func pack(s: Dictionary) -> PackedByteArray:
@@ -34,7 +36,7 @@ static func pack(s: Dictionary) -> PackedByteArray:
 	b.encode_u8(1, boat if boat >= 0 else air if air >= 0 else maxi(Vehicle.TYPE_ORDER.find("hatch" if bike else ("truck" if s.type == "itfaiye" else s.type)), 0))
 	b.encode_u16(2, int(s.flags) | (MOTO if bike else 0) | (BOAT if boat >= 0 else 0) | (AIR if air >= 0 else 0))
 	b.encode_u32(4, int(s.t) & 0xFFFFFFFF)
-	b.encode_u32(8, (s.color as Color).to_rgba32())
+	b.encode_u32(8, (s.color as Color).to_rgba32() if s.car else int(s.get("look", PlayerLook.UNKNOWN)))  # yayada renk yerine görünüm
 	var p: Vector3 = s.pos
 	b.encode_float(12, p.x)
 	b.encode_float(16, p.y)
@@ -63,6 +65,7 @@ static func unpack(b: PackedByteArray, o := 0) -> Dictionary:
 		"flags": fl & ~(MOTO | BOAT | AIR),  # tür bilgisi; oyuna "type" olarak verilir
 		"t": b.decode_u32(o + 4),
 		"color": Color.hex(b.decode_u32(o + 8)),
+		"look": b.decode_u32(o + 8),  # yalnızca yayada anlamlı (PlayerLook.decode)
 		"pos": Vector3(b.decode_float(o + 12), b.decode_float(o + 16), b.decode_float(o + 20)),
 		"rot": q.normalized() if q.length_squared() > 1.0 else Quaternion.IDENTITY,
 		"vel": Vector3(b.decode_s16(o + 32), b.decode_s16(o + 34), b.decode_s16(o + 36)) / 100.0,

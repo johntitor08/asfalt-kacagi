@@ -17,6 +17,7 @@ var player_name := ""
 var slot := 0
 var car: Vehicle
 var walker: RemoteWalker
+var under: Vehicle            # üstünde gittiği trafik aracı (yalnız onun şehrinde var; burada görüntüsü kurulur)
 var position_now := Vector3.ZERO
 var seen := false             # en az bir paket geldi mi
 var paused := false
@@ -29,6 +30,7 @@ var _shots := -1
 var _clear := false
 var _local_prev := Vector3.INF
 var _look: HumanModel
+var _look_code := PlayerLook.UNKNOWN  # son gelen görünüm (PlayerLook.encode)
 var _label: Label3D
 var _horn: AudioStreamPlayer3D
 
@@ -156,6 +158,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		walker.global_position = pos
 		walker.apply_net(s, delta)
+		_update_under(s)
 	if jumped:
 		b.reset_physics_interpolation()
 	position_now = pos
@@ -182,7 +185,16 @@ func _ensure_body(s: Dictionary) -> bool:
 		game.add_child(car)
 		car.set_driver(_look)
 		return true
+	var changed := int(s.look) != _look_code
+	if changed:
+		_look_code = int(s.look)
+		var d := PlayerLook.decode(_look_code)
+		changed = not d.is_empty()
+		if changed:
+			PlayerLook.apply(d, _look)
 	if is_instance_valid(walker):
+		if changed:
+			walker.relook()
 		return false
 	_clear_body()
 	walker = RemoteWalker.new()
@@ -192,8 +204,45 @@ func _ensure_body(s: Dictionary) -> bool:
 	return true
 
 
+## Oyuncu bir trafik aracının üstündeyse altına aynı türden bir araç koyar. Araç bir oyuncununkiyse zaten görünür.
+func _update_under(s: Dictionary) -> void:
+	var on := int(s.flags) & (NetState.TOP | NetState.BACK)
+	if on == 0 or float(s.steer) < 0.0 or String(s.type) == "moto":
+		_clear_under()
+		return
+	if not is_instance_valid(under) or under.type != String(s.type):
+		_clear_under()
+		under = Vehicle.new()
+		under.remote = true
+		under.configure(s.type)
+		under.body_color = Color.from_hsv(fposmod(hash(player_name) * 0.137, 1.0), 0.45, 0.6)
+		under.position = s.pos
+		game.add_child(under)
+	var at := CarSurf.back_spot(under)
+	if on & NetState.TOP:
+		var z := (float(s.steer) - 0.5) * 16.0
+		at = Vector3(0.0, CarSurf.top_at(under, 0.0, z), z)
+	var rot := Basis(s.rot as Quaternion)
+	var fresh := under.global_position.distance_to(s.pos) > JUMP or not under.visible
+	under.global_transform = Transform3D(rot, (s.pos as Vector3) - rot * at)
+	var car_state := s.duplicate()
+	car_state["steer"] = 0.0
+	car_state["flags"] = 0
+	car_state["health"] = 100
+	under.apply_net(car_state)
+	if fresh:
+		under.reset_physics_interpolation()
+
+
+func _clear_under() -> void:
+	if is_instance_valid(under):
+		under.queue_free()
+	under = null
+
+
 func _clear_body() -> void:
 	_horn = null
+	_clear_under()
 	if is_instance_valid(_label) and _label.get_parent() != null:
 		_label.get_parent().remove_child(_label)  # etiket yeni gövdeye taşınır
 	if is_instance_valid(car):
@@ -231,7 +280,10 @@ func _update_extras(s: Dictionary, b: Node3D) -> void:
 	_label.text = player_name + (" (duraklattı)" if paused else "")
 	# ateş: sayaç değiştiyse ses ve namlu alevi
 	var sh := int(s.shots)
-	if _shots >= 0 and sh != _shots and not in_car and int(s.weapon) >= 0:
+	if _shots >= 0 and sh != _shots and not in_car and int(s.weapon) < 0:  # silahsız: yumruk
+		walker._visual.punch(sh % 3)
+		Sfx.play("whoosh", walker.global_position + Vector3.UP * 1.4, -9.0, 1.0, 4.0)
+	elif _shots >= 0 and sh != _shots and not in_car and int(s.weapon) >= 0:
 		var mz := walker.muzzle_pos()
 		Combat.muzzle_flash(game, mz)
 		Sfx.play(["gun_pistol", "gun_smg", "gun_shotgun"][int(s.weapon)], mz, 2.0, randf_range(0.95, 1.05), 14.0)

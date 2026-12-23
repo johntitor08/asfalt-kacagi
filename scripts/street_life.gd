@@ -372,7 +372,7 @@ func open(s: Site) -> void:
 
 ## Bankta oturanın görüntüsü ne kadar yukarı kalkar (hazır karakter yere oturur, kodla çizilen sandalyeye).
 static func seat_lift() -> float:
-	return 0.27 if ModelSet.kenney else -0.34
+	return 0.27 if ModelSet.small_people() else -0.34
 
 
 func _open_vendor(s: Site) -> void:
@@ -399,7 +399,7 @@ func _open_music(s: Site) -> void:
 	s.lead = _person(s, Vector3.ZERO, Vector3(0, 0, 1), "play")
 	var ins := StreetKit.spawn("saz" if s.sub == "sokak_saz" else "gitar", Color.WHITE, Color.WHITE, 90.0)
 	ins.set_meta("esya", true)
-	ins.position = Vector3(0.1, 0.72, -0.36) if ModelSet.kenney else Vector3(0.1, 1.02, -0.25)
+	ins.position = Vector3(0.1, 0.72, -0.36) if ModelSet.small_people() else Vector3(0.1, 1.02, -0.25)
 	ins.rotation = Vector3(0, PI, 0.22)
 	s.lead._visual.add_child(ins)
 	var box := StreetKit.spawn("gitar_kilifi")

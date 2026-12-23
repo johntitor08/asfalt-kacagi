@@ -8,7 +8,7 @@ const RUN := 7.5
 var camera: ChaseCamera
 var controls_enabled := true
 var run_k := 1.0  # koşu hızı çarpanı (Life: fitness ve yorgunluk)
-static var outfit := 0  # gardıropta seçilen kıyafet (LifeData.OUTFITS)
+static var look := PlayerLook.DEFAULT.duplicate()  # oyuncunun tasarladığı görünüm (PlayerLook)
 var auto_input := Vector2.ZERO  # testler için
 var strafe := false  # nişan alırken: kameranın baktığı yöne dön, yavaş yürü
 
@@ -37,6 +37,13 @@ var gap := 0.0                 # ayakların altındaki boşluk (sky iken)
 var jump_height := 0.0         # atlanan yükseklik
 var _heading := 0.0
 
+## Araca tutunma (CarSurf): üstündeyken konumu ve duruşu o yazar.
+var surf: CarSurf
+var guarding := false          # yumruk dövüşünde gard (Brawl)
+var _lunge := Vector3.ZERO     # yumruk atarken rakibe atılır
+var _lunge_t := 0.0
+var _momentum := false         # hızla giden araçtan atladı: havada hızını korur, yere inince yuvarlanır
+
 var _climb := {}
 var _stroke := 0.0
 
@@ -54,23 +61,19 @@ func _ready() -> void:
 ## Oyuncunun görünümü (araçta oturan model de bununla kurulur).
 static func make_look() -> HumanModel:
 	var m := HumanModel.new()
-	m.shirt_color = Color(0.85, 0.15, 0.12)
-	m.skin_color = Color(0.8, 0.6, 0.45)
 	_player_style(m)
 	return m
 
 
 static func _player_style(m: HumanModel) -> void:
-	m.hair_style = HumanModel.HAIR_SHORT
-	m.hair_color = Color(0.1, 0.07, 0.05)
-	m.long_sleeves = true
-	m.shoe_color = Color(0.15, 0.1, 0.07)
-	m.pants_color = Color(0.16, 0.22, 0.38)
-	m.kenney_id = LifeData.OUTFITS[outfit][1]
-	m.shirt_color = LifeData.OUTFITS[outfit][2]
+	PlayerLook.apply(look, m)
 
 
-## Oyuncunun görünümü: kırmızı ceket, kot pantolon, koyu kısa saç.
+func relook() -> void:
+	if chute == null and not in_car_anim():
+		super.relook()
+
+
 func _customize_look(m: HumanModel) -> void:
 	_player_style(m)
 
@@ -174,6 +177,14 @@ func _physics_process(delta: float) -> void:
 	if not _car_anim.is_empty():
 		_update_car_anim(delta)
 		return
+	if surf and surf.riding():
+		var stick := auto_input
+		if controls_enabled and stick == Vector2.ZERO:
+			stick = Vector2(
+				Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left"),
+				Input.get_action_strength("brake") - Input.get_action_strength("accelerate"))
+		surf.ride_step(self, delta, (stick if controls_enabled else Vector2.ZERO).limit_length(1.0), camera.yaw if camera else 0.0)
+		return
 	if not sky:
 		check_vehicle_hits(delta)
 	elif is_down or is_destroyed:
@@ -202,10 +213,18 @@ func _physics_process(delta: float) -> void:
 	if sky or (velocity.y < -19.0 and not is_on_floor()):
 		_in_sky(delta, dir)
 		return
+	if _momentum:
+		_fly_off(delta, dir)
+		return
+	if surf and controls_enabled and Input.is_action_just_pressed("handbrake") and surf.grab():
+		return
 	var spd := RUN * run_k if Input.is_action_pressed("sprint") else WALK
 	if strafe:
 		spd = 2.6
 	var hv := Vector3(velocity.x, 0.0, velocity.z).lerp(dir * spd, 1.0 - exp(-delta * 10.0))
+	if _lunge_t > 0.0:
+		_lunge_t -= delta
+		hv = _lunge
 	velocity.x = hv.x
 	velocity.z = hv.z
 	if is_on_floor():
@@ -221,6 +240,73 @@ func _physics_process(delta: float) -> void:
 	else:
 		face_dir(dir, delta)
 	animate(delta, hv.length())
+
+
+# ---------------------------------------------------------------- araca tutunma
+
+## Aracın üstündeyken yayanın kendi çarpışması kapanır; mermiler yine isabet eder (katman 4 kalır).
+func game_brawl() -> Brawl:
+	return surf.game.brawl if surf else null
+
+
+func lunge(v: Vector3, t: float) -> void:
+	_lunge = v
+	_lunge_t = t
+
+
+func begin_ride(_v: Vehicle) -> void:
+	collision_mask = 0
+	velocity = Vector3.ZERO
+	_visual.rotation.x = 0.0
+	_visual.position.y = 0.0
+
+
+func end_ride() -> void:
+	collision_mask = 1 | 2
+	_visual.cling_pose("", Vector2.ZERO, 0.0)
+	_visual.rotation.z = 0.0
+
+
+## mode: "top" / "back" / "" (atlarken). acc: aracın yerel ivmesi (x sağ, z geri), speed: aracın hızı.
+func ride_pose(delta: float, mode: String, acc: Vector2, speed: float, car: Vehicle, low: float, walk: float) -> void:
+	var fwd := -car.global_basis.z
+	if strafe and camera:
+		face_dir(Vector3.FORWARD.rotated(Vector3.UP, camera.yaw), delta, 25.0)
+	else:
+		face_dir(fwd, delta, 14.0)
+	_visual.cling_pose(mode, acc, speed, low)
+	animate(delta, 3.0 if mode == "" else walk * CarSurf.WALK)
+
+
+## Araçtan atlar: verilen hızla uçar. Araç, inene dek çarpmaz.
+func leap_off(car: Vehicle, vel: Vector3) -> void:
+	velocity = vel
+	_hit_cd = 1.0
+	_momentum = Vector2(vel.x, vel.z).length() > 4.0
+	if is_instance_valid(car):
+		_bike = car
+		add_collision_exception_with(car)
+		get_tree().create_timer(0.9, false).timeout.connect(_forget_car.bind(car))
+
+
+func _forget_car(car: Variant) -> void:
+	if is_instance_valid(car) and not is_down:
+		remove_collision_exception_with(car as Vehicle)
+
+
+func _fly_off(delta: float, dir: Vector3) -> void:
+	velocity += dir * 3.0 * delta
+	velocity.y -= GRAVITY * delta
+	var speed := Vector2(velocity.x, velocity.z).length()
+	move_and_slide()
+	animate(delta, 2.0)
+	if not is_on_floor():
+		if velocity.y < -19.0:
+			_momentum = false
+		return
+	_momentum = false
+	if speed > CarSurf.SAFE_JUMP and not is_down:
+		tumble(_bike if is_instance_valid(_bike) else null, velocity * 0.8 + Vector3.UP * 1.5, clampf((speed - CarSurf.SAFE_JUMP) * 2.0, 2.0, 40.0))
 
 
 # ---------------------------------------------------------------- yüzme

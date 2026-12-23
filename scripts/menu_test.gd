@@ -60,9 +60,56 @@ func _run() -> void:
 	await _wait(2.5)
 	await _shot("ana_menu")
 
+	# --- karakter tasarımı: satırlar, hazır karakter, bölümler, rastgele
+	game.menu._open("karakter")
+	await _wait(0.4)
+	var ed := game.menu._editor
+	var row0 := func(key: String) -> LookEditor.Row:
+		for r in ed._rows:
+			if r.key == key:
+				return r
+		return null
+	_check(ed.visible and ed.look == PlayerLook.DEFAULT and row0.call("hazir").value == "Deniz", "karakter ekrani hazir karakterle acildi")
+	_check(_buttons().has("Oyuna başla") and _buttons().has("Rastgele"), "karakter ekraninda basla ve rastgele var")
+	await _wait(1.0)
+	await _shot("karakter_govde")
+	for i in PlayerLook.PRESETS.size() - 1:
+		row0.call("hazir").stepped.emit(1)
+		_check(is_instance_valid(ed._model) and ed.look == PlayerLook.preset(i + 1), "hazir karakter: %s" % PlayerLook.PRESETS[i + 1][0])
+		await _wait(0.1)
+	row0.call("hazir").stepped.emit(1)
+	row0.call("hazir").stepped.emit(1)  # Ada
+	row0.call("").stepped.emit(1)
+	await _wait(0.1)
+	row0.call("sac").picked.emit(6)
+	row0.call("sac_renk").picked.emit(4)
+	var key_ev := InputEventAction.new()  # sağ ok seçili satırı ilerletir
+	key_ev.action = "ui_right"
+	key_ev.pressed = true
+	row0.call("goz").grab_focus()
+	Input.parse_input_event(key_ev)
+	await _wait(1.2)
+	_check(ed.look.cins == 1 and ed.look.sac == 6 and ed.look.sac_renk == 4 and ed.look.goz == 3, "yuz ve sac secimleri islendi")
+	await _shot("karakter_yuz")
+	row0.call("").stepped.emit(1)
+	await _wait(0.1)
+	row0.call("kiyafet").picked.emit(8)
+	row0.call("ust").picked.emit(8)
+	await _wait(1.2)
+	await _shot("karakter_kiyafet")
+	for i in 40:
+		ed.shuffle()
+		if ed.look != PlayerLook.clean(ed.look) or PlayerLook.decode(PlayerLook.encode(ed.look)).kiyafet != ed.look.kiyafet:
+			_check(false, "rastgele gorunum gecersiz: %s" % ed.look)
+	_check(PlayerLook.decode(PlayerLook.UNKNOWN).is_empty() and PlayerLook.clean({"sac": 99, "ten": "x"}).sac == PlayerLook.HAIR_NAMES.size() - 1, "bozuk gorunum duzeltiliyor")
+	ed.look = PlayerLook.preset(1)
+	ed.look.boy = 2
+
 	# --- yeni oyun
-	game.new_game()
+	game.menu._character_done()
 	await _wait(0.5)
+	_check(OnFoot.look.cins == 1 and OnFoot.look.boy == 2 and game.life.outfit == 7 and game._player_look.kenney_id == "kadin-kapuson", "tasarlanan karakterle baslandi")
+	_check(not ed.visible and PlayerLook.clean(Settings.inst.get_value("karakter")) == OnFoot.look, "karakter ayarlarda hatirlaniyor")
 	_check(game.game_state == "play" and game.hud.visible and not game.menu.visible, "yeni oyun basladi")
 	_check(game.economy.money == Economy.START_MONEY and game.in_car(), "yeni oyun: $500, aracta")
 
@@ -102,15 +149,26 @@ func _run() -> void:
 	game.walker.health = 47.0
 	_check(game.saves.save("2"), "yuva 2'ye kaydedildi (yaya)")
 
+	game.menu.show_pause()  # yayayken duraklatma menüsünden değiştir
+	game.menu._open("karakter")
+	await _wait(0.2)
+	game.menu._editor.look.sapka = 1
+	game.menu._character_done()
+	game.menu.resume()
+	await _wait(0.3)
+	_check(game.walker._visual.design.sapka == 1 and OnFoot.look.sapka == 1, "oyun sirasinda gorunum degisti")
+
 	# --- yeni oyun her şeyi sıfırlar
 	game.new_game()
 	await _wait(0.5)
+	_check(OnFoot.look == PlayerLook.DEFAULT, "yeni oyun: varsayilan gorunum")
 	_check(game.economy.money == 500 and not game.arsenal.owned[1] and game.stats.calinan == 0 and game.abandoned.is_empty(), "yeni oyun durumu sifirladi")
 
 	# --- yuva 1 yükle
 	_check(game.load_game("1"), "yuva 1 yuklendi")
 	await _wait(0.6)
 	var dp := game.player.global_position.distance_to(car_pos) if game.in_car() else 999.0
+	_check(OnFoot.look.cins == 1 and OnFoot.look.boy == 2 and OnFoot.look.sapka == 0, "gorunum kayittan geri geldi")
 	_check(game.in_car() and dp < 2.0, "arac kayitli yerde (fark %.2f m)" % dp)
 	_check(game.economy.money == 4321 and game.arsenal.owned[1] and game.arsenal.owned[2], "para ve silahlar geri geldi (%d %s)" % [game.economy.money, game.arsenal.owned])
 	_check(absf(game.daynight.hours - 22.5) < 0.1 and absf(game.player.health - 61.0) < 0.5, "saat ve arac hasari geri geldi")

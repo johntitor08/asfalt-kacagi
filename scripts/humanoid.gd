@@ -95,6 +95,17 @@ func _build_visual() -> void:
 	_arm_r = _visual.arm_r
 
 
+## Görünüm değişti: gövde yeniden kurulur, eldeki silah kalır.
+func relook() -> void:
+	var kind := _gun_kind
+	set_weapon(-1)
+	var old := _visual
+	_build_visual()
+	_visual.transform = old.transform
+	old.queue_free()
+	set_weapon(kind)
+
+
 ## Eldeki silah: -1 silahsız, 0 tabanca, 1 hafif makineli, 2 pompalı (GunModel). Model sağ ele
 ## konur; kollar silahı taşıma ya da doğrultma pozuna geçer (HumanModel.hold).
 func set_weapon(kind: int) -> void:
@@ -147,7 +158,7 @@ func facing() -> Vector3:
 
 
 func animate(delta: float, speed: float) -> void:
-	_phase += delta * speed * 2.4
+	_phase += delta * speed * HumanModel.stride(speed)
 	_visual.walk_pose(_phase, speed, aiming and not is_down)
 	_visual.seat_pose(seat_k)
 	if _visual.emote != "" and speed < 0.35:
@@ -222,7 +233,8 @@ func tumble(bike: Vehicle, vel: Vector3, damage: float) -> void:
 	_hit_cd = 3.0
 	velocity = vel
 	_bike = bike
-	add_collision_exception_with(bike)
+	if bike:
+		add_collision_exception_with(bike)
 	if Vector2(vel.x, vel.z).length() > 0.5:
 		_visual.rotation.y = atan2(-vel.x, -vel.z)
 	_set_pose(true)

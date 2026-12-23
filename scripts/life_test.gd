@@ -435,7 +435,7 @@ func _more_acts() -> void:
 		if a[0] == "kayit":
 			_check(earned >= 360, "beste satildi")
 	await _do("kiyafet", "dolap", 2)
-	_check(life.outfit == 2 and OnFoot.outfit == 2 and game._player_look.kenney_id == "character-male-f" and home.me.model.kenney_id == "character-male-f", "kiyafet degisti")
+	_check(life.outfit == 2 and int(OnFoot.look.kiyafet) == 2 and game._player_look.kenney_id == PlayerLook.model_id(OnFoot.look) and home.me.model.kenney_id == game._player_look.kenney_id, "kiyafet degisti")
 
 
 # ---------------------------------------------------------------- meslek
@@ -618,7 +618,7 @@ func _save_and_city() -> void:
 	var sk: float = life.skills.muzik
 	game.apply_state({})
 	await _wait(0.3)
-	_check(not home.inside and not life.started and game.in_car() and life.items.size() == LifeData.START_ITEMS.size() and OnFoot.outfit == 0, "yeni oyun: hayat sifirlandi, disarida")
+	_check(not home.inside and not life.started and game.in_car() and life.items.size() == LifeData.START_ITEMS.size() and int(OnFoot.look.kiyafet) == 0, "yeni oyun: hayat sifirlandi, disarida")
 	game.apply_state(d)
 	await _wait(0.3)
 	_check(life.started and life.items.size() == n and is_equal_approx(life.skills.muzik, sk) and life.job == "yazilim" and life.rooms.size() == 5 and life.outfit == 2, "kayittan hayat geri geldi")
@@ -726,6 +726,7 @@ func _scenes() -> void:
 		home.do(a[0], _item(a[1]))
 		var pose: String = LifeData.ACTS[a[0]].poz
 		await _sim(40.0, func() -> bool: return home.me.pose == pose and not home.me.walking())
+		await _sim(1.5)  # duruş yerine otursun
 		home.cam_at = a[2]
 		home.cam_yaw = a[3]
 		home.cam_dist = 6.0

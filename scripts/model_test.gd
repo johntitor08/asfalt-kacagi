@@ -154,8 +154,8 @@ func _run() -> void:
 	for p in game.peds.peds:
 		if is_instance_valid(p):
 			ids[p._visual.kenney_id] = true
-			all_kenney = all_kenney and p._visual.is_kenney()
-	_check(all_kenney, "yayalar hazir modelle cizildi")
+			all_kenney = all_kenney and p._visual.is_rigged()
+	_check(all_kenney, "yayalar kendi modellerimizle cizildi")
 	_check(ids.size() >= 4 and not ids.has(ModelSet.PLAYER) and not ids.has(ModelSet.OFFICER),
 		"yayalar farkli modellerde (%d yaya, %d model)" % [game.peds.peds.size(), ids.size()])
 	var po: Node = load("res://scripts/police_officer.gd").new()
@@ -176,7 +176,7 @@ func _run() -> void:
 	game._exit_car()
 	var w := game.walker
 	_check(is_instance_valid(w) and w.in_car_anim(), "hazir modelde de inme animasyonu oynuyor")
-	_check(w._visual.kenney_id == ModelSet.PLAYER, "oyuncu kendi modeliyle")
+	_check(w._visual.kenney_id == PlayerLook.model_id(OnFoot.look), "oyuncu tasarladigi modelle")
 	await _wait(0.1)
 	_check(w._visual.current_anim() == "drive", "inerken once oturur pozda (%s)" % w._visual.current_anim())
 	await _wait(1.2)
@@ -201,7 +201,7 @@ func _run() -> void:
 	solo.queue_free()
 	var hm: HumanModel = w._visual
 	var sk := hm._skel
-	var arm := sk.find_bone("arm-right")
+	var arm := sk.find_bone("kol_sag")
 	var base := sk.get_bone_pose_rotation(arm)
 	game.arsenal.current = 0
 	game.arsenal.force_aim = true
@@ -211,7 +211,7 @@ func _run() -> void:
 	var fwd := w.facing()
 	var rel := gun.global_position - w.global_position
 	_check(arm_rot.angle_to(base) > 1.0, "nisan alinca sag kol ileri uzaniyor (%.2f rad)" % arm_rot.angle_to(base))
-	_check(rel.y > 0.7 and rel.y < 1.6 and rel.dot(fwd) > 0.15, "silah elde ve onde (yukseklik %.2f, ileri %.2f)" % [rel.y, rel.dot(fwd)])
+	_check(rel.y > 0.9 and rel.y < 1.75 and rel.dot(fwd) > 0.15, "silah elde ve onde (yukseklik %.2f, ileri %.2f)" % [rel.y, rel.dot(fwd)])
 	if shot_mode:
 		w.global_position = car.global_transform * Vector3(-7.0, -0.8, 0.0)  # arabadan uzakta, açık yerde
 		await _wait(0.3)
@@ -236,11 +236,11 @@ func _run() -> void:
 		var peds: Array[Pedestrian] = []
 		for k in 7:
 			var p: Pedestrian = game.peds.make_passenger(Vector3(x0 + 4.0 + k * 1.2, 0.2, road_z + 9.0))
-			p.hail_face = Vector3(0, 0, 1)
+			p.hail_face = Vector3(0, 0, -1)
 			p.hailing = k == 2
 			peds.append(p)
 		await _wait(0.8)
-		await _view(Vector3(x0 + 7.6, 1.6, road_z + 14.5), Vector3(x0 + 7.6, 1.0, road_z + 9.0), 40.0)
+		await _view(Vector3(x0 + 7.6, 1.6, road_z + 3.0), Vector3(x0 + 7.6, 1.0, road_z + 9.0), 40.0)
 		await _shot("yayalar")
 		for p in peds:
 			p.queue_free()

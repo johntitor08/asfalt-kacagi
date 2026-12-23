@@ -167,8 +167,13 @@ const START_ITEMS := [["buzdolabi", 0, 0, 0], ["ocak", 5, 0, 0], ["tezgah", 8, 0
 
 const MOODS := [[80.0, "Harika", Color(0.45, 0.95, 0.5)], [60.0, "İyi", Color(0.7, 0.95, 0.45)], [40.0, "İdare eder", Color(1.0, 0.88, 0.4)], [20.0, "Keyifsiz", Color(1.0, 0.65, 0.35)], [-1.0, "Berbat", Color(1.0, 0.4, 0.35)]]
 ## Gardıroptaki kıyafetler: [ad, hazır karakter, gömlek (kodla çizilen model)]
-const OUTFITS := [["Kırmızı ceket", "character-male-d", Color(0.85, 0.15, 0.12)], ["Günlük kıyafet", "character-male-a", Color(0.2, 0.5, 0.85)], ["Takım", "character-male-f", Color(0.2, 0.2, 0.22)],
-	["İş kıyafeti", "character-worker", Color(0.95, 0.55, 0.2)], ["Renkli kıyafet", "character-female-c", Color(0.9, 0.8, 0.3)], ["Spor kıyafet", "character-female-e", Color(0.3, 0.7, 0.4)], ["Şık kıyafet", "character-female-f", Color(0.6, 0.3, 0.7)]]
+## [ad, erkek modeli, kendi rengi, kadın modeli]. Sırası kayıtlarda durur: yenileri sona ekle.
+const OUTFITS := [["Ceket", "character-male-d", Color(0.85, 0.15, 0.12), "kadin-ceket"], ["Tişört", "character-male-a", Color(0.2, 0.5, 0.85), "kadin-tisort"],
+	["Takım", "character-male-f", Color(0.2, 0.2, 0.22), "character-female-f"], ["İş kıyafeti", "character-worker", Color(0.95, 0.55, 0.2), "kadin-isci"],
+	["Gömlek / elbise", "character-male-h", Color(0.9, 0.8, 0.3), "character-female-c"], ["Eşofman", "erkek-esofman", Color(0.3, 0.7, 0.4), "character-female-e"],
+	["Palto", "erkek-palto", Color(0.24, 0.22, 0.2), "character-female-g"], ["Kapüşonlu", "character-male-b", Color(0.36, 0.38, 0.42), "kadin-kapuson"],
+	["Hırka", "character-male-g", Color(0.42, 0.28, 0.18), "character-female-d"], ["Kazak", "character-male-e", Color(0.25, 0.42, 0.34), "kadin-kazak"],
+	["Tulum", "erkek-tulum", Color(0.9, 0.88, 0.8), "character-female-b"]]
 
 
 static func mood_row(m: float) -> Array:

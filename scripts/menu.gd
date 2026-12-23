@@ -1,15 +1,16 @@
 class_name GameMenu
 extends CanvasLayer
 ## Ana menü ve duraklatma menüsü (Esc / P / gamepad Start).
-## Ekranlar: kök (ana ya da duraklatma), kaydet, kayıt yükle, ayarlar, kontroller, istatistikler, başarımlar, online.
+## Ekranlar: kök (ana ya da duraklatma), kaydet, kayıt yükle, ayarlar, kontroller, istatistikler, başarımlar, online, karakter.
 ## Klavye, fare ve gamepad ile gezilir; Esc / B bir önceki ekrana döner. Riskli düğmeler iki kez basmayı ister.
 ## Ana menünün arkasında MenuStage durur: oyunun adı yola boyanmıştır. Seçili satırı soldan gelen sarı şerit gösterir.
 
 const X := 96.0   # sol hiza
 const KEYS := [
 	["Arabada", "W S: gaz, fren ve geri|A D: direksiyon|Boşluk: el freni|Shift: nitro|F: in|H: korna|C: arkaya bak|R: aracı düzelt|N: radyo istasyonu"],
-	["Yayayken", "WASD: yürü, yüz|Shift: koş|Boşluk: zıpla|F: araca bin|E: konuş, satın al, eve gir|Fare: kamera"],
+	["Yayayken", "WASD: yürü, yüz|Shift: koş|Boşluk: zıpla|F: araca bin|Boşluk (arabanın yanında): arkasına tutun, üstüne çık|E: konuş, satın al, eve gir|Fare: kamera"],
 	["Silah", "Sağ tık: nişan al|Sol tık: ateş et|1-3: silah seç|Q: sıradaki silah|R: şarjör değiştir"],
+	["Yumruk", "Q ya da silah tuşu: silahı bırak|Sol tık: yumruk, art arda üçüncüsü tekme|Sağ tık: gard al"],
 	["Motosiklet", "Shift: ön tekeri kaldır|Boşluk: el freni"],
 	["Helikopter", "Boşluk: tırman|Shift: alçal|F: havada paraşütle atla"],
 	["Her zaman", "M: harita|T: basılı tut, zaman hızlansın|G: meslek işini al ya da bırak|- +: müzik sesi|Backspace: görevi iptal et|Esc: menü"],
@@ -33,6 +34,7 @@ var _daily: Label
 var _daily_head: Label
 var _figures: Figures
 var _sheet: Sheet
+var _editor: LookEditor   # karakter tasarımı: seçenek satırları ve canlı önizleme
 var _confirm: Button
 var _name_edit: LineEdit   # online ekranı
 var _code_edit: LineEdit
@@ -111,6 +113,8 @@ func _ready() -> void:
 	_sheet.offset_top = 178.0
 	_sheet.offset_bottom = -112.0
 	_root.add_child(_sheet)
+	_editor = LookEditor.new()
+	_root.add_child(_editor)
 	_foot = Ui.KeyRow.new(17, false, 1.0)
 	_foot.text = "Oklar: gez   ·   Enter: seç   ·   Esc: geri"
 	Ui.place(_foot, Vector2(1, 1), Rect2(-660, -58, 600, 32))
@@ -218,6 +222,9 @@ func _focus_first() -> void:
 		if ctl is BaseButton and not (ctl as BaseButton).disabled:
 			ctl.grab_focus()
 			return
+		if ctl is LookEditor.Row:
+			ctl.grab_focus()
+			return
 		if ctl is HBoxContainer:
 			for cc in ctl.get_children():
 				if cc is Range:
@@ -253,6 +260,7 @@ func hide_menu() -> void:
 		_stage.stop()
 	mode = ""
 	visible = false
+	_editor.close()
 	_confirm = null
 
 
@@ -282,6 +290,7 @@ func _open(scr: String) -> void:
 	_daily.text = ""
 	_daily_head.text = ""
 	_figures.items = []
+	_editor.close()
 	_sheet.set_items([])
 	_sheet.offset_top = 178.0
 	_box.add_theme_constant_override("separation", 6)
@@ -289,7 +298,7 @@ func _open(scr: String) -> void:
 	var wide := scr in ["kontroller", "istatistik", "basarim"]  # tablo bütün ekranı kaplar, "Geri" altta kalır
 	_dim.color = Color(Ui.ASFALT.darkened(0.3), 0.0 if main_root else (0.86 if wide else 0.62))
 	_title.text = {"root": "" if mode == "main" else "DURAKLATILDI", "save": "KAYDET", "load": "KAYIT YÜKLE", "settings": "AYARLAR",
-		"online": "ONLİNE", "basarim": "BAŞARIMLAR", "kontroller": "KONTROLLER", "istatistik": "İSTATİSTİKLER"}[scr]
+		"online": "ONLİNE", "basarim": "BAŞARIMLAR", "kontroller": "KONTROLLER", "istatistik": "İSTATİSTİKLER", "karakter": "KARAKTERİN"}[scr]
 	_sub.text = ""
 	if wide:
 		Ui.place(_box, Vector2(0, 1), Rect2(X, -92, 400, 54))
@@ -316,6 +325,8 @@ func _open(scr: String) -> void:
 			_stats()
 		"basarim":
 			_achievements()
+		"karakter":
+			_character()
 	_focus_first.call_deferred()
 
 
@@ -325,7 +336,7 @@ func _main_root() -> void:
 		_sub.text = "Son kayıt\n" + game.saves.describe(last)
 		_side.text = ""
 		_button("Devam et", game.continue_game)
-	_button("Yeni oyun", game.new_game)
+	_button("Yeni oyun", _open.bind("karakter"))
 	_button("Online oyna", _open.bind("online"))
 	_button("Kayıt yükle", _open.bind("load"))
 	_button("Ayarlar", _open.bind("settings"))
@@ -341,6 +352,7 @@ func _pause_root() -> void:
 	_button("Devam et", resume)
 	if not game.home.inside:
 		_button("Harita", func() -> void: game.map.open())
+	_button("Karakter", _open.bind("karakter"))
 	_button("Başarımlar", _open.bind("basarim"))
 	_button("İstatistikler", _open.bind("istatistik"))
 	_button("Kaydet", _open.bind("save"))
@@ -389,6 +401,31 @@ func _controls() -> void:
 	_sheet.set_keys(KEYS)
 
 
+## Yeni oyunun başında ya da duraklatma menüsünden: hazır bir karakter seç ya da kendininkini tasarla.
+func _character() -> void:
+	_box.add_theme_constant_override("separation", 2)
+	var start := mode == "main"
+	_sub.text = "Hazır birini seç ya da baştan yarat. Sonradan duraklatma menüsünden değiştirebilirsin." if start else ""
+	_editor.open(_box, Settings.inst.get_value("karakter") if start else OnFoot.look)
+	_button("Rastgele", _editor.shuffle)
+	_button("Oyuna başla" if start else "Tamam", _character_done)
+	_button("Geri", back)
+	for b in _box.get_children():
+		if b is Button:
+			(b as Button).custom_minimum_size.y = 46
+			(b as Button).add_theme_font_size_override("font_size", 38)
+
+
+func _character_done() -> void:
+	var look := _editor.look.duplicate()
+	Settings.inst.set_value("karakter", look)
+	if mode == "main":
+		game.new_game(look)
+	else:
+		game.set_look(look)
+		_open("root")
+
+
 func _stats() -> void:
 	_button("Geri", back)
 	var items: Array = []
@@ -417,7 +454,7 @@ func _achievements() -> void:
 func stats_text() -> String:
 	var s := game.stats
 	var tur: Array = s.get("gorev_tur", [0, 0, 0, 0])
-	return "İSTATİSTİKLER\n\nOynama süresi: %s\nHikâye: %s\nTamamlanan görev: %d\n    kurye %d · hırsızlık %d · soygun %d · zamana karşı %d\nGörevlerden kazanç: %s\nTaksi seferi: %d   ·   taksiden kazanç: %s\nSokak yarışı: %d   ·   birincilik: %d   ·   kazanç: %s\nİşletme: %d/%d   ·   saatlik gelir: %s   ·   toplam: %s\nİhraç edilen araç: %d   ·   kazanç: %s\nBugünün ihracat listesi: %s\nKayıp kaset: %d/%d   ·   modifiyeye harcanan: %s\nPara nakil: %d soygun, %s   ·   kanunsuz: seviye %d, %s\nİtfaiye: %d yangın söndürüldü, en büyüğü %d   ·   kazanç: %s\nBüyük soygun: %d vurgun (%d temiz), en büyüğü %s   ·   kazanç: %s\nHavaray: %d yolculuk   ·   makinist: %d durak (%d tam çizgide), %d tur, %s\nDrift rekoru: %s puan   ·   driftten kazanç: %s\nMotosiklet: rekor %s puan   ·   makas: %d   ·   en uzun tek teker: %.1f sn   ·   kazanç: %s\nAtlama rampası: %d/%d   ·   en uzun atlayış: %d m\nKapkaç: %d çanta sahibine, %d kendine   ·   kazanç: %s\nHız kamerası: %d/%d   ·   en yüksek ölçüm: %d km/sa\nÖdül avı: %d kaçak   ·   kazanç: %s   ·   günlük görev: %d\nKaçakçılık: %d teslim, %s   ·   aşılan barikat: %d   ·   albüm: %d/%d\nSokak dostları: %d/%d   ·   sevilen hayvan: %d   ·   bardak oyunu: %s\nEv hayatı: %s   ·   maaş: %s   ·   gerçekleşen istek: %d\nDeniz: %d balık (en ağırı %.1f kg, %d/%d tür), %s   ·   %d kurtarma, %d tur, %s\nHava: %d ambulans, %d tur (en iyi %s), %d paraşüt   ·   kazanç: %s\nKeşif: %d/%d yer   ·   kadim eser: %d/%d   ·   feribot: %d\nCanavarlar: %d zombi, %d ejderha   ·   sürü: %d dalga   ·   hazine: %d/3   ·   %s\nÇalınan araç: %d   ·   sürülen türler: %d/%d   ·   yol: %.1f km\nPolis helikopteri: %d kez atlatıldı, %d kez düşürüldü\nYakalanma: %d   ·   hastanelik: %d   ·   hurdaya dönen araç: %d" % [
+	return "İSTATİSTİKLER\n\nOynama süresi: %s\nHikâye: %s\nTamamlanan görev: %d\n    kurye %d · hırsızlık %d · soygun %d · zamana karşı %d\nGörevlerden kazanç: %s\nTaksi seferi: %d   ·   taksiden kazanç: %s\nSokak yarışı: %d   ·   birincilik: %d   ·   kazanç: %s\nİşletme: %d/%d   ·   saatlik gelir: %s   ·   toplam: %s\nİhraç edilen araç: %d   ·   kazanç: %s\nBugünün ihracat listesi: %s\nKayıp kaset: %d/%d   ·   modifiyeye harcanan: %s\nPara nakil: %d soygun, %s   ·   kanunsuz: seviye %d, %s\nİtfaiye: %d yangın söndürüldü, en büyüğü %d   ·   kazanç: %s\nBüyük soygun: %d vurgun (%d temiz), en büyüğü %s   ·   kazanç: %s\nHavaray: %d yolculuk   ·   makinist: %d durak (%d tam çizgide), %d tur, %s\nDrift rekoru: %s puan   ·   driftten kazanç: %s\nMotosiklet: rekor %s puan   ·   makas: %d   ·   en uzun tek teker: %.1f sn   ·   kazanç: %s\nAtlama rampası: %d/%d   ·   en uzun atlayış: %d m\nKapkaç: %d çanta sahibine, %d kendine   ·   kazanç: %s\nYumruk dövüşü: %d nakavt   ·   kulüp: %d/%d rakip, %s   ·   araba sörfü: en uzun %d m\nHız kamerası: %d/%d   ·   en yüksek ölçüm: %d km/sa\nÖdül avı: %d kaçak   ·   kazanç: %s   ·   günlük görev: %d\nKaçakçılık: %d teslim, %s   ·   aşılan barikat: %d   ·   albüm: %d/%d\nSokak dostları: %d/%d   ·   sevilen hayvan: %d   ·   bardak oyunu: %s\nEv hayatı: %s   ·   maaş: %s   ·   gerçekleşen istek: %d\nDeniz: %d balık (en ağırı %.1f kg, %d/%d tür), %s   ·   %d kurtarma, %d tur, %s\nHava: %d ambulans, %d tur (en iyi %s), %d paraşüt   ·   kazanç: %s\nKeşif: %d/%d yer   ·   kadim eser: %d/%d   ·   feribot: %d\nCanavarlar: %d zombi, %d ejderha   ·   sürü: %d dalga   ·   hazine: %d/3   ·   %s\nÇalınan araç: %d   ·   sürülen türler: %d/%d   ·   yol: %.1f km\nPolis helikopteri: %d kez atlatıldı, %d kez düşürüldü\nYakalanma: %d   ·   hastanelik: %d   ·   hurdaya dönen araç: %d" % [
 		SaveSystem.fmt_time(game.play_time), game.story.menu_text(), int(s.gorev), int(tur[0]), int(tur[1]), int(tur[2]), int(tur[3]),
 		Economy.fmt(int(s.kazanc)), int(s.get("taksi", 0)), Economy.fmt(int(s.get("taksi_kazanc", 0))), int(s.get("yaris", 0)), int(s.get("yaris_birinci", 0)), Economy.fmt(int(s.get("yaris_kazanc", 0))),
 		game.business.owned_count(), Business.LIST.size(), Economy.fmt(game.business.hourly_total(game.daynight.hours)), Economy.fmt(int(s.get("isletme_kazanc", 0))),
@@ -429,6 +466,7 @@ func stats_text() -> String:
 		Economy.fmt(int(s.get("drift_rekor", 0))).substr(1), Economy.fmt(int(s.get("drift_kazanc", 0))),
 		Economy.fmt(int(s.get("moto_rekor", 0))).substr(1), int(s.get("moto_makas", 0)), float(s.get("moto_teker", 0.0)), Economy.fmt(int(s.get("moto_kazanc", 0))), game.stunts.count(), StuntJumps.COUNT, roundi(float(s.get("rampa_rekor", 0.0))),
 		int(s.get("kapkac_iade", 0)), int(s.get("kapkac_sakla", 0)), Economy.fmt(int(s.get("kapkac_kazanc", 0))),
+		int(s.get("nakavt", 0)), game.club.level, FightClub.FOES.size(), Economy.fmt(int(s.get("kulup_kazanc", 0))), int(s.get("araba_sorf_rekor", 0)),
 		game.cameras.count(), SpeedCameras.COUNT, int(s.get("kamera_rekor", 0)),
 		int(s.get("odul_avi", 0)), Economy.fmt(int(s.get("odul_kazanc", 0))), int(s.get("gunluk", 0)),
 		int(s.get("kacak", 0)), Economy.fmt(int(s.get("kacak_kazanc", 0))), int(s.get("barikat_gecis", 0)), game.photos.count(), game.photos.total(),
@@ -569,7 +607,7 @@ func _settings() -> void:
 	_toggle("Hazır modeller (yeniden başlatınca)", "ready_models")
 	_button("Varsayılanlara dön", func() -> void:
 		for k: String in Settings.DEFAULTS.keys():
-			if k.begins_with("online_"):
+			if k.begins_with("online_") or k == "karakter":
 				continue
 			Settings.inst.values[k] = Settings.DEFAULTS[k]
 		Settings.inst.apply()

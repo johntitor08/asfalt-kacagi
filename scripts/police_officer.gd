@@ -28,7 +28,7 @@ func _ready() -> void:
 	pants_color = Color(0.07, 0.08, 0.13)
 	skin_color = [Color(0.95, 0.78, 0.65), Color(0.8, 0.6, 0.45), Color(0.5, 0.35, 0.25)][randi() % 3]
 	super._ready()
-	if not _visual.is_kenney():  # hazır polis modelinin kasketi ve rozeti kendinde var
+	if not _visual.is_ready_made():  # hazır polis modelinin kasketi ve rozeti kendinde var
 		_box(_visual, Vector3(0.34, 0.1, 0.36), Vector3(0, 1.84, -0.02), Color(0.06, 0.07, 0.12))  # kasket
 		_box(_visual, Vector3(0.12, 0.08, 0.04), Vector3(-0.12, 1.36, -0.14), Color(0.85, 0.7, 0.2))  # rozet
 	set_weapon(0)  # tabanca

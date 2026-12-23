@@ -887,7 +887,7 @@ func seat_local(passenger := false) -> Vector3:
 		return boat.feet(passenger)
 	if air:
 		return air.feet(passenger)
-	if moto and ModelSet.kenney:  # hazır karakterin bacakları kısa: kalçası yerden 0.45 m'de
+	if moto and ModelSet.small_people():  # hazır karakterin bacakları kısa: kalçası yerden 0.45 m'de
 		return (seat2_pos if passenger else seat_pos) - Vector3(0, 0.45, 0)
 	return (seat2_pos if passenger else seat_pos) - Vector3(0, 0.92, 0)
 

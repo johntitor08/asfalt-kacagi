@@ -224,6 +224,16 @@ func _build() -> void:
 	Synth.mix(rl, click.call(2000.0), int(1.05 * Synth.SR), 0.9, false)
 	_add("reload", rl, 0.6)
 	_add("dry", click.call(2400.0), 0.45)
+	for k in 3:  # yumruk: tok bir vuruş, üstünde kısa şak sesi
+		var pn := Synth.noise(r, 0.16, 0.7, 34.0)
+		Synth.lowpass(pn, 2100.0 - 300.0 * k)
+		Synth.mix(pn, Synth.sine(120.0 - 14.0 * k, 0.16, 26.0, -0.55), 0, 1.1, false)
+		_add("punch", pn, 0.75)
+	var wh := Synth.noise(r, 0.2, 0.75, 6.0)
+	Synth.lowpass(wh, 1300.0)
+	for i in wh.size():
+		wh[i] *= pow(sin(PI * float(i) / wh.size()), 2.0)
+	_add("whoosh", wh, 0.4)
 	_add("switch", click.call(1300.0), 0.45)
 	# arayüz
 	var money := Synth.noise(r, 0.12, 0.1, 40.0)

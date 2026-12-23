@@ -53,6 +53,7 @@ func _setup(in_car: bool) -> void:
 	game.rage.reset()
 	game.rage.enabled = true
 	game.rage.chance = 1.0
+	game.rage.fist_chance = 0.0  # yumrukla geleni --brawl-test dener
 	await _wait(0.1)
 
 

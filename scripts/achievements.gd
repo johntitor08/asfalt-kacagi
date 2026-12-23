@@ -40,6 +40,9 @@ const LIST := [
 	["ejderha", "Ejderha avcısı", "Kızıltepe'nin ejderhasını düşür", "ejderha", 1],
 	["hazine", "Define avcısı", "Canavar adalarının 3 hazinesini de aç", "hazine", 3],
 	["eser", "Koleksiyoncu", "8 kadim eserin hepsini bul", "@eser", 8],
+	["yumruk", "Demir yumruk", "Yumrukla 10 kişiyi nakavt et", "nakavt", 10],
+	["kulup", "Ringin kralı", "Dövüş kulübünün beş rakibini de yen", "@kulup", 5],
+	["sorf", "Araba sörfçüsü", "Giden bir arabanın üstünde tek seferde 500 m git", "araba_sorf_rekor", 500],
 ]
 const TITLES := [[0, "Acemi"], [3, "Sokak Çocuğu"], [7, "Tanınan Yüz"], [12, "Şehrin Kurdu"], [17, "Efsane"], [21, "Asfalt Kralı"]]
 
@@ -61,6 +64,8 @@ func value(key: String) -> float:
 			return float(game.poyraz.explore.found.size())
 		"@hikaye":
 			return float(game.story.chapter)
+		"@kulup":
+			return float(game.club.level)
 		"@eser":
 			return float(game.poyraz.explore.relics.size())
 	return float(game.stats.get(key, 0))

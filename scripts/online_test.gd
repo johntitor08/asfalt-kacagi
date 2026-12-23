@@ -216,6 +216,22 @@ func _remote_foot(b: Node, rp: RemotePlayer) -> void:
 	await _wait(0.5)
 	_check(rp._shots == 1, "atis sayaci islendi")
 	await _shot("yaya")
+	# görünüm ve araca tutunma: altındaki trafik aracı bizim ekranda da kurulur
+	var lkr := RandomNumberGenerator.new()
+	lkr.seed = 5
+	var lk := PlayerLook.random(lkr)
+	var code := PlayerLook.encode(lk)
+	var base := at + Vector3.UP * 1.0
+	_movers.assign([[b, func() -> Dictionary: return _state(false, base, {"type": "van", "look": code, "flags": NetState.TOP, "steer": 0.5})]])
+	await _wait(0.9)
+	_check(rp._look_code == code and rp.walker._visual.kenney_id == PlayerLook.model_id(PlayerLook.decode(code)), "tasarlanan gorunum ulasti")
+	_check(is_instance_valid(rp.under) and rp.under.type == "van" and rp.under.remote and absf(rp.under.to_local(rp.walker.global_position).y - CarSurf.top_at(rp.under, 0.0, 0.0)) < 0.05, "ustunde durdugu arac kuruldu")
+	await _shot("ustunde")
+	_movers.assign([[b, func() -> Dictionary: return _state(false, base, {"type": "van", "look": code, "flags": NetState.TOP, "steer": -1.0})]])
+	await _wait(0.6)
+	_check(not is_instance_valid(rp.under), "arac bir oyuncununkiyse ikincisi kurulmuyor")
+	_movers.assign([[b, func() -> Dictionary: return _state(false, at, {"look": code})]])
+	await _wait(0.4)
 
 
 func _local_state(b: Node) -> void:

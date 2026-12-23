@@ -13,6 +13,9 @@ var stuck_limit := 3.0
 var wants_despawn := false
 var held := false            # sürücü dışarıda ya da inmek üzere (RoadRage): araç frenli bekler
 
+var _mood := ""               # üstüne biri çıktı (CarSurf): "dur" durup inmesini bekler, "kac" silkelemeye çalışır
+var _mood_t := 0.0
+
 var _rng := RandomNumberGenerator.new()
 var _stuck := 0.0
 var _reverse := 0.0
@@ -42,7 +45,27 @@ func _physics_process(delta: float) -> void:
 		car.steer_input = 0.0
 		car.handbrake = true
 		return
-	_drive_lane(delta, cruise_speed * Weather.ai_speed())
+	var want := cruise_speed * Weather.ai_speed()
+	if _mood != "":
+		_mood_t += delta
+		if _mood == "dur":
+			want = 0.0 if _mood_t < 5.0 else want
+		else:
+			want *= 1.65
+	_drive_lane(delta, want)
+	if _mood == "kac" and _mood_t < 9.0 and car.forward_speed > 5.0:
+		car.steer_input = clampf(car.steer_input + sin(_mood_t * 4.2) * 0.3, -1.0, 1.0)
+	elif _mood != "" and _mood_t > 9.0:
+		_mood = ""
+
+
+func shake_off(mood: String) -> void:
+	_mood = mood
+	_mood_t = 0.0
+
+
+func calm_down() -> void:
+	_mood = ""
 
 
 func _pick_next(prev: Vector2i, cur: Vector2i) -> Vector2i:

@@ -41,6 +41,9 @@ const THIEF_TIRED := 0.7
 var thief_run := false
 var chaser: Node3D
 var _run_t := 0.0
+# Yumruk dövüşü: karşılık veren yayanın aklı ve rakibi (Brawl)
+var fighter: Fighter
+var rival: Node3D
 var _goal := Vector3.INF
 var _prev_goal := Vector3.INF
 
@@ -99,10 +102,69 @@ func _on_knocked(v: Vehicle) -> void:
 
 
 func _on_shot(from: Vector3) -> void:
+	_stop_fight()
 	if thief_run:
 		surrender()
 		return
 	flee(from, 7.0)
+
+
+## Yumruk yedi: kimi karşılık verir, kimi kaçar.
+func punched(by: Node3D) -> void:
+	if fighter != null:
+		if health < 28.0:  # yeter: kaçar
+			_stop_fight()
+			flee(by.global_position, 9.0)
+		return
+	if hailing or walk_to != Vector3.INF or thief_run:
+		return
+	if absi(look_seed / 11) % 100 < int(Brawl.BRAVE * 100.0):
+		fight(by)
+	else:
+		flee(by.global_position, 8.0)
+
+
+func fight(who: Node3D) -> void:
+	if posted:
+		leave_post()
+	pause_t = 0.0
+	_flee_t = 0.0
+	set_emote("")
+	rival = who
+	fighter = Fighter.new()
+	fighter.damage = 5.0 + absi(look_seed) % 4
+
+
+func _stop_fight() -> void:
+	if fighter == null:
+		return
+	fighter = null
+	rival = null
+	_visual.fight_pose(false, false)
+	_resnap()
+
+
+## Bayıldı: kalkınca kaçar.
+func beaten(from: Vector3) -> void:
+	_stop_fight()
+	if posted:
+		leave_post()
+	flee(from, 8.0)
+
+
+func _fight_move(delta: float) -> void:
+	var over := not is_instance_valid(rival) or TargetUtil.is_dead(rival) or fighter.last_hit > 12.0
+	if not over:
+		over = rival.global_position.distance_to(global_position) > 16.0 or (rival is Humanoid and (rival as Humanoid).is_down)
+	if over:
+		_stop_fight()
+		return
+	var v := fighter.step(self, rival, delta)
+	velocity.x = v.x
+	velocity.z = v.z
+	velocity.y = -0.5 if is_on_floor() else velocity.y - GRAVITY * delta
+	move_and_slide()
+	animate(delta, Vector2(v.x, v.z).length())
 
 
 ## Kapkaççı yakalandı (yere yatırıldı ya da vuruldu): bir süre yerde kalır.
@@ -129,6 +191,9 @@ func _physics_process(delta: float) -> void:
 
 	if hailing or walk_to != Vector3.INF:
 		_passenger_move(delta)
+		return
+	if fighter != null:
+		_fight_move(delta)
 		return
 	if thief_run:
 		_thief_move(delta)
@@ -216,11 +281,13 @@ func _passenger_move(delta: float) -> void:
 	velocity.y = -0.5 if is_on_floor() else velocity.y - GRAVITY * delta
 	move_and_slide()
 	if spd > 0.0:
+		_visual.hail = false
 		face_dir(dir, delta)
 		animate(delta, spd)
 	else:
 		face_dir(hail_face, delta, 6.0)
 		animate(delta, 0.0)
+		_visual.hail = hailing
 		if hailing:  # sağ kol havada sallanır
 			_phase += delta
 			_arm_r.rotation.x = PI * 0.85
@@ -230,6 +297,7 @@ func _passenger_move(delta: float) -> void:
 ## Taksi yolcusu olmaktan çıkar, sıradan yaya gibi yürümeye devam eder.
 func release_passenger() -> void:
 	hailing = false
+	_visual.hail = false
 	walk_to = Vector3.INF
 	arrived = false
 	_arm_r.rotation.z = 0.0

@@ -136,7 +136,7 @@ func burn() -> void:
 
 
 func feet(passenger: bool) -> Vector3:
-	return (car.seat2_pos if passenger else car.seat_pos) - Vector3(0, 0.45 if ModelSet.kenney else 0.92, 0)
+	return (car.seat2_pos if passenger else car.seat_pos) - Vector3(0, 0.45 if ModelSet.small_people() else 0.92, 0)
 
 
 func make_crew(look: HumanModel, rng: RandomNumberGenerator, passenger: bool) -> HumanModel:

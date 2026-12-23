@@ -129,6 +129,9 @@ func _face() -> void:
 		b.bone_name = "head"
 		_visual._skel.add_child(b)
 		b.add_child(mi)
+	elif _visual.is_ready_made():  # kendi modelimiz: baş ekleminden göz hizasına
+		_visual.head.add_child(mi)
+		mi.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * 0.72), Vector3(0, 0.055, 0.012))
 	else:
 		_visual.head.add_child(mi)
 		mi.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * 0.52), Vector3(0, 0.084, -0.043))
@@ -157,7 +160,7 @@ func rise() -> void:
 func shot(dmg: float, at: Vector3, from: Vector3, _part: Node) -> bool:
 	if is_destroyed:
 		return false
-	var head := at.y - global_position.y > 1.3 * float(spec().size)
+	var head := at.y - global_position.y > (1.42 if _visual.is_ready_made() and not _visual.is_kenney() else 1.3) * float(spec().size)
 	take_hit(dmg * (HEAD_MULT if head else 1.0), from)
 	return is_destroyed
 

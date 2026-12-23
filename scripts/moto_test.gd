@@ -89,7 +89,7 @@ func _run() -> void:
 	var car: Vehicle = await _start(40.0)
 	_check(car.type == "moto" and car.moto != null and is_instance_valid(car.driver), "motosiklet kuruldu, surucu selede")
 	var sit := car.driver.global_position.y
-	_check(car.driver.ride and car.driver.leg_l.visible and car.driver.is_kenney() and sit > 0.2 and sit < 0.6, "surucu binis pozunda (ayak hizasi %.2f m)" % sit)
+	_check(car.driver.ride and car.driver.leg_l.visible and car.driver.is_rigged() and sit > -0.35 and sit < 0.6, "surucu binis pozunda (ayak hizasi %.2f m)" % sit)
 	var lo := INF
 	for mi: MeshInstance3D in [car.moto._spin_f.get_child(0), car.moto._spin_r.get_child(0)]:
 		var ab := mi.global_transform * mi.get_aabb()

@@ -3,7 +3,7 @@ extends Node3D
 ## Eldeki silahın modeli. Kökü kabzadır (elin tuttuğu yer), namlu -Z yönündedir. Modeller
 ## Blender'da yapılır (tools/blender/silahlar.py -> assets/models/silahlar/*.glb); dosya yoksa
 ## aşağıdaki kutu ve silindirlerle kodla çizilir. İkisinin ölçüleri ve namlu ağzı aynıdır.
-## Karakterler iri elli olduğu için silahlar gerçeğinden büyük çizilir (tabanca en çok büyütülür).
+## Hazır paketin karakterleri iri elli olduğu için onlarda silahlar gerçeğinden büyük çizilir.
 ##   0 tabanca: kabza, sürgü, namlu ağzı, tetik korkuluğu
 ##   1 hafif makineli: gövde, namlu, uzun şarjör, kabza, tel dipçik
 ##   2 pompalı: gövde, uzun namlu ve altında şarjör borusu, ahşap pompa, ahşap dipçik
@@ -61,8 +61,12 @@ func _tube(radius: float, length: float, pos: Vector3, col: Color) -> void:
 
 func _build() -> void:
 	_body = Node3D.new()
-	_body.scale = Vector3.ONE * [1.9, 1.45, 1.1][clampi(kind, 0, 2)]  # iri yumrukta kaybolmasın
-	_body.position = Vector3(0.07, -0.03, 0.0)  # yumruğun dış yanından taşsın (+X karakterin sağı)
+	if ModelSet.own_people():  # eller doğal boyda: silah da gerçeğine yakın
+		_body.scale = Vector3.ONE * [0.86, 0.86, 0.88][clampi(kind, 0, 2)]
+		_body.position = Vector3(0.0, 0.0, -0.01)
+	else:
+		_body.scale = Vector3.ONE * [1.9, 1.45, 1.1][clampi(kind, 0, 2)]  # iri yumrukta kaybolmasın
+		_body.position = Vector3(0.07, -0.03, 0.0)  # yumruğun dış yanından taşsın (+X karakterin sağı)
 	add_child(_body)
 	two_handed = kind != 0
 	if _load_model():

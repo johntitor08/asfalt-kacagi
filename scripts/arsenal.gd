@@ -172,6 +172,8 @@ func fire(aim_point := Vector3.INF) -> void:
 	var muzzle: Vector3
 	if is_instance_valid(walker):
 		exclude.append(walker.get_rid())
+		if game.surf.riding():  # altındaki araca isabet etmesin
+			exclude.append(game.surf.car.get_rid())
 	if is_instance_valid(car):
 		exclude.append(car.get_rid())
 
