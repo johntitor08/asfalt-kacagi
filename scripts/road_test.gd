@@ -325,6 +325,20 @@ func _roadblock_tests() -> void:
 
 # ---------------------------------------------------------------- kaçakçılık
 
+## Süren işin kontrol noktaları: en az ikisi kurulu, en az biri en kısa yolda, polisler yerinde bekliyor.
+func _check_checkpoints(who: String) -> void:
+	var sm := game.smuggling
+	var cps := sm.checkpoints
+	var on_route := 0
+	for cp: Dictionary in cps:
+		for s: Array in sm.route_segments(sm.marker.global_position, sm.buyer_pos()):
+			if (s[0] == cp.a and s[1] == cp.b) or (s[0] == cp.b and s[1] == cp.a):
+				on_route += 1
+	_check(cps.size() >= 2 and on_route >= 1, "%s: %d kontrol noktasi, %d tanesi en kisa yolda" % [who, cps.size(), on_route])
+	var waiting := cps.all(func(cp: Dictionary) -> bool: return (cp.cars as Array).all(func(v: Variant) -> bool: return is_instance_valid(v) and (v.ai as PoliceAI).holding and not (v.ai as PoliceAI).chasing and not game.wanted.police.has(v)))
+	_check(waiting and game.wanted.stars == 0, "%s: kontrol noktalarinda polis bekliyor, aranma yok" % who)
+
+
 func _smuggle_tests() -> void:
 	var sm := game.smuggling
 	var city := game.city
@@ -372,16 +386,17 @@ func _smuggle_tests() -> void:
 	_check(sm.active and is_instance_valid(sm._crates) and sm.buyer_markers[sm.buyer].visible, "gece isarete girince kasalar yuklendi, alici: %s" % (Smuggling.BUYERS[sm.buyer][2] if sm.buyer >= 0 else "-"))
 	if not sm.active:
 		return
+	# Alıcı oyunda rastgele seçilir; kontrol noktaları her alıcıda denetlenir. Son iş (Sanayi) sürer.
+	for i in Smuggling.BUYERS.size():
+		sm.end("", "sifir")
+		await _wait(0.2)
+		var started := sm.start(i)
+		_check(started and sm.buyer == i, "is basladi: %s" % Smuggling.BUYERS[i][2])
+		if not started:
+			return
+		await _wait(0.2)
+		_check_checkpoints(Smuggling.BUYERS[i][2])
 	var cps := sm.checkpoints
-	var segs := sm.route_segments(spot, sm.buyer_pos())
-	var on_route := 0
-	for cp: Dictionary in cps:
-		for s: Array in segs:
-			if (s[0] == cp.a and s[1] == cp.b) or (s[0] == cp.b and s[1] == cp.a):
-				on_route += 1
-	_check(cps.size() >= 2 and on_route >= 1, "%d kontrol noktasi, %d tanesi en kisa yolda" % [cps.size(), on_route])
-	var waiting := cps.all(func(cp: Dictionary) -> bool: return (cp.cars as Array).all(func(v: Variant) -> bool: return is_instance_valid(v) and (v.ai as PoliceAI).holding and not (v.ai as PoliceAI).chasing and not game.wanted.police.has(v)))
-	_check(waiting and game.wanted.stars == 0, "kontrol noktalarinda polis bekliyor, aranma yok")
 	_check(game.hud._objective.text.contains("KAÇAKÇILIK") and game.hud._timer.visible, "hedef satiri ve sure")
 	_check(game.vigilante._block_reason() != "" and game.snatch._blocked(), "kacakcilik surerken kanunsuz ve kapkac kapali")
 	if shot_mode:

@@ -160,33 +160,45 @@ func start(force_buyer := -1) -> bool:
 	return true
 
 
-## En kısa yolun (GPS) üstüne iki, bir blok yanındaki paralel yola bir kontrol noktası.
+## En kısa yolun (GPS) üstüne iki, bir blok yanındaki paralel yola bir kontrol noktası. Seçilen parça
+## uygun değilse (Havaray hattının altı, rampa, işaret...) rotadaki en yakın uygun parçaya kayar.
 func _place_checkpoints(from: Vector3, to: Vector3) -> void:
 	var segs := route_segments(from, to)
-	var picks: Array = []
-	if segs.size() >= 3:
-		picks.append(segs[floori(segs.size() / 3.0)])
-		picks.append(segs[floori(segs.size() * 2.0 / 3.0)])
-		var mid: Array = segs[floori(segs.size() / 2.0)]
-		var a: Vector2i = mid[0]
-		var b: Vector2i = mid[1]
-		var side := Vector2i(b.y - a.y, a.x - b.x)  # parçaya dik
-		for s in [1, -1, 2, -2]:
-			var a2: Vector2i = a + side * s
-			var b2: Vector2i = b + side * s
-			if city.is_valid_node(a2) and city.is_valid_node(b2):
-				picks.append([a2, b2])
-				break
-	elif not segs.is_empty():
-		picks.append(segs[0])
-	for p: Array in picks:
-		for along in [Roadblocks.ALONG, City.BLOCK - Roadblocks.ALONG]:
-			var a: Vector2i = p[0]
-			var b: Vector2i = p[1]
-			var c := city.node_pos(a) + (city.node_pos(b) - city.node_pos(a)).normalized() * float(along)
-			if c.distance_to(from) > 120.0 and c.distance_to(to) > 90.0 and game.roadblocks.spot_free(a, b, c):
-				checkpoints.append(game.roadblocks.build(a, b, float(along), "kontrol"))
-				break
+	if segs.is_empty():
+		return
+	if segs.size() < 3:
+		_place_on_route(segs, 0, from, to)
+		return
+	_place_on_route(segs, floori(segs.size() / 3.0), from, to)
+	_place_on_route(segs, floori(segs.size() * 2.0 / 3.0), from, to)
+	var mid: Array = segs[floori(segs.size() / 2.0)]
+	var a: Vector2i = mid[0]
+	var b: Vector2i = mid[1]
+	var side := Vector2i(b.y - a.y, a.x - b.x)  # parçaya dik
+	for s: int in [1, -1, 2, -2]:
+		if _try_checkpoint(a + side * s, b + side * s, from, to):
+			break
+
+
+## Rotanın want numaralı parçasına, olmazsa ona en yakın uygun parçaya kontrol noktası kurar.
+func _place_on_route(segs: Array, want: int, from: Vector3, to: Vector3) -> void:
+	for off in segs.size():
+		for i: int in ([want] if off == 0 else [want + off, want - off]):
+			if i >= 0 and i < segs.size() and _try_checkpoint(segs[i][0], segs[i][1], from, to):
+				return
+
+
+## a-b yolu uygunsa (başlangıca ve alıcıya uzak, boş) kontrol noktasını kurar.
+func _try_checkpoint(a: Vector2i, b: Vector2i, from: Vector3, to: Vector3) -> bool:
+	if not (city.is_valid_node(a) and city.is_valid_node(b)):
+		return false
+	var dir := (city.node_pos(b) - city.node_pos(a)).normalized()
+	for along: float in [Roadblocks.ALONG, City.BLOCK - Roadblocks.ALONG]:
+		var c := city.node_pos(a) + dir * along
+		if c.distance_to(from) > 120.0 and c.distance_to(to) > 90.0 and game.roadblocks.spot_free(a, b, c):
+			checkpoints.append(game.roadblocks.build(a, b, along, "kontrol"))
+			return true
+	return false
 
 
 ## GPS rotasının geçtiği yol parçaları (kavşak çiftleri), sırasıyla.
