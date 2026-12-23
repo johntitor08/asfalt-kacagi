@@ -32,7 +32,14 @@ func _shot(name: String) -> void:
 	print("[kapi] goruntu: %s" % name)
 
 
+## Trafik durdurulur: rastgele geçen bir araç sahneye girince karakter ona biniyor, kamyonu itiyordu.
 func _start(t: String, pos: Vector3, dir: Vector3) -> void:
+	game.traffic.set_process(false)
+	game.traffic.set_physics_process(false)
+	for c in game.traffic.cars:
+		if is_instance_valid(c) and c != game.player:
+			c.queue_free()
+	game.traffic.cars.clear()
 	game.apply_state({"aracta": true, "arac_tur": t, "arac_konum": Transform3D(Basis.looking_at(dir, Vector3.UP), pos)})
 	await _wait(0.8)
 
@@ -76,10 +83,14 @@ func _run() -> void:
 	await _wait(3.0)  # yayalar birkaç saniyede çoğalır
 	var styles := {}
 	var shirts := {}
-	for p in game.peds.peds:
-		if is_instance_valid(p):
-			styles[p._visual.hair_style] = true
-			shirts[p._visual.shirt_color.to_html()] = true
+	for k in 5:  # ilk yayalar rastgele benzer çıkabilir: yenilerini bekle
+		for p in game.peds.peds:
+			if is_instance_valid(p):
+				styles[p._visual.hair_style] = true
+				shirts[p._visual.shirt_color.to_html()] = true
+		if styles.size() >= 3 and shirts.size() >= 4:
+			break
+		await _wait(1.5)
 	_check(styles.size() >= 3 and shirts.size() >= 4, "yayalar farkli gorunuyor (%d yaya: %d sac, %d gomlek)" % [game.peds.peds.size(), styles.size(), shirts.size()])
 
 	# --- araç modelleri: kapı, koltuk, sürücü başı tavanın altında
@@ -200,7 +211,7 @@ func _run() -> void:
 	await _wait(0.2)
 	car.take_damage(1000.0)
 	await _wait(0.2)
-	_check(is_instance_valid(game.walker) and not game.walker.in_car_anim() and game.player == null and game.walker.collision_layer == 4, "arac patlayinca binme iptal, karakter disarida")
+	_check(is_instance_valid(game.walker) and not game.walker.in_car_anim() and game.player == null and game.walker.collision_layer == 4, "arac patlayinca binme iptal, karakter disarida (%s)" % _enter_state())
 
 	# --- kamyon: yüksek kabinden iniş
 	await _start("truck", Vector3(x0, 0.9, road_z), Vector3.RIGHT)
@@ -209,7 +220,7 @@ func _run() -> void:
 	await _wait(1.6)
 	w = game.walker
 	local = car.global_transform.affine_inverse() * w.global_position
-	_check(not w.in_car_anim() and local.x < -1.6 and absf(local.z - car.seat_pos.z) < 1.0, "kamyondan inis kapinin yaninda (x=%.2f z=%.2f)" % [local.x, local.z])
+	_check(not w.in_car_anim() and local.x < -1.6 and absf(local.z - car.seat_pos.z) < 1.0, "kamyondan inis kapinin yaninda (x=%.2f z=%.2f; %s)" % [local.x, local.z, _enter_state()])
 	var floor_ok := w.is_on_floor() or w.global_position.y < car.global_position.y - 0.4
 	_check(floor_ok, "kamyondan inen karakter yere indi")
 
@@ -296,3 +307,16 @@ func _gallery(road_z: float) -> void:
 	cam.queue_free()
 	for v in cars:
 		v.queue_free()
+
+
+## Hata olursa nedeni günlükten okunsun: karakterin durumu ve yakındaki araçlar.
+func _enter_state() -> String:
+	var w := game.walker
+	var out := "arac %s" % game.player
+	if is_instance_valid(w):
+		out += ", animasyon %s, katman %d, can %.0f" % [w.in_car_anim(), w.collision_layer, w.health]
+	for n in get_tree().root.find_children("*", "RigidBody3D", true, false):
+		var v := n as Vehicle
+		if v and is_instance_valid(w) and v.global_position.distance_to(w.global_position) < 14.0:
+			out += ", %s %.1f m" % [v.name, v.global_position.distance_to(w.global_position)]
+	return out

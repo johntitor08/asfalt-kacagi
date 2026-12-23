@@ -23,6 +23,10 @@ Net="*res://scripts/net.gd"
 window/size/viewport_width=1600
 window/size/viewport_height=900
 
+[gui]
+
+theme/custom_font="res://assets/yazi/asfalt.ttf"
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

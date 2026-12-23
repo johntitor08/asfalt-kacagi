@@ -85,6 +85,8 @@ var protected := false  # görev aracı: terk edilince temizlenmesin
 ## Online: başka bir oyuncunun aracı. Fiziği ve hasarı sahibinin bilgisayarındadır; burada kinematik
 ## durur, konumunu RemotePlayer yazar (add_child'dan önce ayarlanır).
 var remote := false
+var _lens := false          # far ve stop modelin camından yanar
+var _lens_now := Vector2(-1, -1)
 var _net_vel := Vector3.ZERO
 var _net_brake := false
 var _spins: Array[Node3D] = []  # tekerlerin yuvarlanan parçaları
@@ -397,9 +399,8 @@ func _build() -> void:
 	var lamps: Dictionary = model.get("lamps", {})
 	if moto or boat or air:
 		pass  # lambaları MotoRig / BoatRig / HeliRig koyar
-	elif lamps.get("head", []).size() == 2:  # hazır modelin kendi farlarının üstüne ince parlayan kapak
-		for b: AABB in lamps.head:
-			_add_box(Vector3(b.size.x + 0.02, b.size.y + 0.02, 0.03), Vector3(b.get_center().x, b.get_center().y, b.position.z - 0.005), _head_mat)
+	elif lamps.get("head", []).size() == 2:  # modelin kendi far ve stop camları parlar (kenney_car.gdshader)
+		_lens = true
 	else:
 		_add_box(lamp, Vector3(-lights.hx, lights.hy, lights.hz), _head_mat)
 		_add_box(lamp, Vector3(lights.hx, lights.hy, lights.hz), _head_mat)
@@ -422,8 +423,7 @@ func _build() -> void:
 	elif air:
 		air.add_lamps(_head_mat, _brake_mat, _headlight)
 	elif lamps.get("tail", []).size() == 2:
-		for b: AABB in lamps.tail:
-			_add_box(Vector3(b.size.x + 0.02, b.size.y + 0.02, 0.03), Vector3(b.get_center().x, b.get_center().y, b.end.z + 0.005), _brake_mat)
+		_lens = true
 	else:
 		_add_box(lamp, Vector3(-lights.hx, lights.by, bz), _brake_mat)
 		_add_box(lamp, Vector3(lights.hx, lights.by, bz), _brake_mat)
@@ -849,6 +849,15 @@ func _process(delta: float) -> void:
 		_headlight.light_energy = 4.0 * n
 	_head_mat.emission_energy_multiplier = 0.0 if is_destroyed else 2.0 + 6.0 * n
 	_brake_mat.emission_energy_multiplier = 4.0 if braking() else lerpf(0.6, 1.6, n)
+	if _lens:
+		var lens := Vector2(maxf(_head_mat.emission_energy_multiplier - 1.6, 0.0) * 0.5, _brake_mat.emission_energy_multiplier * (0.0 if is_destroyed else 1.0))
+		if lens != _lens_now:
+			_lens_now = lens
+			for mi: MeshInstance3D in _paint:
+				var sm := mi.material_override as ShaderMaterial
+				if sm:
+					sm.set_shader_parameter("head_em", lens.x)
+					sm.set_shader_parameter("tail_em", lens.y)
 
 
 # ---------------------------------------------------------------- kapı, sürücü, yolcu

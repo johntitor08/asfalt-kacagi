@@ -8,6 +8,7 @@ var city: City
 var player: Node3D  # araç ya da yaya
 var spawn_cb: Callable  # func(info: Dictionary, police: bool) -> Vehicle
 var cars: Array[Vehicle] = []
+var clear_at := Vector3.INF  # ana menü sahnesi: çevresinde araç bulunmaz
 var _timer := 0.0
 
 
@@ -28,7 +29,7 @@ func _physics_process(delta: float) -> void:
 			continue
 		var ai := c.ai as TrafficAI
 		var d := c.global_position.distance_to(ppos)
-		if d > 240.0 or (ai.wants_despawn and d > 50.0) or (c.is_destroyed and d > 80.0):
+		if d > 240.0 or (ai.wants_despawn and d > 50.0) or (c.is_destroyed and d > 80.0) or c.global_position.distance_to(clear_at) < 58.0:
 			c.queue_free()
 		else:
 			keep.append(c)
@@ -40,5 +41,7 @@ func _physics_process(delta: float) -> void:
 		var info := city.random_spawn(ppos, min_d, 200.0, get_tree().get_nodes_in_group("vehicles"))
 		if info.is_empty():
 			break
+		if (info.pos as Vector3).distance_to(clear_at) < 75.0:
+			continue
 		var car: Vehicle = spawn_cb.call(info, false)
 		cars.append(car)
