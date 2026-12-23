@@ -12,7 +12,7 @@ func _ready() -> void:
 	layer = 18
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var bg := ColorRect.new()
-	bg.color = Color(0.05, 0.06, 0.07, 0.96)
+	bg.color = Color(Ui.ASFALT, 0.97)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(bg)
@@ -60,9 +60,9 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 class MapView extends Control:
-	const GRASS := Color(0.16, 0.22, 0.15)
-	const ROAD := Color(0.2, 0.2, 0.22)
-	const WATER := Color(0.12, 0.25, 0.36)
+	const GRASS := Color(0.15, 0.2, 0.155)
+	const ROAD := Color(0.6, 0.61, 0.62)
+	const WATER := Color(0.09, 0.2, 0.31)
 	const WAYPOINT := Color(1.0, 0.3, 0.85)
 
 	var game: Game
@@ -152,7 +152,7 @@ class MapView extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		var font := ThemeDB.fallback_font
+		var font := Ui.METIN
 		draw_rect(Rect2(Vector2.ZERO, size), GRASS)
 		var view_r := Rect2(to_world(Vector2.ZERO), size / zoom).abs()
 		draw_set_transform(size * 0.5 - cam * zoom, 0.0, Vector2(zoom, zoom))
@@ -170,11 +170,11 @@ class MapView extends Control:
 					var col: Color = City.DISTRICTS[City.district_of_block(bk)].map
 					if city.park_blocks.has(bk) or city.land_parks.has(bk):
 						col = Color(0.24, 0.44, 0.22)
-					draw_rect(Rect2(i * City.BLOCK + hw, j * City.BLOCK + hw, bs, bs), col)
+					draw_rect(Rect2(i * City.BLOCK + hw, j * City.BLOCK + hw, bs, bs), col.lerp(Ui.ASFALT, 0.45))
 		for e in city.map_rects:
 			var r: Rect2 = e[0]
 			if view_r.intersects(r):
-				draw_rect(r, e[1])
+				draw_rect(r, (e[1] as Color).lerp(Ui.ASFALT, 0.3))
 		for w: Rect2 in city.map_water:
 			if w.size.x <= 500.0:
 				draw_circle(w.get_center(), w.size.x * 0.5, WATER)
@@ -208,9 +208,8 @@ class MapView extends Control:
 		for d in City.DISTRICTS.size():
 			var c := to_screen(city.district_centers[d])
 			var nm: String = City.DISTRICTS[d].upper
-			var fs := clampi(roundi(30.0 * zoom / fit), 14, 30)
-			draw_string_outline(font, c + Vector2(-300, 0), nm, HORIZONTAL_ALIGNMENT_CENTER, 600, fs, 8, Color(0, 0, 0, 0.7))
-			draw_string(font, c + Vector2(-300, 0), nm, HORIZONTAL_ALIGNMENT_CENTER, 600, fs, Color(1, 1, 1, 0.92))
+			var fs := clampi(roundi(34.0 * zoom / fit), 16, 40)
+			Ui.draw(self, Ui.DAR, c - Vector2(Ui.text_w(Ui.DAR, nm, fs) * 0.5, 0), nm, fs, Ui.BOYA, 9)
 		var known := game.poyraz.explore.found
 		for lm: Array in game.poyraz.explore.places:
 			var p: Vector3 = lm[0]
@@ -228,10 +227,9 @@ class MapView extends Control:
 		for b in hud.blips:
 			var wp: Vector3 = b[0]
 			var sp := to_screen(Vector2(wp.x, wp.z))
-			var sz: float = b[2] * 1.4
-			var col: Color = b[1]
-			draw_rect(Rect2(sp - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), col)
-			draw_rect(Rect2(sp - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(0, 0, 0, 0.85), false, 2.0)
+			var sz: float = b[2] * 0.75
+			draw_circle(sp, sz + 2.0, Color(0.03, 0.035, 0.04), true, -1.0, true)
+			draw_circle(sp, sz, b[1], true, -1.0, true)
 		for n in get_tree().get_nodes_in_group("vehicles"):
 			var v := n as Vehicle
 			if v == null or not v.is_police or v.is_destroyed or v.remote or v == game.player:
@@ -259,7 +257,7 @@ class MapView extends Control:
 			var pts := PackedVector2Array([Vector2(0, -13), Vector2(9, 10), Vector2(0, 5), Vector2(-9, 10)])
 			for k in pts.size():
 				pts[k] = sp + pts[k].rotated(a)
-			draw_colored_polygon(pts, Color.WHITE)
+			draw_colored_polygon(pts, Ui.SARI)
 			pts.append(pts[0])
 			draw_polyline(pts, Color(0, 0, 0, 0.9), 2.0)
 
@@ -267,9 +265,9 @@ class MapView extends Control:
 
 	func _draw_panel(font: Font) -> void:
 		var px := size.x - 330.0
-		draw_rect(Rect2(px - 16, 24, 322, size.y - 48), Color(0, 0, 0, 0.55))
-		var y := 66.0
-		draw_string(font, Vector2(px, y), "HARİTA", HORIZONTAL_ALIGNMENT_LEFT, -1, 34, Color.WHITE)
+		draw_rect(Rect2(px - 16, 24, 322, size.y - 48), Color(Ui.ASFALT, 0.94))
+		var y := 74.0
+		draw_string(Ui.DAR, Vector2(px, y), "HARİTA", HORIZONTAL_ALIGNMENT_LEFT, -1, 48, Ui.BOYA)
 		y += 34.0
 		var dname := "—"
 		var hb := Vector2i(floori(hover.x / City.BLOCK), floori(hover.y / City.BLOCK))
@@ -279,10 +277,10 @@ class MapView extends Control:
 			dname = "Deniz"
 		elif hover.x > City.COAST_X:
 			dname = "Poyraz kıtası"
-		draw_string(font, Vector2(px, y), "İmleç: " + dname, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 0.8, 0.45))
+		draw_string(font, Vector2(px, y), "İmleç: " + dname, HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Ui.SARI)
 		y += 40.0
 		var items := [
-			[Color.WHITE, "Sen"],
+			[Ui.SARI, "Sen"],
 			[WAYPOINT, "Hedef noktası"],
 			[Story.COLOR, "Hikâye"],
 			[Color(1.0, 0.82, 0.2), "Kurye görevi"],
@@ -328,23 +326,22 @@ class MapView extends Control:
 		]
 		# liste, mahalleler ve alttaki yardım yazısı üst üste binmesin diye satır aralığı gerekirse daralır
 		var rows := ceili(City.DISTRICTS.size() / 2.0)
-		var room := size.y - 124.0 - 21.0 - 29.0 - (rows - 1) * 18.0 - y
+		var room := size.y - 124.0 - 21.0 - 29.0 - (rows - 1) * 18.0 - 12.0 - y
 		var step := clampf(room / items.size(), 10.0, 14.0)
 		var fs := mini(15, roundi(step) + 1)
 		var box := minf(12.0, step - 2.0)
 		for it in items:
-			draw_rect(Rect2(px, y - box, box, box), it[0])
-			draw_rect(Rect2(px, y - box, box, box), Color(0, 0, 0, 0.8), false, 1.5)
-			draw_string(font, Vector2(px + 24, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.92, 0.92, 0.92))
+			draw_circle(Vector2(px + 6.0, y - box * 0.45), box * 0.5, it[0], true, -1.0, true)
+			draw_string(font, Vector2(px + 24, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(Ui.BOYA, 0.9))
 			y += step
-		y += 8.0
-		draw_string(font, Vector2(px, y), "MAHALLELER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1, 1, 1, 0.7))
+		y += 20.0
+		draw_string(Ui.DAR, Vector2(px, y), "MAHALLELER", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Ui.BOYA)
 		y += 21.0
 		for k in City.DISTRICTS.size():  # iki sütun
 			var d: Dictionary = City.DISTRICTS[k]
 			var at := Vector2(px + (k % 2) * 150.0, y + floorf(k / 2.0) * 18.0)
 			draw_rect(Rect2(at.x, at.y - 11, 12, 12), d.map)
-			draw_string(font, at + Vector2(24, 0), d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.92, 0.92, 0.92))
+			draw_string(font, at + Vector2(24, 0), d.name, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(Ui.BOYA, 0.9))
 		var help := "Tekerlek / + -: yakınlaştır\nSürükle / WASD: kaydır\nSol tık: hedef noktası koy\nSağ tık: hedef noktasını kaldır\nM / Esc: kapat"
 		var hy := size.y - 124.0
 		for line in help.split("\n"):

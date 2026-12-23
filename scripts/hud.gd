@@ -20,21 +20,20 @@ var prompt := ""
 
 var _money: Label
 var _money_delta: Label
-var _objective: Label
-var _timer: Label
+var _objective: Ui.RoadSign
+var _timer: Ui.SignTimer
 var _delta_tween: Tween
 var _big_gen := 0
-var _weapon: Label
-var _shop_plan := false
+var _weapon: Ui.Ammo
 var _cross: Crosshair
 var _hurt: ColorRect
 var _hurt_tween: Tween
-var _shop: Label
+var _shop: Ui.Board
 var _radio: Label
 var _radio_tween: Tween
-var _speed: Label
-var _health_lbl: Label
-var _prompt: Label
+var _speed: Ui.Speed
+var _health_lbl: Ui.Plate
+var _prompt: Ui.KeyRow
 var _drift: Label
 var _clock: Label
 var _heli: Label
@@ -42,12 +41,17 @@ var _life: Label
 var _weather_lbl: Label
 var _msg: Label
 var _big: Label
-var _help: Label
+var _band: Ui.Band
+var _help: Ui.KeyRow
+var _help_mode := ""
+var _help_t := 0.0
+var _help_seen := {}
+var hints := true          # false (fragman): tuş ipuçları gösterilmez
 var _stars: StarsView
 var _map: Minimap
-var _health: ProgressBar
-var _health_fill: StyleBoxFlat
-var _busted: ProgressBar
+var _frame: MapFrame
+var _health: Ui.LaneBar
+var _busted: Ui.LaneBar
 var _busted_lbl: Label
 var _msg_tween: Tween
 var _time := 0.0
@@ -61,6 +65,8 @@ var route := PackedVector3Array()        # GPS rotası (görev hedefi ya da hede
 var route_color := WAYPOINT_COL
 var district := -1
 var _route_t := 0.0
+var _dest := Vector3.INF                 # rotanın sonu
+var _dest_job := false                   # rota görevin mi, haritaya konan hedef noktasının mı
 var _dist_lbl: Label
 var _dist_tag: Label
 var _dist_tween: Tween
@@ -73,92 +79,117 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	_speed = _label(root, 52, HORIZONTAL_ALIGNMENT_RIGHT)
-	_anchor(_speed, Vector2(1, 1), Rect2(-340, -140, 310, 70))
+	Ui.corner_shade(root, Vector2(1, 0), Vector2(620, 330), 0.62)
+	Ui.corner_shade(root, Vector2(1, 1), Vector2(640, 360), 0.62)
+	Ui.corner_shade(root, Vector2(0, 1), Vector2(560, 440), 0.5)
 
-	_health = ProgressBar.new()
-	_health.max_value = 100.0
-	_health.show_percentage = false
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0, 0, 0, 0.55)
-	_health.add_theme_stylebox_override("background", bg)
-	_health_fill = StyleBoxFlat.new()
-	_health_fill.bg_color = Color(0.3, 0.9, 0.4)
-	_health.add_theme_stylebox_override("fill", _health_fill)
-	_anchor(_health, Vector2(1, 1), Rect2(-250, -62, 220, 14))
+	# sağ alt: hız, silah, sağlamlık çizgileri ve plaka
+	_speed = Ui.Speed.new()
+	root.add_child(_speed)
+	_anchor(_speed, Vector2(1, 1), Rect2(-520, -188, 490, 96))
+	_weapon = Ui.Ammo.new()
+	root.add_child(_weapon)
+	_health = Ui.LaneBar.new(10)
 	root.add_child(_health)
-	_health_lbl = _label(root, 16, HORIZONTAL_ALIGNMENT_RIGHT)
-	_anchor(_health_lbl, Vector2(1, 1), Rect2(-460, -68, 200, 24))
+	_anchor(_health, Vector2(1, 1), Rect2(-290, -82, 260, 13))
+	_health_lbl = Ui.Plate.new()
+	root.add_child(_health_lbl)
+	_anchor(_health_lbl, Vector2(1, 1), Rect2(-660, -58, 628, 30))
 
-	_prompt = _label(root, 26, HORIZONTAL_ALIGNMENT_CENTER)
-	_anchor(_prompt, Vector2(0.5, 1), Rect2(-400, -210, 800, 40))
-	_prompt.add_theme_color_override("font_color", Color(1.0, 0.9, 0.4))
-	_drift = _label(root, 34, HORIZONTAL_ALIGNMENT_CENTER)
-	_anchor(_drift, Vector2(0.5, 1), Rect2(-400, -104, 800, 50))
-	_drift.add_theme_color_override("font_color", Color(1.0, 0.62, 0.2))
+	# alt orta: drift puanı, yakalanma çubuğu, tuş ipuçları (gizlenenler yer kaplamaz)
+	var low := VBoxContainer.new()
+	low.alignment = BoxContainer.ALIGNMENT_END
+	low.add_theme_constant_override("separation", 8)
+	low.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(low)
+	_anchor(low, Vector2(0.5, 1), Rect2(-460, -330, 920, 302))
+	_drift = Ui.label(low, 46, HORIZONTAL_ALIGNMENT_CENTER, Ui.DAR, Ui.SARI)
+	_busted_lbl = Ui.label(low, 30, HORIZONTAL_ALIGNMENT_CENTER, Ui.DAR, Color(0.62, 0.78, 1.0))
+	_busted_lbl.text = "YAKALANIYORSUN, HAREKET ET!"
+	_busted = Ui.LaneBar.new(12)
+	_busted.max_value = 1.0
+	_busted.color = Color(0.35, 0.58, 1.0)
+	_busted.custom_minimum_size = Vector2(420, 16)
+	_busted.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	low.add_child(_busted)
+	_prompt = Ui.KeyRow.new(24)
+	low.add_child(_prompt)
+	_help = Ui.KeyRow.new(17, true, 0.5, 880.0)
+	low.add_child(_help)
 
-	_stars = StarsView.new()
-	_anchor(_stars, Vector2(1, 0), Rect2(-250, 20, 230, 48))
-	root.add_child(_stars)
-
-	_heli = _label(root, 20, HORIZONTAL_ALIGNMENT_RIGHT)
-	_anchor(_heli, Vector2(1, 0), Rect2(-660, 32, 400, 28))
-
-	_clock = _label(root, 28, HORIZONTAL_ALIGNMENT_RIGHT)
-	_anchor(_clock, Vector2(1, 0), Rect2(-250, 72, 230, 40))
-	_weather_lbl = _label(root, 18, HORIZONTAL_ALIGNMENT_RIGHT)
-	_anchor(_weather_lbl, Vector2(1, 0), Rect2(-470, 82, 310, 26))
-	_weather_lbl.add_theme_color_override("font_color", Color(0.78, 0.85, 0.95))
-
-	_money = _label(root, 38, HORIZONTAL_ALIGNMENT_RIGHT)
-	_money.add_theme_color_override("font_color", Color(0.45, 1.0, 0.5))
-	_anchor(_money, Vector2(1, 0), Rect2(-350, 110, 330, 50))
-	_money_delta = _label(root, 28, HORIZONTAL_ALIGNMENT_RIGHT)
-	_anchor(_money_delta, Vector2(1, 0), Rect2(-350, 158, 330, 40))
+	# sağ üst: para, hava ve saat, yıldızlar, helikopter, ihtiyaçlar
+	var top := VBoxContainer.new()
+	top.add_theme_constant_override("separation", 2)
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(top)
+	_anchor(top, Vector2(1, 0), Rect2(-690, 14, 660, 10))
+	var cash := HBoxContainer.new()
+	cash.alignment = BoxContainer.ALIGNMENT_END
+	cash.add_theme_constant_override("separation", 18)
+	cash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(cash)
+	_money_delta = Ui.label(cash, 34, HORIZONTAL_ALIGNMENT_RIGHT, Ui.DAR)
 	_money_delta.modulate.a = 0.0
+	_money = Ui.label(cash, 54, HORIZONTAL_ALIGNMENT_RIGHT, Ui.DAR)
+	var sky := HBoxContainer.new()
+	sky.alignment = BoxContainer.ALIGNMENT_END
+	sky.add_theme_constant_override("separation", 14)
+	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_child(sky)
+	_weather_lbl = Ui.label(sky, 20, HORIZONTAL_ALIGNMENT_RIGHT, Ui.METIN, Color(Ui.BOYA, 0.8))
+	_clock = Ui.label(sky, 28, HORIZONTAL_ALIGNMENT_RIGHT, Ui.DAR)
+	_stars = StarsView.new()
+	_stars.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_stars.custom_minimum_size = Vector2(0, 46)
+	top.add_child(_stars)
+	_heli = Ui.label(top, 20, HORIZONTAL_ALIGNMENT_RIGHT)
+	_life = Ui.label(top, 19, HORIZONTAL_ALIGNMENT_RIGHT, Ui.METIN, Color(1.0, 0.84, 0.72))
 
-	_life = _label(root, 18, HORIZONTAL_ALIGNMENT_RIGHT)
-	_anchor(_life, Vector2(1, 0), Rect2(-660, 200, 640, 26))
-	_life.add_theme_color_override("font_color", Color(1.0, 0.8, 0.92))
-	_objective = _label(root, 26, HORIZONTAL_ALIGNMENT_CENTER)
-	_objective.add_theme_color_override("font_color", Color(1.0, 0.92, 0.55))
-	_anchor(_objective, Vector2(0.5, 0), Rect2(-600, 132, 1200, 40))
-	_timer = _label(root, 40, HORIZONTAL_ALIGNMENT_CENTER)
-	_anchor(_timer, Vector2(0.5, 0), Rect2(-200, 170, 400, 54))
+	_objective = Ui.RoadSign.new()
+	root.add_child(_objective)
+	_objective.position = Vector2(24, 24)
+	_timer = _objective.timer
 
 	_map = Minimap.new()
-	_map.clip_contents = true
-	_anchor(_map, Vector2(0, 1), Rect2(24, -264, 240, 240))
+	_anchor(_map, Vector2(0, 1), Rect2(24, -284, 260, 260))
 	root.add_child(_map)
+	_frame = MapFrame.new()
+	_frame.map = _map
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_anchor(_frame, Vector2(0, 1), Rect2(24, -284, 260, 260))
+	root.add_child(_frame)
 
-	_dist_lbl = _label(root, 52, HORIZONTAL_ALIGNMENT_RIGHT)
-	_anchor(_dist_lbl, Vector2(1, 1), Rect2(-1000, -320, 960, 66))
-	_dist_tag = _label(root, 22, HORIZONTAL_ALIGNMENT_RIGHT)
-	_dist_tag.add_theme_color_override("font_color", Color(1.0, 0.8, 0.45))
-	_anchor(_dist_tag, Vector2(1, 1), Rect2(-1000, -258, 960, 32))
+	_dist_lbl = Ui.label(root, 92, HORIZONTAL_ALIGNMENT_RIGHT, Ui.DAR)
+	_anchor(_dist_lbl, Vector2(1, 1), Rect2(-1030, -384, 1000, 100))
+	_dist_tag = Ui.label(root, 24, HORIZONTAL_ALIGNMENT_RIGHT, Ui.METIN, Ui.SARI)
+	_anchor(_dist_tag, Vector2(1, 1), Rect2(-1030, -284, 1000, 32))
 	_dist_lbl.modulate.a = 0.0
 	_dist_tag.modulate.a = 0.0
 
-	_msg = _label(root, 30, HORIZONTAL_ALIGNMENT_CENTER)
-	_anchor(_msg, Vector2(0.5, 0), Rect2(-600, 80, 1200, 50))
+	_msg = Ui.label(root, 25, HORIZONTAL_ALIGNMENT_CENTER)
+	_msg.add_theme_constant_override("outline_size", 0)
+	var mb := Ui.box(Color(Ui.ASFALT, 0.82), 0.0, 6)
+	mb.content_margin_left = 22
+	mb.content_margin_right = 22
+	mb.content_margin_top = 9
+	mb.content_margin_bottom = 10
+	_msg.add_theme_stylebox_override("normal", mb)
+	_msg.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_anchor(_msg, Vector2(0.5, 0), Rect2(0, 28, 0, 0))
 	_msg.modulate.a = 0.0
 
-	_big = _label(root, 110, HORIZONTAL_ALIGNMENT_CENTER)
-	_anchor(_big, Vector2(0.5, 0.5), Rect2(-700, -110, 1400, 140))
+	_band = Ui.Band.new()
+	root.add_child(_band)
+	_band.anchor_right = 1.0
+	_band.anchor_top = 0.5
+	_band.anchor_bottom = 0.5
+	_band.offset_top = -150.0
+	_band.offset_bottom = 50.0
+	_band.visible = false
+	_big = Ui.label(root, 150, HORIZONTAL_ALIGNMENT_CENTER, Ui.DAR)
+	_big.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_anchor(_big, Vector2(0.5, 0.5), Rect2(-800, -150, 1600, 200))
 	_big.visible = false
-
-	_busted = ProgressBar.new()
-	_busted.max_value = 1.0
-	_busted.show_percentage = false
-	var bfill := StyleBoxFlat.new()
-	bfill.bg_color = Color(0.3, 0.5, 1.0)
-	_busted.add_theme_stylebox_override("fill", bfill)
-	_busted.add_theme_stylebox_override("background", bg)
-	_anchor(_busted, Vector2(0.5, 1), Rect2(-200, -120, 400, 16))
-	root.add_child(_busted)
-	_busted_lbl = _label(root, 22, HORIZONTAL_ALIGNMENT_CENTER)
-	_busted_lbl.text = "YAKALANIYORSUN — HAREKET ET!"
-	_anchor(_busted_lbl, Vector2(0.5, 1), Rect2(-300, -158, 600, 34))
 
 	_hurt = ColorRect.new()
 	_hurt.color = Color(0.8, 0.0, 0.0, 0.0)
@@ -172,40 +203,13 @@ func _ready() -> void:
 	_anchor(_cross, Vector2(0.5, 0.5), Rect2(-20, -20, 40, 40))
 	root.add_child(_cross)
 
-	_weapon = _label(root, 26, HORIZONTAL_ALIGNMENT_RIGHT)
-	_anchor(_weapon, Vector2(1, 1), Rect2(-560, -190, 530, 40))
-
-	_shop = _label(root, 24, HORIZONTAL_ALIGNMENT_LEFT)
-	_shop.add_theme_constant_override("line_spacing", 6)
-	_anchor(_shop, Vector2(0, 0.5), Rect2(40, -150, 620, 300))
-	var sbg := StyleBoxFlat.new()
-	sbg.bg_color = Color(0.05, 0.05, 0.06, 0.82)
-	sbg.border_color = Color(1.0, 0.45, 0.15)
-	sbg.set_border_width_all(2)
-	sbg.set_content_margin_all(16)
-	_shop.add_theme_stylebox_override("normal", sbg)
+	_shop = Ui.Board.new()
+	root.add_child(_shop)
 	_shop.visible = false
 
-	_radio = _label(root, 22, HORIZONTAL_ALIGNMENT_LEFT)
-	_radio.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
-	_anchor(_radio, Vector2(0, 1), Rect2(24, -300, 900, 34))
+	_radio = Ui.label(root, 21, HORIZONTAL_ALIGNMENT_LEFT)
+	_anchor(_radio, Vector2(0, 1), Rect2(26, -322, 900, 32))
 	_radio.modulate.a = 0.0
-
-	_help = _label(root, 17, HORIZONTAL_ALIGNMENT_LEFT)
-	_help.text = "W/S veya oklar: gaz / fren-geri   A/D: direksiyon   Boşluk: el freni (yayayken zıpla)\nF: araçtan in / araca bin   E: konuş, satın al, hayvan sev, evine gir   Shift: koş, motosiklette ön tekeri kaldır   Fare: kamera   C: arkaya bak   R: aracı düzelt\nSağ tık: nişan al   Sol tık: ateş et   1-3 / Q: silah seç   R (yayayken): şarjör değiştir\nN / fare tekerleği: radyo istasyonu   H: korna   - / +: müzik sesi   M: harita\nHelikopter: Boşluk tırman, Shift alçal, F paraşütle atla   T (basılı): zamanı hızlandır   Backspace: görevi iptal et   Esc / P: menü"
-	_anchor(_help, Vector2(0, 0), Rect2(20, 16, 1100, 145))
-
-
-
-func _label(parent: Control, font_size: int, align: HorizontalAlignment) -> Label:
-	var l := Label.new()
-	l.horizontal_alignment = align
-	l.add_theme_font_size_override("font_size", font_size)
-	l.add_theme_constant_override("outline_size", maxi(4, font_size / 7))
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(l)
-	return l
 
 
 func _anchor(c: Control, anchor: Vector2, r: Rect2) -> void:
@@ -254,9 +258,18 @@ func weather_text() -> String:
 
 func show_message(text: String) -> void:
 	_msg.text = text
+	var w := Ui.text_w(Ui.METIN, text, 25)
+	_msg.autowrap_mode = TextServer.AUTOWRAP_WORD if w > 900.0 else TextServer.AUTOWRAP_OFF
+	_msg.custom_minimum_size.x = 944.0 if w > 900.0 else 0.0
+	var mw := _msg.get_minimum_size().x
+	_msg.offset_left = -mw * 0.5
+	_msg.offset_right = mw * 0.5
+	_msg.offset_bottom = _msg.offset_top
 	if _msg_tween:
 		_msg_tween.kill()
-	_msg.modulate.a = 1.0
+	_msg.modulate.a = 1.0 if text != "" else 0.0
+	if text == "":
+		return
 	_msg_tween = create_tween()
 	_msg_tween.tween_interval(3.0)
 	_msg_tween.tween_property(_msg, "modulate:a", 0.0, 0.8)
@@ -275,7 +288,7 @@ func on_money_changed(_money_now: int, delta: int) -> void:
 	if delta == 0:
 		return
 	_money_delta.text = ("+" if delta > 0 else "") + Economy.fmt(delta)
-	_money_delta.add_theme_color_override("font_color", Color(0.45, 1.0, 0.5) if delta > 0 else Color(1.0, 0.4, 0.35))
+	_money_delta.add_theme_color_override("font_color", Ui.YESIL if delta > 0 else Color(1.0, 0.45, 0.38))
 	if _delta_tween:
 		_delta_tween.kill()
 	_money_delta.modulate.a = 1.0
@@ -288,13 +301,20 @@ func show_big(text: String, color: Color) -> void:
 	_big_gen += 1
 	_big.text = text
 	_big.add_theme_color_override("font_color", color)
+	var fit := minf(150.0, 150.0 * (get_viewport().get_visible_rect().size.x - 120.0) / maxf(Ui.text_w(Ui.DAR, text, 150), 1.0))
+	_big.add_theme_font_size_override("font_size", roundi(fit))  # uzun yazı ekrana sığsın
 	_big.visible = true
 	_big.modulate.a = 0.0
-	create_tween().tween_property(_big, "modulate:a", 1.0, 0.4)
+	_band.visible = true
+	_band.modulate.a = 0.0
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(_big, "modulate:a", 1.0, 0.25)
+	tw.tween_property(_band, "modulate:a", 1.0, 0.25)
 
 
 func hide_big() -> void:
 	_big.visible = false
+	_band.visible = false
 
 
 ## Büyük yazıların harfleri ilk kullanıldıkları anda çizilip belleğe alınır; uzun bir yazı oyunu takar.
@@ -321,18 +341,23 @@ func _warm_glyphs() -> void:
 func _process(delta: float) -> void:
 	_warm_glyphs()
 	_time += delta
-	_help.modulate.a = 1.0 if _time < 12.0 else 0.45
+	_update_help(delta)
+	var my := 28.0 if not _objective.visible or _objective.get_rect().end.x < _msg.position.x - 12.0 else _objective.size.y + 38.0
+	if _msg.offset_top != my:
+		_msg.offset_top = my
+		_msg.offset_bottom = my
 	_map.player = target
 	_map.heading = camera.yaw if camera else 0.0
 	_map.city = city
 	_map.wanted = wanted
-	_prompt.text = prompt
+	_prompt.text = prompt if hints else ""
 	if game and game.drift:
 		_drift.text = game.drift.label_text()
 		_drift.modulate.a = 1.0 if game.drift.drifting else 0.6
 		if game.tricks.points >= 1.0:  # motosiklet hareketleri aynı yerde gösterilir
 			_drift.text = game.tricks.label_text()
 			_drift.modulate.a = 1.0 if game.tricks.active else 0.6
+		_drift.visible = _drift.text != ""
 	if economy:
 		_money.text = Economy.fmt(economy.money)
 	blips = []
@@ -371,11 +396,11 @@ func _process(delta: float) -> void:
 		if job is StreetRace and job.active:
 			_timer.visible = true
 			_timer.text = job.timer_text()
-			_timer.add_theme_color_override("font_color", Color(0.4, 1.0, 0.5) if job.place == 1 else Color.WHITE)
+			_timer.color = Color(0.5, 1.0, 0.6) if job.place == 1 else Color.WHITE
 		elif _timer.visible:
 			var s := ceili(job.time_left)
 			_timer.text = "%d:%02d" % [s / 60, s % 60]
-			_timer.add_theme_color_override("font_color", Color(1.0, 0.35, 0.3) if s <= 15 else Color.WHITE)
+			_timer.color = Color(1.0, 0.5, 0.42) if s <= 15 else Color.WHITE
 		if missions.active:
 			if missions.has_target:
 				blips.append([missions.target_pos, MissionManager.COLORS[missions.type], 9.0, true])
@@ -417,10 +442,12 @@ func _process(delta: float) -> void:
 		blips.append_array(game.monsters.blips())
 		blips.append_array(game.story.blips())
 		_heli.text = game.heli.status_text()
+		_heli.visible = _heli.text != ""
 		_heli.modulate = Color(1.0, 0.4, 0.35) if game.heli.sees else Color(1.0, 0.85, 0.45)
 		blips.append_array(game.photos.blips())
 		blips.append_array(game.home.blips())
 		_life.text = game.life.city_text()
+		_life.visible = _life.text != ""
 		if game.online:
 			blips.append_array(game.online.blips())
 		var me: Node3D = game.player if is_instance_valid(game.player) else game.walker
@@ -448,9 +475,6 @@ func _process(delta: float) -> void:
 	var hp := 0.0
 	if in_car:
 		_speed.text = "%d km/sa" % roundi(absf(vehicle.forward_speed) * 3.6)
-		var size := 34 if vehicle.air else 52
-		if _speed.get_theme_font_size("font_size") != size:
-			_speed.add_theme_font_size_override("font_size", size)
 		if vehicle.air:
 			_speed.text = "%d m  ·  %s" % [maxi(roundi(vehicle.air.agl), 0), _speed.text]
 		hp = vehicle.health
@@ -461,10 +485,15 @@ func _process(delta: float) -> void:
 		hp = walker.health
 		_health_lbl.text = "CAN"
 	_health.value = hp
-	_health_fill.bg_color = Color(0.95, 0.25, 0.2).lerp(Color(0.3, 0.9, 0.4), clampf(hp / 100.0, 0.0, 1.0))
+	_health.color = Ui.BOYA if hp > 55.0 else (Ui.SARI if hp > 28.0 else Ui.KIRMIZI)
+	_health_lbl.plain = not in_car
+	var wy := -236.0 if in_car else -140.0  # yayayken hız yok: silah aşağı iner
+	if _weapon.offset_top != wy:
+		_anchor(_weapon, Vector2(1, 1), Rect2(-690, wy, 660, 52))
 	if wanted:
 		_stars.stars = wanted.stars
 		_stars.flashing = wanted.stars > 0 and not wanted.seen
+		_stars.visible = wanted.stars > 0
 		var show_busted := wanted.busted_progress > 0.01
 		_busted.visible = show_busted
 		_busted_lbl.visible = show_busted
@@ -485,17 +514,14 @@ class StarsView extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
-		for i in 5:
-			var c := Vector2(22.0 + i * 46.0, size.y * 0.5)
-			var col := Color(1, 1, 1, 0.18)
+		var dim := flashing and fmod(_t, 0.7) < 0.35
+		for i in 5:  # sağa yaslı
+			var c := Vector2(size.x - 19.0 - (4 - i) * 42.0, size.y * 0.5)
+			draw_colored_polygon(_star(c + Vector2(0, 2), 20.0, 9.0), Color(0.03, 0.035, 0.04, 0.55))
+			var col := Color(Ui.BOYA, 0.22)
 			if i < stars:
-				col = Color(1.0, 0.82, 0.2)
-				if flashing and fmod(_t, 0.7) < 0.35:
-					col = Color(1, 1, 1, 0.45)
-			var pts := _star(c, 19.0, 8.0)
-			draw_colored_polygon(pts, col)
-			pts.append(pts[0])
-			draw_polyline(pts, Color(0, 0, 0, 0.85), 2.0, true)
+				col = Color(Ui.BOYA, 0.6) if dim else Ui.SARI
+			draw_colored_polygon(_star(c, 18.5, 8.2), col)
 
 	func _star(c: Vector2, r1: float, r2: float) -> PackedVector2Array:
 		var pts := PackedVector2Array()
@@ -508,6 +534,7 @@ class StarsView extends Control:
 
 class Minimap extends Control:
 	const SCALE := 0.55
+	const CUT := 30.0
 	var city: City
 	var player: Node3D
 	var heading := 0.0
@@ -525,6 +552,7 @@ class Minimap extends Control:
 	var _base_o := Vector2.INF
 
 	func _ready() -> void:
+		clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW  # harita köşeleri kesik levhanın içinde kalır
 		for l: Control in [_base, _top]:
 			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			add_child(l)
@@ -545,7 +573,15 @@ class Minimap extends Control:
 		_top.queue_redraw()
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.16, 0.17, 0.16, 0.88))
+		draw_colored_polygon(octagon(size, 0.0), Color(0.135, 0.15, 0.15))
+
+	## Köşeleri kesik kare.
+	static func octagon(s: Vector2, inset: float) -> PackedVector2Array:
+		var c := CUT - inset * 0.4
+		var a := Vector2(inset, inset)
+		var b := s - a
+		return PackedVector2Array([Vector2(a.x + c, a.y), Vector2(b.x - c, a.y), Vector2(b.x, a.y + c), Vector2(b.x, b.y - c),
+			Vector2(b.x - c, b.y), Vector2(a.x + c, b.y), Vector2(a.x, b.y - c), Vector2(a.x, a.y + c)])
 
 	func _draw_base() -> void:
 		if city == null or _base_o == Vector2.INF:
@@ -569,10 +605,10 @@ class Minimap extends Control:
 				var bc: Color = City.DISTRICTS[City.district_of_block(Vector2i(i, j))].map
 				if city.park_blocks.has(Vector2i(i, j)) or city.land_parks.has(Vector2i(i, j)):
 					bc = Color(0.2, 0.4, 0.2)
-				_base.draw_rect(Rect2(Vector2(i * City.BLOCK + hw, j * City.BLOCK + hw) - o, Vector2(bs, bs)), bc.darkened(0.25))
+				_base.draw_rect(Rect2(Vector2(i * City.BLOCK + hw, j * City.BLOCK + hw) - o, Vector2(bs, bs)), bc.lerp(Ui.ASFALT, 0.62))
 		for e in city.rects_near(p, view):
 			var r: Rect2 = e[0]
-			_base.draw_rect(Rect2(r.position - o, r.size), (e[1] as Color).darkened(0.1))
+			_base.draw_rect(Rect2(r.position - o, r.size), (e[1] as Color).lerp(Color(0.36, 0.38, 0.4), 0.6))
 		for w: Rect2 in city.map_water:
 			if w.size.x <= 500.0:
 				_base.draw_circle(w.get_center() - o, w.size.x * 0.5, Color(0.12, 0.25, 0.36))
@@ -583,7 +619,7 @@ class Minimap extends Control:
 			for e in city.sea_rects:
 				var r: Rect2 = e[0]
 				_base.draw_rect(Rect2(r.position - o, r.size), e[1])
-		var road_col := Color(0.5, 0.5, 0.53)
+		var road_col := Color(0.6, 0.61, 0.62)
 		for r: Rect2i in City.NETS:
 			var lo := Vector2(r.position) * City.BLOCK - o
 			var hi := Vector2(r.end) * City.BLOCK - o
@@ -606,7 +642,8 @@ class Minimap extends Control:
 			var pts := PackedVector2Array()
 			for q in route:
 				pts.append(Vector2(q.x, q.z) - o)
-			_top.draw_polyline(pts, route_color, 6.0)
+			_top.draw_polyline(pts, Color(0.03, 0.035, 0.04, 0.85), 15.0)
+			_top.draw_polyline(pts, route_color.lerp(Color.WHITE, 0.1), 9.0)
 		for n in get_tree().get_nodes_in_group("vehicles"):
 			var v := n as Vehicle
 			if v == null or v == player or not v.is_police or v.is_destroyed or v.remote:
@@ -617,31 +654,88 @@ class Minimap extends Control:
 			_top.draw_circle(Vector2(v.global_position.x, v.global_position.z) - o, 9.0, col)
 		_top.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		# Görev / atölye işaretleri: harita dışındaysa kenara yapıştırılır (yön gösterir).
-		var half := size * 0.5 - Vector2(10, 10)
+		var half := size * 0.5 - Vector2(13, 13)
+		var diag := size.x - CUT - 18.0  # kesik köşelerin sınırı
+		var pulse := fmod(_t, 1.2) / 1.2
 		for b in blips:
 			var wp: Vector3 = b[0]
 			var d := (Vector2(wp.x, wp.z) - o).rotated(yaw) * SCALE
-			var k := minf(half.x / maxf(absf(d.x), 0.001), half.y / maxf(absf(d.y), 0.001))
-			if k < 1.0:
+			var k := minf(minf(half.x / maxf(absf(d.x), 0.001), half.y / maxf(absf(d.y), 0.001)), diag / maxf(absf(d.x) + absf(d.y), 0.001))
+			var out := k < 1.0
+			if out:
 				if not b[3]:
 					continue
 				d *= k
 			var sz: float = b[2]
 			var col: Color = b[1]
-			if fmod(_t, 0.8) < 0.15 and sz > 8.0:
-				col = Color.WHITE
-			_top.draw_rect(Rect2(c + d - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), col)
-			_top.draw_rect(Rect2(c + d - Vector2(sz, sz) * 0.5, Vector2(sz, sz)), Color(0, 0, 0, 0.8), false, 1.5)
-		var arrow := PackedVector2Array([c + Vector2(0, -10), c + Vector2(8, 9), c + Vector2(0, 4), c + Vector2(-8, 9)])
-		_top.draw_colored_polygon(arrow, Color.WHITE)
-		var border := Color(1, 1, 1, 0.6)
-		if wanted and wanted.stars > 0:
-			border = Color(1, 0.2, 0.2) if fmod(_t, 0.6) < 0.3 else Color(0.25, 0.45, 1.0)
-		_top.draw_rect(Rect2(Vector2.ZERO, size), border, false, 3.0)
+			var at := c + d
+			if sz > 8.0:  # hedef: eşkenar dörtgen ve genişleyen halka
+				if not out:
+					_top.draw_arc(at, 6.0 + pulse * 16.0, 0.0, TAU, 24, Color(col, 1.0 - pulse), 2.5, true)
+				_diamond(at, 9.5, Color(0.03, 0.035, 0.04))
+				_diamond(at, 7.0, col)
+			else:
+				_top.draw_circle(at, sz * 0.5 + 2.0, Color(0.03, 0.035, 0.04))
+				_top.draw_circle(at, sz * 0.5 + 0.4, col)
+		var arrow := PackedVector2Array([c + Vector2(0, -12), c + Vector2(9, 10), c + Vector2(0, 5), c + Vector2(-9, 10)])
+		_top.draw_colored_polygon(PackedVector2Array([c + Vector2(0, -16), c + Vector2(13, 14), c + Vector2(0, 8.5), c + Vector2(-13, 14)]), Color(0.03, 0.035, 0.04, 0.8))
+		_top.draw_colored_polygon(arrow, Ui.SARI)
 		if district_text != "":
-			var f := ThemeDB.fallback_font
-			_top.draw_string_outline(f, Vector2(0, size.y - 10), district_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, 5, Color(0, 0, 0, 0.9))
-			_top.draw_string(f, Vector2(0, size.y - 10), district_text, HORIZONTAL_ALIGNMENT_CENTER, size.x, 17, Color(1, 1, 1, 0.92))
+			var fs := 19
+			var w := Ui.text_w(Ui.DAR, district_text, fs)
+			_top.draw_rect(Rect2(0, size.y - 30, size.x, 30), Color(Ui.ASFALT, 0.86))
+			_top.draw_string(Ui.DAR, Vector2((size.x - w) * 0.5, size.y - 10), district_text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Ui.BOYA)
+		# kuzey
+		var nd := Vector2(0, -1).rotated(yaw)
+		var np := nd * minf(half.x / maxf(maxf(absf(nd.x), absf(nd.y)), 0.001), diag / maxf(absf(nd.x) + absf(nd.y), 0.001))
+		if np.y < half.y - 24.0:
+			_top.draw_circle(c + np, 10.0, Color(Ui.ASFALT, 0.9))
+			_top.draw_string(Ui.DAR, c + np + Vector2(-Ui.text_w(Ui.DAR, "K", 15) * 0.5, 5.5), "K", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Ui.BOYA)
+
+	func _diamond(at: Vector2, r: float, col: Color) -> void:
+		_top.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -r), at + Vector2(r, 0), at + Vector2(0, r), at + Vector2(-r, 0)]), col)
+
+
+## Mini haritanın çerçevesi (kırpılan alanın dışında): aranırken kırmızı-mavi yanıp söner.
+class MapFrame extends Control:
+	var map: Minimap
+	var _drawn := Color.TRANSPARENT
+
+	func _process(_delta: float) -> void:
+		visible = map.visible
+		var col := Ui.BOYA
+		if map.wanted and map.wanted.stars > 0:
+			col = Ui.KIRMIZI if fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.3 else Color(0.3, 0.52, 1.0)
+		if col != _drawn:
+			_drawn = col
+			queue_redraw()
+
+	func _draw() -> void:
+		var p := Minimap.octagon(size, -2.0)
+		p.append(p[0])
+		draw_polyline(p, Color(0.03, 0.035, 0.04, 0.9), 8.0, true)
+		draw_polyline(p, _drawn, 3.5, true)
+
+
+## Aracın türüne göre tuş ipuçları: her biçim ilk görüldüğünde birkaç saniye. Tam liste menüde ("Kontroller").
+func _update_help(delta: float) -> void:
+	var mode := "yaya"
+	if is_instance_valid(vehicle):
+		mode = "hava" if vehicle.air else ("tekne" if vehicle.boat else ("moto" if vehicle.moto else "araba"))
+	if mode != _help_mode:
+		_help_mode = mode
+		_help_t = 0.0 if _help_seen.has(mode) else 11.0
+		_help_seen[mode] = true
+		_help.text = {
+			"yaya": "WASD: yürü   ·   Shift: koş   ·   F: araca bin   ·   E: konuş, al, gir   ·   Sağ tık: nişan   ·   Sol tık: ateş   ·   Esc: menü",
+			"araba": "W S: gaz, fren   ·   A D: direksiyon   ·   Boşluk: el freni   ·   F: in   ·   M: harita   ·   N: radyo   ·   Esc: menü ve bütün tuşlar",
+			"moto": "W S: gaz, fren   ·   Shift: ön tekeri kaldır   ·   Boşluk: el freni   ·   F: in",
+			"tekne": "W S: gaz, geri   ·   A D: dümen   ·   F: in   ·   E: olta, onarım",
+			"hava": "WASD: uç   ·   Boşluk: tırman   ·   Shift: alçal   ·   F: in, havada paraşütle atla",
+		}[mode]
+	_help_t = maxf(_help_t - delta, 0.0)
+	_help.modulate.a = clampf(_help_t, 0.0, 1.0)
+	_help.visible = _help_t > 0.0 and hints
 
 
 ## Görev hedefi varsa ona, yoksa hedef noktasına GPS rotası (0,3 saniyede bir yenilenir).
@@ -655,6 +749,7 @@ func _update_route(delta: float) -> void:
 		_map.route = route
 		return
 	var dest := Vector3.INF
+	_dest_job = true
 	if missions and missions.active and missions.has_target:
 		dest = missions.target_pos
 		route_color = MissionManager.COLORS[missions.type]
@@ -676,6 +771,7 @@ func _update_route(delta: float) -> void:
 	elif game and game.has_waypoint:
 		dest = game.waypoint
 		route_color = WAYPOINT_COL
+		_dest_job = false
 	elif game and game.sea.target() != Vector3.INF:
 		dest = game.sea.target()
 		route_color = Sea.COLOR
@@ -689,6 +785,32 @@ func _update_route(delta: float) -> void:
 			route = _sea_route(target.global_position, dest)
 	_map.route = route
 	_map.route_color = route_color
+	_dest = dest
+	_update_sign()
+
+
+## Levhadaki uzaklık ve ok: uzaklık rota boyunca, ok rotanın 35 m ilerisini gösterir.
+func _update_sign() -> void:
+	if _dest == Vector3.INF or not _dest_job:
+		_objective.set_target(-1.0, 0.0, Color.WHITE)
+		return
+	var from := target.global_position
+	var total := from.distance_to(_dest)
+	var ahead := _dest
+	if route.size() >= 2:
+		total = 0.0
+		ahead = Vector3.INF
+		var prev := from
+		for q in route:
+			var seg := prev.distance_to(q)
+			if ahead == Vector3.INF and total + seg >= 35.0:
+				ahead = prev.lerp(q, (35.0 - total) / maxf(seg, 0.01))
+			total += seg
+			prev = q
+		if ahead == Vector3.INF:
+			ahead = _dest
+	var d := Vector2(ahead.x - from.x, ahead.z - from.z).rotated(camera.yaw if camera else 0.0)
+	_objective.set_target(total, atan2(d.x, -d.y), route_color)
 
 
 ## 0: ana şehir, 1: deniz, 2: Poyraz kıtası.
@@ -767,21 +889,13 @@ func _update_weapon() -> void:
 		elif not a.can_fire_here():
 			t = "%s   (%s kullanılamaz)" % [w.name, "suda" if is_instance_valid(game.walker) and game.walker.swimming else "araçtan"]
 		_weapon.text = t
-		_weapon.add_theme_color_override("font_color", Color(1.0, 0.5, 0.4) if a.total_ammo(a.current) == 0 else Color.WHITE)
+		_weapon.tint = Color(1.0, 0.5, 0.4) if a.total_ammo(a.current) == 0 else Ui.BOYA
 	else:
-		_weapon.text = "SİLAHSIZ" if a.owned.has(true) else ""
-		_weapon.add_theme_color_override("font_color", Color(1, 1, 1, 0.6))
+		_weapon.text = ""
 	_cross.visible = playing and a.can_fire_here() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	_cross.spread = 1.0 if is_instance_valid(vehicle) else (0.35 if Input.is_action_pressed("aim") else 0.7)
 	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.heist.open or game.street.playing()))
-	var plan: bool = game != null and game.heist.open  # soygun panosu uzundur: mini haritanın üstünde kalsın
-	if plan != _shop_plan:
-		_shop_plan = plan
-		_shop.add_theme_font_size_override("font_size", 20 if plan else 24)
-		_shop.add_theme_constant_override("line_spacing", 4 if plan else 6)
-		_shop.size.y = 0.0
-		_shop.offset_top = -280.0 if plan else -150.0
-		_shop.offset_bottom = 100.0 if plan else 150.0
+	_shop.compact = game != null and game.heist.open  # soygun panosu uzundur
 	if game and game.street.playing():
 		_shop.text = game.street.panel_text()
 	elif game and game.garage.open >= 0:
@@ -803,6 +917,9 @@ func _update_weapon() -> void:
 				lines += "\n%d   %s" % [k + 1, a.item_text(k)]
 			lines += "\n\nSatın almak için numaraya bas."
 		_shop.text = lines
+	if _shop.visible:  # solda, görev levhası ile mini haritanın arasında ortalanır
+		var vh := _shop.get_parent_control().size.y
+		_shop.position = Vector2(24.0, clampf((vh - _shop.size.y) * 0.46, 24.0, maxf(vh - 330.0 - _shop.size.y, 24.0)))
 
 
 class Crosshair extends Control:

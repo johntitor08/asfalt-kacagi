@@ -55,6 +55,10 @@ func set_target(t: Node3D) -> void:
 		_pitch = -0.3
 
 
+func take_view() -> void:
+	_cam.make_current()
+
+
 func add_shake(amount: float) -> void:
 	_shake = maxf(_shake, amount)
 

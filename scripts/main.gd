@@ -32,6 +32,7 @@ extends Node3D
 ##   --life-test / --life-shot : yaşam simülasyonu (ihtiyaçlar, ev, eşyalar, komşular, meslek) testi / ekran görüntüleri
 ##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
 ##   --door-test / --door-shot : insan ve araç modelleri, araçtan inme/binme animasyonu
+##   --tasarim-shot : arayüzün dolu hâllerinin görüntüleri (görev, aranma, dükkân, menü ekranları, harita)
 ##   --model-test / --model-shot : hazır model paketi (araç gövdesi, tekerlek, boya, insan animasyonları)
 ##   --classic-models          : testi kodla çizilen modellerle çalıştırır
 ##   --weather-test / --weather-shot : hava durumu (yağmur, sis, şimşek, ıslak yol)
@@ -610,6 +611,10 @@ func _ready() -> void:
 		mpt.set("game", self)
 		mpt.set("shot_mode", args.has("--map-shot"))
 		add_child(mpt)
+	if args.has("--tasarim-shot"):
+		var dst: Node = load("res://scripts/design_shot.gd").new()
+		dst.set("game", self)
+		add_child(dst)
 	if args.has("--ses-bankasi"):  # web sürümünün seslerini üretip dosyaya yazar
 		WebPort.bake(sfx, ambience)
 		get_tree().quit()

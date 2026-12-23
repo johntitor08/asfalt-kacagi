@@ -75,8 +75,7 @@ func _run() -> void:
 	get_window().content_scale_size = Vector2i(1280, 720)
 	_k = 720.0 / 1080.0
 	game.hud.visible = false
-	game.hud._help.visible = false
-	game.hud._prompt.visible = false
+	game.hud.hints = false
 	for n: Node in game.find_children("*", "", true, false):
 		if n is WorldMarker:  # görev ve dükkân işaretleri kadraja girmesin
 			n.process_mode = Node.PROCESS_MODE_DISABLED

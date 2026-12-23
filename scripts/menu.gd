@@ -1,28 +1,43 @@
 class_name GameMenu
 extends CanvasLayer
 ## Ana menü ve duraklatma menüsü (Esc / P / gamepad Start).
-## Ekranlar: kök (ana ya da duraklatma), kaydet, kayıt yükle, ayarlar. Klavye, fare ve
-## gamepad ile gezilir; Esc / B bir önceki ekrana döner. Riskli düğmeler iki kez basmayı ister.
+## Ekranlar: kök (ana ya da duraklatma), kaydet, kayıt yükle, ayarlar, kontroller, istatistikler, başarımlar, online.
+## Klavye, fare ve gamepad ile gezilir; Esc / B bir önceki ekrana döner. Riskli düğmeler iki kez basmayı ister.
+## Ana menünün arkasında MenuStage durur: oyunun adı yola boyanmıştır. Seçili satırı soldan gelen sarı şerit gösterir.
 
-const ACCENT := Color(1.0, 0.5, 0.15)
+const X := 96.0   # sol hiza
+const KEYS := [
+	["Arabada", "W S: gaz, fren ve geri|A D: direksiyon|Boşluk: el freni|Shift: nitro|F: in|H: korna|C: arkaya bak|R: aracı düzelt|N: radyo istasyonu"],
+	["Yayayken", "WASD: yürü, yüz|Shift: koş|Boşluk: zıpla|F: araca bin|E: konuş, satın al, eve gir|Fare: kamera"],
+	["Silah", "Sağ tık: nişan al|Sol tık: ateş et|1-3: silah seç|Q: sıradaki silah|R: şarjör değiştir"],
+	["Motosiklet", "Shift: ön tekeri kaldır|Boşluk: el freni"],
+	["Helikopter", "Boşluk: tırman|Shift: alçal|F: havada paraşütle atla"],
+	["Her zaman", "M: harita|T: basılı tut, zaman hızlansın|G: meslek işini al ya da bırak|- +: müzik sesi|Backspace: görevi iptal et|Esc: menü"],
+]
 
 var game: Game
 var mode := ""      # "", "main", "pause"
 var screen := ""    # "root", "save", "load", "settings", "online"
 
 var _root: Control
+var _dim: ColorRect
 var _shade: TextureRect
+var _lane: Lane
 var _title: Label
 var _sub: Label
 var _box: VBoxContainer
 var _status: Label
 var _side: Label
-var _foot: Label
+var _foot: Ui.KeyRow
 var _daily: Label
+var _daily_head: Label
+var _figures: Figures
+var _sheet: Sheet
 var _confirm: Button
 var _name_edit: LineEdit   # online ekranı
 var _code_edit: LineEdit
 var _addr_edit: LineEdit
+var _stage: MenuStage
 
 
 var _was_locked := false  # web: fare tarayıcıda kilitli miydi
@@ -37,121 +52,133 @@ func _ready() -> void:
 	_root.theme = _make_theme()
 	add_child(_root)
 
+	_dim = ColorRect.new()
+	_dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_dim)
 	var g := Gradient.new()
-	g.set_color(0, Color(0, 0, 0, 0.9))
-	g.set_color(1, Color(0, 0, 0, 0.0))
-	g.add_point(0.5, Color(0, 0, 0, 0.6))
+	g.set_color(0, Color(Ui.ASFALT.darkened(0.45), 0.94))
+	g.set_color(1, Color(Ui.ASFALT.darkened(0.45), 0.0))
+	g.add_point(0.45, Color(Ui.ASFALT.darkened(0.45), 0.66))
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
 	gt.width = 256
 	gt.height = 4
 	_shade = TextureRect.new()
 	_shade.texture = gt
-	_shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_shade.anchor_right = 0.62
+	_shade.anchor_bottom = 1.0
 	_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_shade.stretch_mode = TextureRect.STRETCH_SCALE
 	_shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.add_child(_shade)
+	_lane = Lane.new()
+	_lane.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_lane.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_lane)
 
-	_title = _label(86, Color.WHITE)
-	_place(_title, Vector2(0, 0), Rect2(88, 60, 1100, 110))
-	_sub = _label(24, ACCENT)
-	_place(_sub, Vector2(0, 0), Rect2(94, 168, 1100, 36))
+	_title = Ui.label(_root, 104, HORIZONTAL_ALIGNMENT_LEFT, Ui.DAR)
+	Ui.place(_title, Vector2(0, 0), Rect2(X - 4.0, 44, 1100, 110))
+	_sub = Ui.label(_root, 22, HORIZONTAL_ALIGNMENT_LEFT, Ui.METIN, Color(Ui.BOYA, 0.85))
+	_sub.add_theme_constant_override("line_spacing", 2)
 
 	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", 10)
-	_place(_box, Vector2(0, 0), Rect2(88, 236, 660, 560))
 	_root.add_child(_box)
+	_lane.box = _box
 
-	_status = _label(22, Color(1.0, 0.8, 0.45))
+	_status = Ui.label(_root, 21, HORIZONTAL_ALIGNMENT_LEFT, Ui.METIN, Ui.SARI)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
-	_place(_status, Vector2(0, 1), Rect2(90, -130, 900, 60))
-	_side = _label(20, Color(0.92, 0.92, 0.95))
-	_place(_side, Vector2(1, 0), Rect2(-620, 230, 580, 640))
-	_daily = _label(18, Color(0.62, 0.9, 1.0))
-	_place(_daily, Vector2(1, 0), Rect2(-620, 58, 580, 160))
-	_foot = _label(18, Color(1, 1, 1, 0.55))
-	_foot.text = "Yön tuşları / fare: seç    Enter: onayla    Esc: geri"
-	_place(_foot, Vector2(0, 1), Rect2(90, -56, 1000, 30))
+	_status.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	Ui.place(_status, Vector2(0, 1), Rect2(X, -104, 860, 64))
+	_side = Ui.label(_root, 21, HORIZONTAL_ALIGNMENT_LEFT, Ui.METIN, Color(Ui.BOYA, 0.88))
+	_side.add_theme_constant_override("line_spacing", 5)
+	Ui.place(_side, Vector2(1, 0), Rect2(-600, 196, 540, 560))
+	_daily_head = Ui.label(_root, 34, HORIZONTAL_ALIGNMENT_LEFT, Ui.DAR)
+	Ui.place(_daily_head, Vector2(1, 0), Rect2(-600, 190, 540, 40))
+	_daily = Ui.label(_root, 21, HORIZONTAL_ALIGNMENT_LEFT, Ui.METIN, Color(Ui.BOYA, 0.88))
+	_daily.add_theme_constant_override("line_spacing", 7)
+	Ui.place(_daily, Vector2(1, 0), Rect2(-600, 234, 540, 170))
+	_figures = Figures.new()
+	_figures.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	Ui.place(_figures, Vector2(1, 0), Rect2(-600, 446, 540, 300))
+	_root.add_child(_figures)
+	_sheet = Sheet.new()
+	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_sheet.anchor_right = 1.0
+	_sheet.anchor_bottom = 1.0
+	_sheet.offset_left = X
+	_sheet.offset_right = -60.0
+	_sheet.offset_top = 178.0
+	_sheet.offset_bottom = -112.0
+	_root.add_child(_sheet)
+	_foot = Ui.KeyRow.new(17, false, 1.0)
+	_foot.text = "Oklar: gez   ·   Enter: seç   ·   Esc: geri"
+	Ui.place(_foot, Vector2(1, 1), Rect2(-660, -58, 600, 32))
+	_root.add_child(_foot)
 	visible = false
 
 
 # ---------------------------------------------------------------- yardımcılar
 
-func _label(size: int, col: Color) -> Label:
-	var l := Label.new()
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", col)
-	l.add_theme_constant_override("outline_size", maxi(4, size / 8))
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_root.add_child(l)
-	return l
-
-
-func _place(c: Control, anchor: Vector2, r: Rect2) -> void:
-	c.anchor_left = anchor.x
-	c.anchor_right = anchor.x
-	c.anchor_top = anchor.y
-	c.anchor_bottom = anchor.y
-	c.offset_left = r.position.x
-	c.offset_top = r.position.y
-	c.offset_right = r.position.x + r.size.x
-	c.offset_bottom = r.position.y + r.size.y
-
-
 func _make_theme() -> Theme:
 	var t := Theme.new()
-	var n := StyleBoxFlat.new()
-	n.bg_color = Color(0.06, 0.065, 0.08, 0.8)
-	n.set_content_margin_all(10)
-	n.content_margin_left = 22
-	n.border_width_left = 4
-	n.border_color = Color(1, 1, 1, 0.15)
-	n.set_corner_radius_all(3)
-	var h: StyleBoxFlat = n.duplicate()
-	h.bg_color = ACCENT
-	h.border_color = Color(1.0, 0.9, 0.7)
-	var pr: StyleBoxFlat = h.duplicate()
-	pr.bg_color = ACCENT.lightened(0.2)
-	var dis: StyleBoxFlat = n.duplicate()
-	dis.bg_color = Color(0.06, 0.06, 0.07, 0.45)
+	var n := StyleBoxEmpty.new()
+	n.content_margin_top = 2
+	n.content_margin_bottom = 2
 	for type in ["Button", "CheckButton"]:
-		t.set_stylebox("normal", type, n)
-		t.set_stylebox("hover", type, h)
-		t.set_stylebox("focus", type, h)
-		t.set_stylebox("pressed", type, pr)
-		t.set_stylebox("hover_pressed", type, pr)
-		t.set_stylebox("disabled", type, dis)
-		t.set_font_size("font_size", type, 28)
-		t.set_color("font_color", type, Color(0.95, 0.95, 0.95))
-		t.set_color("font_focus_color", type, Color(0.08, 0.05, 0.02))
-		t.set_color("font_hover_color", type, Color(0.08, 0.05, 0.02))
-		t.set_color("font_pressed_color", type, Color(0.08, 0.05, 0.02))
-		t.set_color("font_hover_pressed_color", type, Color(0.08, 0.05, 0.02))
-		t.set_color("font_disabled_color", type, Color(1, 1, 1, 0.35))
-	# Açık anahtar "basılı" sayılır: seçili düğme gibi turuncu görünmesin
-	t.set_stylebox("pressed", "CheckButton", n)
-	t.set_stylebox("hover_pressed", "CheckButton", h)
-	t.set_color("font_pressed_color", "CheckButton", Color(0.95, 0.95, 0.95))
-	var track := StyleBoxFlat.new()
-	track.bg_color = Color(1, 1, 1, 0.2)
+		for st in ["normal", "hover", "focus", "pressed", "hover_pressed", "disabled"]:
+			t.set_stylebox(st, type, n)
+		t.set_font("font", type, Ui.DAR)
+		t.set_font_size("font_size", type, 44)
+		t.set_constant("outline_size", type, 6)
+		t.set_color("font_outline_color", type, Color(0.03, 0.035, 0.04, 0.55))
+		t.set_color("font_color", type, Color(Ui.BOYA, 0.82))
+		t.set_color("font_disabled_color", type, Color(Ui.BOYA, 0.32))
+		for st in ["font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+			t.set_color(st, type, Ui.SARI)
+	t.set_color("font_pressed_color", "CheckButton", Color(Ui.BOYA, 0.82))
+	t.set_icon("checked", "CheckButton", _switch_icon(true))
+	t.set_icon("unchecked", "CheckButton", _switch_icon(false))
+	var track := Ui.box(Color(Ui.BOYA, 0.22), 0.0, 2)
 	track.content_margin_top = 3
 	track.content_margin_bottom = 3
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = ACCENT
+	var fill := Ui.box(Ui.BOYA, 0.0, 2)
 	fill.content_margin_top = 3
 	fill.content_margin_bottom = 3
+	var hot := Ui.box(Ui.SARI, 0.0, 2)
+	hot.content_margin_top = 3
+	hot.content_margin_bottom = 3
 	t.set_stylebox("slider", "HSlider", track)
 	t.set_stylebox("grabber_area", "HSlider", fill)
-	t.set_stylebox("grabber_area_highlight", "HSlider", fill)
-	var sf := StyleBoxFlat.new()
-	sf.bg_color = Color(1, 1, 1, 0.08)
-	sf.set_border_width_all(2)
-	sf.border_color = ACCENT
-	t.set_stylebox("focus", "HSlider", sf)
-	t.set_font_size("font_size", "Label", 24)
+	t.set_stylebox("grabber_area_highlight", "HSlider", hot)
+	t.set_stylebox("focus", "HSlider", StyleBoxEmpty.new())
+	t.set_icon("grabber", "HSlider", _svg('<svg xmlns="http://www.w3.org/2000/svg" width="14" height="26"><rect width="14" height="26" rx="3" fill="#f5f2e8"/></svg>'))
+	t.set_icon("grabber_highlight", "HSlider", _svg('<svg xmlns="http://www.w3.org/2000/svg" width="14" height="26"><rect width="14" height="26" rx="3" fill="#ffc20d"/></svg>'))
+	t.set_font_size("font_size", "Label", 25)
+	t.set_color("font_color", "Label", Color(Ui.BOYA, 0.9))
+	var le := Ui.box(Color(Ui.ASFALT, 0.85), 10.0, 4)
+	le.border_width_bottom = 3
+	le.border_color = Color(Ui.BOYA, 0.4)
+	var lf: StyleBoxFlat = le.duplicate()
+	lf.border_color = Ui.SARI
+	t.set_stylebox("normal", "LineEdit", le)
+	t.set_stylebox("focus", "LineEdit", lf)
+	t.set_color("font_color", "LineEdit", Ui.BOYA)
+	t.set_color("caret_color", "LineEdit", Ui.SARI)
 	return t
+
+
+func _svg(code: String) -> ImageTexture:
+	var img := Image.new()
+	if img.load_svg_from_string(code) != OK:
+		img = Image.create(14, 26, false, Image.FORMAT_RGBA8)
+		img.fill(Ui.BOYA)
+	return ImageTexture.create_from_image(img)
+
+
+func _switch_icon(on: bool) -> ImageTexture:
+	return _svg('<svg xmlns="http://www.w3.org/2000/svg" width="58" height="28"><rect x="1.5" y="1.5" width="55" height="25" rx="5" fill="%s" stroke="%s" stroke-width="3"/><rect x="%d" y="7" width="18" height="14" rx="2" fill="%s"/></svg>'
+		% (["#ffc20d", "#ffc20d", 33, "#16181b"] if on else ["none", "#8f8d86", 7, "#8f8d86"]))
 
 
 func _clear() -> void:
@@ -167,6 +194,7 @@ func _button(text: String, cb: Callable, confirm := "") -> Button:
 	b.text = text
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.custom_minimum_size = Vector2(0, 54)
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	b.clip_text = true
 	b.mouse_entered.connect(func() -> void: b.grab_focus())
 	b.pressed.connect(func() -> void:
@@ -202,8 +230,11 @@ func _focus_first() -> void:
 func show_main() -> void:
 	mode = "main"
 	visible = true
-	_shade.modulate.a = 0.85
-	_title.text = "ASFALT KAÇAĞI"
+	if _stage == null:
+		_stage = MenuStage.new()
+		_stage.game = game
+		game.add_child(_stage)
+	_stage.start()
 	_open("root")
 
 
@@ -214,12 +245,12 @@ func show_pause() -> void:
 	game.hud.visible = false
 	game.home.ui.visible = not game.home.inside
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_shade.modulate.a = 1.0
-	_title.text = "DURAKLATILDI"
 	_open("root")
 
 
 func hide_menu() -> void:
+	if _stage:
+		_stage.stop()
 	mode = ""
 	visible = false
 	_confirm = null
@@ -248,10 +279,23 @@ func _open(scr: String) -> void:
 	_clear()
 	_status.text = ""
 	_side.text = ""
-	var stats := scr == "root" and mode != "main"  # istatistikler uzun: küçük ve sık yazılır
-	_side.add_theme_font_size_override("font_size", 15 if stats else 20)
-	_side.add_theme_constant_override("line_spacing", -1 if stats else 3)
 	_daily.text = ""
+	_daily_head.text = ""
+	_figures.items = []
+	_sheet.set_items([])
+	_sheet.offset_top = 178.0
+	_box.add_theme_constant_override("separation", 6)
+	var main_root := scr == "root" and mode == "main"
+	var wide := scr in ["kontroller", "istatistik", "basarim"]  # tablo bütün ekranı kaplar, "Geri" altta kalır
+	_dim.color = Color(Ui.ASFALT.darkened(0.3), 0.0 if main_root else (0.86 if wide else 0.62))
+	_title.text = {"root": "" if mode == "main" else "DURAKLATILDI", "save": "KAYDET", "load": "KAYIT YÜKLE", "settings": "AYARLAR",
+		"online": "ONLİNE", "basarim": "BAŞARIMLAR", "kontroller": "KONTROLLER", "istatistik": "İSTATİSTİKLER"}[scr]
+	_sub.text = ""
+	if wide:
+		Ui.place(_box, Vector2(0, 1), Rect2(X, -92, 400, 54))
+	else:
+		Ui.place(_box, Vector2(0, 0), Rect2(X, 300 if main_root else 200, 640, 540))
+	Ui.place(_sub, Vector2(0, 0), Rect2(X, 206, 700, 60) if main_root else Rect2(X, 154, 900, 30))
 	match scr:
 		"root":
 			if mode == "main":
@@ -266,46 +310,102 @@ func _open(scr: String) -> void:
 			_settings()
 		"online":
 			_online()
+		"kontroller":
+			_controls()
+		"istatistik":
+			_stats()
 		"basarim":
-			_sub.text = "başarımlar ve unvan"
-			_button("Geri", _open.bind("root"))
-			_side.text = game.achievements.menu_text()
+			_achievements()
 	_focus_first.call_deferred()
 
 
 func _main_root() -> void:
-	_sub.text = "açık dünya  ·  kovalamaca  ·  görevler"
 	var last := game.saves.latest()
 	if last != "":
+		_sub.text = "Son kayıt\n" + game.saves.describe(last)
+		_side.text = ""
 		_button("Devam et", game.continue_game)
-		_side.text = "SON KAYIT\n\n" + game.saves.describe(last).replace("   ·   ", "\n")
 	_button("Yeni oyun", game.new_game)
 	_button("Online oyna", _open.bind("online"))
 	_button("Kayıt yükle", _open.bind("load"))
 	_button("Ayarlar", _open.bind("settings"))
+	_button("Kontroller", _open.bind("kontroller"))
 	if not WebPort.on():
 		_button("Çıkış", game.quit_game)
 
 
 func _pause_root() -> void:
-	_sub.text = "%s   ·   %s" % [game.daynight.clock_text(), Economy.fmt(game.economy.money)]
+	_sub.text = "%s   ·   %s   ·   %s" % [game.daynight.clock_text(), Economy.fmt(game.economy.money), game.achievements.title()]
 	if game.online.active:
 		_sub.text += "   ·   %s" % game.online.city_text
 	_button("Devam et", resume)
 	if not game.home.inside:
 		_button("Harita", func() -> void: game.map.open())
-	_button("Başarımlar (%s)" % game.achievements.title(), _open.bind("basarim"))
+	_button("Başarımlar", _open.bind("basarim"))
+	_button("İstatistikler", _open.bind("istatistik"))
 	_button("Kaydet", _open.bind("save"))
 	_button("Kayıt yükle", _open.bind("load"))
 	_button("Ayarlar", _open.bind("settings"))
+	_button("Kontroller", _open.bind("kontroller"))
 	_button("Şehirden ayrıl (ana menü)" if game.online.active else "Ana menü", game.to_main_menu, "Ana menüye dönmek için tekrar bas")
 	if not WebPort.on():
 		_button("Oyundan çık", game.quit_game, "Çıkmak için tekrar bas")
-	_side.text = stats_text()
-	_daily.text = game.daily.menu_text()
+	_fit_rows()
+	var d := game.daily.menu_text()
+	var cut := d.find("\n")
+	_daily_head.text = "GÜNLÜK GÖREVLER"
+	_daily.text = d.substr(cut + 1).replace("·  [TAMAM]", "✓ ").replace("·  ", "□  ")
+	var s := game.stats
+	_figures.items = [
+		[SaveSystem.fmt_time(game.play_time), "oynama süresi"],
+		[game.story.menu_text().get_slice(" ", 0), "hikâye bölümü"],
+		[str(int(s.gorev)), "tamamlanan görev"],
+		[("%.1f" % float(s.km)).replace(".", ","), "km yol"],
+		["%d/%d" % [game.achievements.done.size(), Achievements.LIST.size()], "başarım"],
+		[str(int(s.yakalanma)), "yakalanma"],
+	]
 	var r := game.saves.block_reason()
 	if r != "":
 		_status.text = r + "  (Kaydedilmemiş ilerleme menüye dönünce ya da çıkınca kaybolur.)"
+
+
+## Kısa pencerede on satır da sığsın.
+func _fit_rows() -> void:
+	var row := clampf((_root.size.y - 200.0 - 70.0) / _box.get_child_count() - 6.0, 30.0, 54.0)
+	for b in _box.get_children():
+		if b is Button:
+			(b as Button).custom_minimum_size.y = row
+			(b as Button).add_theme_font_size_override("font_size", roundi(row * 0.81))
+
+
+func _controls() -> void:
+	_button("Geri", back)
+	_sheet.set_keys(KEYS)
+
+
+func _stats() -> void:
+	_button("Geri", back)
+	var items: Array = []
+	for line in stats_text().split("\n").slice(2):
+		var i := line.find(": ")
+		if line.begins_with("    ") and not items.is_empty():
+			items[-1][1] += "   ·   " + line.strip_edges()
+		elif i > 0:
+			items.append([line.substr(0, i), line.substr(i + 2), true])
+	_sheet.set_items(items)
+
+
+func _achievements() -> void:
+	_button("Geri", back)
+	var a := game.achievements
+	_sheet.offset_top = 208.0
+	_sub.text = "Unvanın: %s   ·   %d/%d" % [a.title(), a.done.size(), Achievements.LIST.size()]
+	var items: Array = []
+	for e: Array in Achievements.LIST:
+		var got := a.done.has(e[0])
+		var more := "  (%d/%d)" % [int(minf(a.value(e[3]), float(e[4]))), int(e[4])] if int(e[4]) > 1 and not got else ""
+		items.append([("✓ " if got else "") + String(e[1]), String(e[2]) + more, got])
+	_sheet.set_items(items)
 
 
 func stats_text() -> String:
@@ -345,14 +445,14 @@ func _types_driven() -> int:
 
 
 func _slots(save_mode: bool) -> void:
-	_sub.text = "Kaydet" if save_mode else "Kayıt yükle"
 	var saves := game.saves
 	for slot: String in SaveSystem.SLOTS:
 		if save_mode and slot == "oto":
 			continue
 		var has := saves.exists(slot)
 		var b := _button(saves.describe(slot), _slot_pressed.bind(slot, save_mode), "Üzerine yazmak için tekrar bas" if save_mode and has else "")
-		b.add_theme_font_size_override("font_size", 21)
+		b.add_theme_font_override("font", Ui.METIN)
+		b.add_theme_font_size_override("font_size", 23)
 		b.disabled = not save_mode and not has
 	_button("Geri", back)
 	if save_mode:
@@ -381,7 +481,6 @@ func _slot_pressed(slot: String, save_mode: bool) -> void:
 # ---------------------------------------------------------------- online
 
 func _online() -> void:
-	_sub.text = "Online oyna"
 	var ad := str(Settings.inst.get_value("online_ad"))
 	if ad == "":
 		ad = "Oyuncu%d" % randi_range(100, 999)
@@ -408,7 +507,7 @@ func _field(text: String, value: String, limit: int, hint: String) -> LineEdit:
 	e.text = value
 	e.max_length = limit
 	e.placeholder_text = hint
-	e.custom_minimum_size = Vector2(440, 50)
+	e.custom_minimum_size = Vector2(430, 50)
 	e.add_theme_font_size_override("font_size", 24)
 	e.text_submitted.connect(func(_t: String) -> void: _connect())
 	row.add_child(e)
@@ -450,7 +549,7 @@ func _on_net_failed(message: String) -> void:
 
 
 func _settings() -> void:
-	_sub.text = "Ayarlar"
+	_box.add_theme_constant_override("separation", 0)
 	_slider("Ana ses", "master", 0.0, 1.0, 0.05, true)
 	_slider("Müzik", "music", 0.0, 1.0, 0.05, true)
 	_slider("Efektler", "sfx", 0.0, 1.0, 0.05, true)
@@ -479,14 +578,15 @@ func _slider(text: String, key: String, lo: float, hi: float, stp: float, percen
 	row.add_theme_constant_override("separation", 16)
 	var l := Label.new()
 	l.text = text
-	l.custom_minimum_size = Vector2(250, 0)
+	l.custom_minimum_size = Vector2(300, 44)
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	row.add_child(l)
 	var s := HSlider.new()
 	s.min_value = lo
 	s.max_value = hi
 	s.step = stp
 	s.value = float(Settings.inst.get_value(key))
-	s.custom_minimum_size = Vector2(260, 34)
+	s.custom_minimum_size = Vector2(240, 34)
 	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	row.add_child(s)
 	var v := Label.new()
@@ -504,9 +604,10 @@ func _slider(text: String, key: String, lo: float, hi: float, stp: float, percen
 ## Basıldıkça sıradaki seçeneğe geçen düğme (0 .. count-1); label güncel seçeneğin adını verir.
 func _choice(text: String, key: String, count: int, label: Callable) -> void:
 	var b := Button.new()
+	_setting_font(b)
 	b.text = "%s:  %s" % [text, label.call()]
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	b.custom_minimum_size = Vector2(0, 50)
+	b.custom_minimum_size = Vector2(0, 44)
 	b.pressed.connect(func() -> void:
 		Settings.inst.set_value(key, posmod(int(Settings.inst.get_value(key)) - 1, count))
 		b.text = "%s:  %s" % [text, label.call()])
@@ -516,12 +617,123 @@ func _choice(text: String, key: String, count: int, label: Callable) -> void:
 
 func _toggle(text: String, key: String) -> void:
 	var c := CheckButton.new()
+	_setting_font(c)
 	c.text = text
 	c.button_pressed = bool(Settings.inst.get_value(key))
-	c.custom_minimum_size = Vector2(0, 50)
+	c.custom_minimum_size = Vector2(0, 44)
 	c.toggled.connect(func(on: bool) -> void: Settings.inst.set_value(key, on))
 	c.mouse_entered.connect(func() -> void: c.grab_focus())
 	_box.add_child(c)
+
+
+func _setting_font(b: Button) -> void:
+	b.add_theme_font_override("font", Ui.METIN)
+	b.add_theme_font_size_override("font_size", 25)
+
+
+# ---------------------------------------------------------------- parçalar
+
+## Seçili satıra soldan uzanan sarı yol çizgisi.
+class Lane extends Control:
+	var box: Control
+	var _y := -1.0
+	var _k := 0.0
+	var _drawn := Vector2(-1, -1)
+
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree():
+			_y = -1.0
+			_k = 0.0
+			return
+		var f := get_viewport().gui_get_focus_owner()
+		if f == null or box == null or not box.is_ancestor_of(f):
+			_k = move_toward(_k, 0.0, delta * 6.0)
+		else:
+			var y := f.global_position.y + f.size.y * 0.5
+			_y = y if _y < 0.0 else lerpf(_y, y, 1.0 - exp(-delta * 22.0))
+			_k = move_toward(_k, 1.0, delta * 5.0)
+		var now := Vector2(roundf(_y * 2.0), roundf(_k * 50.0))
+		if now != _drawn:
+			_drawn = now
+			queue_redraw()
+
+	func _draw() -> void:
+		if _k > 0.0:
+			draw_rect(Rect2(0, _y - 5.0, (X - 22.0) * ease(_k, 0.4), 10), Ui.SARI)
+
+
+## Büyük rakamlar, altında küçük açıklama (3 sütun).
+class Figures extends Control:
+	var items: Array = []:
+		set(v):
+			items = v
+			queue_redraw()
+
+	func _draw() -> void:
+		for i in items.size():
+			var at := Vector2((i % 3) * size.x / 3.0, floorf(i / 3.0) * 118.0)
+			var fs := 58
+			while fs > 26 and Ui.text_w(Ui.DAR, items[i][0], fs) > size.x / 3.0 - 16.0:
+				fs -= 2
+			Ui.draw(self, Ui.DAR, at + Vector2(0, 52), items[i][0], fs, Ui.BOYA)
+			Ui.draw(self, Ui.METIN, at + Vector2(0, 80), items[i][1], 18, Color(Ui.BOYA, 0.7))
+
+
+## Tam ekran tablo: üç sütunda başlık ve açıklama (istatistik, başarım) ya da tuş listeleri (kontroller).
+class Sheet extends Control:
+	var _items: Array = []   # [başlık, yazı, parlak?]
+	var _keys: Array = []
+
+	func set_items(v: Array) -> void:
+		_items = v
+		_keys = []
+		queue_redraw()
+
+	func set_keys(v: Array) -> void:
+		_items = []
+		_keys = v
+		queue_redraw()
+
+	func _draw() -> void:
+		var cols := 3 if size.x > 1150.0 else 2
+		var cw := size.x / cols
+		if not _keys.is_empty():
+			_draw_keys(cols, cw)
+			return
+		if _items.is_empty():
+			return
+		var rows := ceili(float(_items.size()) / cols)
+		var rh := minf(size.y / rows, 58.0)
+		for i in _items.size():
+			var it: Array = _items[i]
+			var at := Vector2(floorf(float(i) / rows) * cw, (i % rows) * rh)
+			var on: bool = it[2]
+			Ui.draw(self, Ui.DAR, at + Vector2(0, 20), it[0], 21, Ui.SARI if on else Color(Ui.BOYA, 0.62), 0)
+			var fs := 18
+			while fs > 12 and Ui.text_w(Ui.METIN, it[1], fs) > cw - 26.0:
+				fs -= 1
+			Ui.draw(self, Ui.METIN, at + Vector2(0, 41), it[1], fs, Color(Ui.BOYA, 0.95 if on else 0.6), 0)
+
+	func _draw_keys(cols: int, cw: float) -> void:
+		var x := 0
+		var y: Array[float] = []
+		y.resize(cols)
+		y.fill(0.0)
+		for g: Array in _keys:
+			x = y.find(y.min())
+			var at := Vector2(x * cw, y[x])
+			Ui.draw(self, Ui.DAR, at + Vector2(0, 26), String(g[0]), 32, Ui.SARI, 0)
+			at.y += 40.0
+			for line in String(g[1]).split("|"):
+				var i := line.find(": ")
+				var key := line.substr(0, i)
+				var kw := maxf(Ui.text_w(Ui.DAR, key, 18) + 14.0, 28.0)
+				draw_style_box(Ui.box(Color(0.55, 0.54, 0.5), 0.0, 4), Rect2(at.x, at.y + 5.0, kw, 24))
+				draw_style_box(Ui.box(Ui.BOYA, 0.0, 4), Rect2(at.x, at.y + 2.0, kw, 24))
+				draw_string(Ui.DAR, at + Vector2((kw - Ui.text_w(Ui.DAR, key, 18)) * 0.5, 20.5), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Ui.ASFALT)
+				Ui.draw(self, Ui.METIN, at + Vector2(maxf(kw + 12.0, 104.0), 21.0), line.substr(i + 2), 20, Color(Ui.BOYA, 0.92), 0)
+				at.y += 32.0
+			y[x] = at.y + 22.0
 
 
 # ---------------------------------------------------------------- girdi

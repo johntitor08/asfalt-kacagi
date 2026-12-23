@@ -22,8 +22,8 @@ func _ready() -> void:
 	_plan.anchor_top = 1.0
 	_plan.anchor_bottom = 1.0
 	_plan.offset_left = 24.0
-	_plan.offset_top = -264.0
-	_plan.offset_right = 264.0
+	_plan.offset_top = -284.0
+	_plan.offset_right = 284.0
 	_plan.offset_bottom = -24.0
 	root.add_child(_plan)
 	_bars = Bars.new()
@@ -51,29 +51,35 @@ class Bars extends Control:
 	var heist: Heist
 
 	func _draw() -> void:
-		var f := ThemeDB.fallback_font
 		var s := heist.suspicion()
-		var w := 340.0
-		var o := Vector2(size.x * 0.5 - w * 0.5, 256.0)
-		draw_rect(Rect2(o - Vector2(4, 4), Vector2(w + 8, 22)), Color(0, 0, 0, 0.55))
-		var col := Color(1.0, 0.25, 0.2) if heist.alarm else Color(0.4, 0.9, 1.0).lerp(Color(1.0, 0.45, 0.15), s)
-		if not heist.alarm or fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4:
-			draw_rect(Rect2(o, Vector2(w * s, 14)), col)
-		_text(f, o + Vector2(0, -10), "ALARM" if heist.alarm else ("FARK EDİLİYORSUN" if s > 0.05 else "GÖRÜNMÜYORSUN"), w, 18, col.lightened(0.3))
-		# çanta
-		var b := Vector2(284, size.y - 60)
-		draw_rect(Rect2(b, Vector2(180, 14)), Color(0, 0, 0, 0.55))
-		draw_rect(Rect2(b, Vector2(180 * minf(heist.bag_load / Heist.BAG_MAX, 1.0), 14)), Color(1.0, 0.8, 0.3))
-		draw_string_outline(f, b + Vector2(0, -8), "ÇANTA %d/%d" % [roundi(heist.bag_load), roundi(Heist.BAG_MAX)], HORIZONTAL_ALIGNMENT_LEFT, 180, 18, 6, Color(0, 0, 0, 0.9))
-		draw_string(f, b + Vector2(0, -8), "ÇANTA %d/%d" % [roundi(heist.bag_load), roundi(Heist.BAG_MAX)], HORIZONTAL_ALIGNMENT_LEFT, 180, 18)
+		var w := 380.0
+		var o := Vector2(size.x * 0.5 - w * 0.5, 146.0)
+		var col := Ui.KIRMIZI if heist.alarm else (Ui.BOYA if s <= 0.05 else Ui.SARI.lerp(Ui.KIRMIZI, clampf(s * 1.3 - 0.3, 0.0, 1.0)))
+		var on := not heist.alarm or fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4
+		var t := "ALARM" if heist.alarm else ("FARK EDİLİYORSUN" if s > 0.05 else "GÖRÜNMÜYORSUN")
+		Ui.draw(self, Ui.DAR, Vector2(size.x * 0.5 - Ui.text_w(Ui.DAR, t, 30) * 0.5, o.y - 14.0), t, 30, col, 6)
+		_lane(o, w, 13.0, 12, 1.0 if heist.alarm else s, col if on else Color(col, 0.25))
+		# çanta: kat planının üstünde
+		var b := Vector2(26, size.y - 312.0)
+		Ui.draw(self, Ui.METIN, b + Vector2(0, -14), "Çanta", 20, Color(Ui.BOYA, 0.85))
+		Ui.draw(self, Ui.DAR, b + Vector2(58, -14), "%d/%d" % [roundi(heist.bag_load), roundi(Heist.BAG_MAX)], 28, Ui.BOYA)
+		_lane(b, 190.0, 12.0, 8, minf(heist.bag_load / Heist.BAG_MAX, 1.0), Ui.SARI)
 		if heist.hold_k >= 0:
 			var c := size * 0.5 + Vector2(0, 60)
-			draw_arc(c, 26.0, 0, TAU, 32, Color(0, 0, 0, 0.6), 9.0, true)
-			draw_arc(c, 26.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(heist.hold_t, 0.0, 1.0), 32, Color(1.0, 0.82, 0.3), 7.0, true)
+			draw_arc(c, 26.0, 0, TAU, 32, Color(Ui.ASFALT, 0.75), 11.0, true)
+			draw_arc(c, 26.0, -PI * 0.5, -PI * 0.5 + TAU * clampf(heist.hold_t, 0.0, 1.0), 32, Ui.SARI, 7.0, true)
 
-	func _text(f: Font, p: Vector2, t: String, w: float, fs: int, col: Color) -> void:
-		draw_string_outline(f, p, t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, 6, Color(0, 0, 0, 0.9))
-		draw_string(f, p, t, HORIZONTAL_ALIGNMENT_CENTER, w, fs, col)
+	## Ui.LaneBar ile aynı görünüm.
+	func _lane(at: Vector2, w: float, h: float, n: int, k: float, col: Color) -> void:
+		var skew := h * 0.7
+		var gap := h * 0.55
+		var dw := (w - skew - gap * (n - 1)) / n
+		for i in n:
+			var x := at.x + i * (dw + gap)
+			for part: Array in [[1.0, Color(0.03, 0.035, 0.04, 0.6)], [clampf(k * n - i, 0.0, 1.0), col]]:
+				var pw: float = dw * float(part[0])
+				if pw > 0.5:
+					draw_colored_polygon(PackedVector2Array([Vector2(x + skew, at.y), Vector2(x + skew + pw, at.y), Vector2(x + pw, at.y + h), Vector2(x, at.y + h)]), part[1])
 
 
 ## Kat planı (kuzey yukarı). Bekçiler keşif yapıldıysa, masadan bakıldıysa ya da alarmda görünür.
@@ -84,17 +90,17 @@ class Plan extends Control:
 		var site := heist.site
 		if site == null:
 			return
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.05, 0.09, 0.16, 0.92))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(Ui.LEVHA.darkened(0.62), 0.95))
 		var k := minf((size.x - 16.0) / site.size.x, (size.y - 16.0) / site.size.y)
 		var o := (size - Vector2(site.size) * k) * 0.5
 		var cell := Vector2(k + 0.3, k + 0.3)
 		for y in site.size.y:
 			for x in site.size.x:
 				var ch := site.at(Vector2i(x, y))
-				var col := Color(0.16, 0.24, 0.36)
+				var col := Ui.LEVHA.darkened(0.3)
 				match ch:
-					"#": col = Color(0.62, 0.72, 0.86)
-					"k", "m": col = Color(0.32, 0.42, 0.56)
+					"#": col = Ui.BOYA
+					"k", "m": col = Color(0.4, 0.55, 0.75)
 					"P": col = Color(0.3, 0.7, 1.0)
 					"E", "B": col = Color(0.3, 1.0, 0.5)
 					"V": col = Color(0.35, 0.8, 0.45) if site.vault_open else Color(1.0, 0.45, 0.2)
@@ -121,8 +127,8 @@ class Plan extends Control:
 			var fd := w.facing()
 			var f := Vector2(fd.x, fd.z).normalized()
 			var r := f.orthogonal()
-			draw_colored_polygon(PackedVector2Array([q + f * 8.0, q - f * 5.0 + r * 5.0, q - f * 5.0 - r * 5.0]), Color.WHITE)
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.8), false, 3.0)
+			draw_colored_polygon(PackedVector2Array([q + f * 8.0, q - f * 5.0 + r * 5.0, q - f * 5.0 - r * 5.0]), Ui.SARI)
+		draw_rect(Rect2(Vector2.ZERO, size), Ui.BOYA, false, 6.0)
 
 	func _cone(p: Vector2, yaw: float, half: float, r: float, col: Color) -> void:
 		var pts := PackedVector2Array([p])

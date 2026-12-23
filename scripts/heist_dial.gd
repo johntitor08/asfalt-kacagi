@@ -86,21 +86,18 @@ func step(delta: float) -> void:
 
 func _draw() -> void:
 	var c := Vector2(160, 160)
-	var f := ThemeDB.fallback_font
-	draw_circle(c, R + 18.0, Color(0.05, 0.05, 0.07, 0.86))
-	draw_arc(c, R, 0, TAU, 64, Color(0.55, 0.58, 0.62), 12.0, true)
+	draw_circle(c, R + 20.0, Color(Ui.ASFALT, 0.93))
+	draw_arc(c, R + 17.0, 0, TAU, 96, Ui.BOYA, 4.0, true)
+	draw_arc(c, R, 0, TAU, 96, Color(0.24, 0.25, 0.27), 15.0, true)
 	for k in 60:
 		var a := TAU * k / 60.0
 		var v := Vector2(cos(a), sin(a))
-		draw_line(c + v * (R - 14.0), c + v * (R - (26.0 if k % 5 == 0 else 19.0)), Color(0.85, 0.85, 0.85, 0.8), 2.0)
-	draw_arc(c, R, zone - half, zone + half, 24, Color(0.3, 1.0, 0.5) if in_zone() else Color(1.0, 0.8, 0.25), 14.0, true)
+		draw_line(c + v * (R - 14.0), c + v * (R - (28.0 if k % 5 == 0 else 20.0)), Color(Ui.BOYA, 0.95 if k % 5 == 0 else 0.5), 2.5, true)
+	draw_arc(c, R, zone - half, zone + half, 24, Ui.YESIL if in_zone() else Ui.SARI, 15.0, true)
 	var n := Vector2(cos(angle), sin(angle))
-	draw_line(c, c + n * (R - 4.0), Color(1.0, 0.3, 0.25), 5.0, true)
-	draw_circle(c, 26.0, Color(0.75, 0.6, 0.28) if _flash <= 0.0 else (Color(1.0, 0.3, 0.2) if _bad else Color(0.3, 1.0, 0.5)))
+	draw_line(c, c + n * (R + 4.0), Ui.KIRMIZI, 6.0, true)
+	draw_circle(c, 28.0, Ui.BOYA if _flash <= 0.0 else (Ui.KIRMIZI if _bad else Ui.YESIL), true, -1.0, true)
+	draw_circle(c, 20.0, Ui.ASFALT, true, -1.0, true)
 	for k in need:
-		var p := c + Vector2((k - (need - 1) * 0.5) * 30.0, 58.0)
-		draw_circle(p, 10.0, Color(0.3, 1.0, 0.5) if k < done else Color(0.3, 0.3, 0.33))
-		draw_arc(p, 10.0, 0, TAU, 20, Color(0, 0, 0, 0.8), 2.0)
-	var t := "E: ibre dilimdeyken bas   ·   uzaklaş: bırak"
-	draw_string_outline(f, Vector2(-60, 340), t, HORIZONTAL_ALIGNMENT_CENTER, 440, 20, 6, Color(0, 0, 0, 0.9))
-	draw_string(f, Vector2(-60, 340), t, HORIZONTAL_ALIGNMENT_CENTER, 440, 20, Color(1.0, 0.92, 0.6))
+		var p := c + Vector2((k - (need - 1) * 0.5) * 30.0, 62.0)
+		draw_circle(p, 10.0, Ui.YESIL if k < done else Color(0.3, 0.31, 0.33), true, -1.0, true)
