@@ -1314,7 +1314,7 @@ func _shot_31() -> void:
 	_fog = 0.5
 	var door := game.heist.door_pos(2)
 	var x := 8 * City.BLOCK
-	var car := _stage(Vector3(x + City.LANE, 0, door.z), "sport", Color(0.03, 0.03, 0.04))
+	var car := _stage(Vector3(x + City.LANE, 0, door.z), "sport", Color(0.62, 0.65, 0.7))
 	var cops := _chasers(3)
 	await _wait(2.5)
 	_script(car)
