@@ -173,7 +173,7 @@ func pick(i: int) -> void:
 	var extra := ""
 	if n == COUNT:
 		pay += ALL_REWARD
-		game.hud.show_big("BÜTÜN KASETLER", COLOR)
+		game.hud.flash_big("BÜTÜN KASETLER", COLOR, 2.4)
 		extra = "  Hepsini buldun! Büyük ödül %s." % Economy.fmt(ALL_REWARD)
 		Sfx.play("mission_pass", Vector3.INF, -4.0)
 	elif n % STEP == 0:

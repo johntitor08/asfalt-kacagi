@@ -237,7 +237,7 @@ func buy(i: int) -> bool:
 	_refresh_labels()
 	Sfx.play("mission_pass", Vector3.INF, -4.0)
 	var perk := String(LIST[i].ayricalik)
-	game.hud.show_big("%s SENİN" % label_of(i), COLOR)
+	game.hud.flash_big("%s SENİN" % label_of(i), COLOR, 2.2)
 	game.hud.show_message("Saatte %s kazandırır, kasada en fazla %d saatlik birikir.%s" % [
 		Economy.fmt(int(LIST[i].gelir)), int(KASA_SAAT), ("  " + perk) if perk != "" else ""])
 	print("[isletme] satin alindi: %s" % name_of(i))

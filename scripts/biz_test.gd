@@ -41,6 +41,13 @@ func _press(action: String) -> void:
 	await get_tree().physics_frame
 
 
+## Ekranın ortasındaki büyük yazı çıkmalı, birkaç saniye sonra da kendiliğinden kaybolmalı.
+func _banner_gone(text: String) -> void:
+	var seen: bool = game.hud._big.visible and game.hud._big.text.contains(text)
+	await _wait(3.0)
+	_check(seen and not game.hud._big.visible, "buyuk yazi cikip kayboluyor: %s" % text)
+
+
 func _on_foot(pos: Vector3) -> void:
 	game.apply_state({"aracta": false, "yaya_konum": pos, "para": game.economy.money, "isletme": game.business.get_state(),
 		"ihracat": game.exports.get_state(), "kaset": game.cassettes.get_state(), "saat": game.daynight.hours})
@@ -133,6 +140,7 @@ func _business_tests() -> void:
 	game.wanted.reset()
 	await _wait(0.2)
 	await _press("weapon_1")
+	await _banner_gone("SENİN")
 	_check(b.owns(0) and game.economy.money == 2500, "1'e basinca kahve 2.500'e alindi")
 	_check(game.arsenal.current == gun, "isletmede 1 tusu silah degistirmedi")
 	_check(b.markers[0]._label.text == "KÖŞE KAHVESİ", "isaretin yazisi isletme adina dondu")
@@ -243,6 +251,7 @@ func _export_tests() -> void:
 	m0 = game.economy.money
 	got = x.deliver()
 	_check(got == 500 + ExportJob.BONUS and x.remaining() == 0, "liste tamamlaninca prim geldi (%d)" % got)
+	await _banner_gone("İHRACAT TAMAM")
 	# kayıt
 	var d := game.capture_state()
 	x.new_order()
@@ -335,6 +344,7 @@ func _cassette_tests() -> void:
 	m0 = game.economy.money
 	c.pick(Cassettes.COUNT - 1)
 	_check(c.count() == Cassettes.COUNT and game.economy.money == m0 + Cassettes.REWARD + Cassettes.ALL_REWARD, "hepsi toplaninca buyuk odul")
+	await _banner_gone("BÜTÜN KASETLER")
 	# kayıt
 	c.set_state([0, 1])
 	var d := game.capture_state()

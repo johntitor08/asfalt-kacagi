@@ -146,7 +146,7 @@ func deliver() -> int:
 	if remaining() == 0:
 		game.economy.add(BONUS)
 		total += BONUS
-		game.hud.show_big("İHRACAT TAMAM", COLOR)
+		game.hud.flash_big("İHRACAT TAMAM", COLOR, 2.0)
 		game.hud.show_message("%s gemiye yüklendi: %s. Günün listesi tamamlandı, prim %s! Yeni liste sabah 06:00'da." % [nm, Economy.fmt(pay), Economy.fmt(BONUS)])
 		Sfx.play("mission_pass", Vector3.INF, -4.0)
 	else:
