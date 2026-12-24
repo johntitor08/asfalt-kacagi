@@ -337,7 +337,7 @@ func _ready() -> void:
 	add_child(brawl)
 	club = FightClub.new()
 	club.game = self
-	club.enabled = not test_mode or args.has("--brawl-test") or args.has("--brawl-shot") or args.has("--map-shot") or args.has("--magaza-shot")
+	club.enabled = not test_mode or args.has("--brawl-test") or args.has("--brawl-shot") or args.has("--map-shot") or args.has("--magaza-shot") or trailer >= 0
 	add_child(club)
 	tricks = MotoTricks.new()
 	tricks.game = self

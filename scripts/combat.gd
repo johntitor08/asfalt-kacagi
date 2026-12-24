@@ -57,6 +57,9 @@ static func npc_shot(shooter: Node3D, from: Vector3, target: Node3D, chance: flo
 		aim.y = target.global_position.y + 1.45
 	if randf() > chance:
 		aim += Vector3(randf_range(-1, 1), randf_range(-0.2, 1.0), randf_range(-1, 1)).normalized() * randf_range(1.0, 2.5)
+	if shooter is Humanoid:
+		(shooter as Humanoid).aim_now(aim)
+		from = (shooter as Humanoid).muzzle_pos()
 	var end := from + (aim - from).normalized() * reach
 	var hit := ray(shooter.get_world_3d(), from, end, exclude, MASK & ~PoliceHeli.LAYER)
 	var fx := shooter.get_tree().current_scene

@@ -69,6 +69,7 @@ static var _eye := Vector3.INF   # kameranın yeri (karede bir kez okunur)
 static var _eye_frame := -1
 var _want_speed := 0.0
 var _want_aim := false
+var aim_at := Vector3.INF     # nişan alınan dünya noktası: namlu, kollar ve gövde ona döner (INF: düz ileri)
 var _was_aim := false
 var _want_seat := 0.0
 var hold := 0               # elde silah: 0 yok, 1 tek el (tabanca), 2 iki el (makineli, pompalı)
@@ -88,6 +89,7 @@ var _want_phase := 0.0
 var _steer := 0.0
 var _sp := 0.0               # yumuşatılmış hız, nişan ve hareket oranları
 var _aim_k := 0.0
+var _aim_p := 0.0             # nişanın yukarı/aşağı açısı
 var _em_k := 0.0
 var _em := ""
 var _posed := false
@@ -537,6 +539,13 @@ func _pose_rig(dt: float) -> void:
 			el = lerpf(el, 0.3, k)
 			curl_l = lerpf(curl_l, 1.1, k)
 		hd = hd.lerp(Vector3(-chest.x * 0.6, -chest.y, 0.0), k)
+		if armed:  # hedef yukarıda ya da aşağıdaysa gövde ve kollar da eğilir
+			_aim_p = lerpf(_aim_p, _aim_pitch(), 1.0 if now else 1.0 - exp(-dt * 20.0))
+			var up := _aim_p * k
+			chest.x += up * 0.45
+			hd.x += up * 0.3
+			ar.x += up * 0.55
+			al.x += up * 0.55
 
 	if _em_k > 0.01:
 		var k := _em_k
@@ -745,7 +754,53 @@ func _place_rig_gun(seated_now: bool) -> void:
 		return
 	var low := Quaternion.from_euler(Vector3(-0.42, 0.5, 0.0) if hold == 2 else Vector3(-0.95, 0.0, 0.0))
 	gun.position = Vector3.ZERO
-	gun.global_basis = global_transform.basis.orthonormalized() * Basis(low.slerp(Quaternion.IDENTITY, _aim_k))
+	var base := global_transform.basis.orthonormalized()
+	gun.global_basis = base * Basis(low.slerp((base.inverse() * _barrel_basis()).get_rotation_quaternion(), _aim_k))
+
+
+## Nişan alınan noktanın omuzdan görünen yukarı/aşağı açısı.
+func _aim_pitch() -> float:
+	if aim_at == Vector3.INF:
+		return 0.0
+	var d := aim_at - (global_position + Vector3.UP * 1.4)
+	return clampf(atan2(d.y, maxf(Vector2(d.x, d.z).length(), 0.8)), -0.8, 1.0)
+
+
+## Namlusu aim_at noktasını gösteren silahın dünya yönü. Namlu kabzanın üstünde ve önünde olduğu için adım adım bulunur.
+## Hedef yoksa, silahtan yakınsa ya da yandaysa düz ileri.
+func _barrel_basis() -> Basis:
+	var base := global_transform.basis.orthonormalized()
+	var g := gun as GunModel
+	if aim_at == Vector3.INF or g == null:
+		return base
+	var tip := g.global_transform.affine_inverse() * g.muzzle.global_position
+	var out := base
+	for i in 4:
+		var d := aim_at - (g.global_position + out * tip)
+		if d.length() < 0.25 or d.normalized().dot(-base.z) < 0.35:
+			var up := _aim_pitch()  # burnunun dibinde: gövdenin yönü ve hedefin yüksekliği yeter
+			return base * Basis(Vector3.RIGHT, up)
+		out = Basis.looking_at(d, Vector3.UP)
+	return out
+
+
+## Atış anında: silah daha kalkmamış olsa da namlu hemen p noktasını gösterir.
+func aim_now(p: Vector3) -> void:
+	aim_at = p
+	_want_aim = true
+	if not is_instance_valid(gun):
+		return
+	if _rig:
+		var raised := _aim_k > 0.97 and absf(_aim_p - _aim_pitch()) < 0.03
+		_aim_k = 1.0
+		if raised:
+			_place_rig_gun(false)
+		else:
+			_aim_p = _aim_pitch()
+			_pose_rig(0.0001)
+	else:
+		_gun_q_set = false
+		_place_gun(true, false)
 
 
 ## Hazır karakter modelini kurar. Bacak/kol düğümleri yalnızca uyumluluk için boş pivotlardır;
@@ -904,14 +959,15 @@ func _place_gun(aim: bool, seated: bool) -> void:
 	gun.visible = not seated and hold > 0
 	if not gun.visible:
 		return
-	var q := Quaternion.IDENTITY
+	var base := global_transform.basis.orthonormalized()
+	var q := (base.inverse() * _barrel_basis()).get_rotation_quaternion() if aim else Quaternion.IDENTITY
 	if not aim:
 		q = Quaternion(Vector3.RIGHT, -0.75 if hold == 2 else -0.6)  # yanda, namlu ileri-aşağı
 	_gun_q = q if not _gun_q_set else _gun_q.slerp(q, 0.3)
 	_gun_q_set = true
 	# konum elden gelir; yön karakterin bakışına göre (ebeveynin ölçeği ve dönüşü geri alınır)
 	gun.position = Vector3.ZERO
-	gun.global_basis = global_transform.basis.orthonormalized() * Basis(_gun_q)
+	gun.global_basis = base * Basis(_gun_q)
 
 
 ## Yürüme/koşma pozu. speed: m/sn; aiming: sağ kol ileri uzanır.

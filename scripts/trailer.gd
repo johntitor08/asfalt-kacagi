@@ -15,9 +15,10 @@ const BAR := 4.0 * 60.0 / 102.0  # synthwave ölçüsü (sn)
 const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
 ## Sahne süreleri (sn); kurgudaki sıra fragman.py'dedir (14: motosiklet, 15-16: ev, 17-18: deniz, 19-20: Poyraz,
 ## 21: havaray, 22-24: canavarlar ve hazine, 25: itfaiye, 26: hikâye, 27: online,
-## 28: kapak görseli, yalnızca --kare ile; 29-31: büyük soygun: baskın, kasa, kaçış).
+## 28: kapak görseli, yalnızca --kare ile; 29-31: büyük soygun: baskın, kasa, kaçış;
+## 32: karakter tasarımı, 33: dövüş kulübü, 34: araca tutunma).
 const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2,
-	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2]
+	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2]
 
 var game: Game
 var shot := 1
@@ -487,6 +488,7 @@ func _shot_8() -> void:
 			if is_instance_valid(o) and not o.is_destroyed and (best == null or absf(o.global_position.z - w.global_position.z) < absf(best.global_position.z - w.global_position.z)):
 				best = o
 		if best:
+			game.arsenal.force_at = best.global_position + Vector3.UP * 1.15
 			var d := best.global_position - w.global_position
 			game.camera.yaw = lerp_angle(game.camera.yaw, atan2(-d.x, -d.z) + 0.055, 0.12)
 			if t > 0.35 and t - float(st[0]) > 0.11 and fmod(t, 1.0) < 0.75:
@@ -887,6 +889,16 @@ func _on_foot(p: Vector3) -> OnFoot:
 	return game.walker
 
 
+## Oyun kamerasını (karakter nişanda onun yönüne bakar) hedefe çevirir. true: silah hedefe dönük, ateş edilebilir.
+func _aim_at(w: OnFoot, p: Vector3, k := 0.22) -> bool:
+	var d := p - w.global_position
+	var want := atan2(-d.x, -d.z)
+	game.arsenal.force_aim = true
+	game.arsenal.force_at = p + Vector3.UP * 1.15
+	game.camera.yaw = lerp_angle(game.camera.yaw, want, k)
+	return absf(angle_difference(game.camera.yaw, want)) < 0.1 and absf(angle_difference(w._visual.global_rotation.y, want)) < 0.2
+
+
 func _on_isle(isle: int, x: float, z: float) -> Vector3:
 	var c: Vector3 = Isles.LIST[isle][0]
 	return Vector3(c.x + x, Isles.isle_y(isle, c.x + x, c.z + z), c.z + z)
@@ -949,13 +961,18 @@ func _shot_22() -> void:
 	await _wait(0.6)
 	_title("ADALARDA ZOMBİLER VAR", 0.2)
 	var gun := [0.0]
+	var prey: Array[Zombie] = [null]
+	_aim_at(w, w.global_position + f, 1.0)
 	_tick = func(t: float) -> void:
 		w.health = 100.0
-		var near: Zombie = null
-		for z in mon.zombies:
-			if is_instance_valid(z) and not z.is_destroyed and (near == null or z.global_position.distance_to(w.global_position) < near.global_position.distance_to(w.global_position)):
-				near = z
-		if near and t > 0.4 and t >= float(gun[0]):
+		var near := prey[0]
+		if not is_instance_valid(near) or near.is_destroyed:  # biri düşmeden ötekine geçmez
+			near = null
+			for z in mon.zombies:
+				if is_instance_valid(z) and not z.is_destroyed and (near == null or z.global_position.distance_to(w.global_position) < near.global_position.distance_to(w.global_position)):
+					near = z
+			prey[0] = near
+		if near and _aim_at(w, near.global_position) and t > 0.4 and t >= float(gun[0]):
 			gun[0] = t + 0.1
 			game.arsenal.mag[1] = 30
 			game.arsenal.fire(near.global_position + Vector3.UP * 1.15)
@@ -1262,19 +1279,23 @@ func _shot_29() -> void:
 			break
 	_title("BÜYÜK SOYGUN", 0.15)
 	var gun := [0.35]
+	_aim_at(w, w.global_position + f, 1.0)
+	var pan := [game.camera.yaw]
 	_tick = func(t: float) -> void:
 		w.health = 100.0
 		var near: HeistGuard = null
 		for g in h.crew:
-			if is_instance_valid(g) and g.up() and g.sees_target and (near == null or g.dist_to_target < near.dist_to_target):
+			if is_instance_valid(g) and g.up() and g.sees_target and (g.global_position - w.global_position).dot(f) > 1.0 and (near == null or g.dist_to_target < near.dist_to_target):
 				near = g
-		if near and t >= float(gun[0]):
+		if near and _aim_at(w, near.global_position) and t >= float(gun[0]):
 			gun[0] = t + 0.1
 			game.arsenal.mag[1] = 30
 			game.arsenal.fire(near.global_position + Vector3.UP * 1.15)
 		var u := _ease(t / 3.6)
 		var at := s.front + f * 2.5
-		_look(at - f * lerpf(1.9, 2.3, u) + r * lerpf(1.6, 0.9, u) + Vector3.UP * lerpf(2.3, 2.0, u), at + f * 8.0 + Vector3.UP * 1.0, 68.0)
+		pan[0] = lerp_angle(pan[0], game.camera.yaw, 0.07)  # kamera nişanı izler: hedef hep kadrajda
+		var a := Vector3.FORWARD.rotated(Vector3.UP, pan[0])
+		_look(at - a * lerpf(1.9, 2.3, u) + a.cross(Vector3.UP) * lerpf(1.4, 1.0, u) + Vector3.UP * lerpf(2.2, 2.0, u), at + a * 8.0 + Vector3.UP * 1.0, 68.0)
 
 
 ## Kasa kapısı döner, içerideki altınlar görünür.
@@ -1339,3 +1360,126 @@ func _shot_31() -> void:
 		var p: Vector3 = fn.call(t)
 		var u := _ease(t / 3.4)
 		_look(Vector3(x - 4.5, lerpf(1.1, 1.9, u), minf(door.z - 13.0, p.z - 7.0)), p + Vector3(lerpf(1.0, 0.0, u), 0.9, lerpf(1.0, 3.0, u)), lerpf(60.0, 56.0, u))
+
+
+# ---------------------------------------------------------------- 1.15: karakter tasarımı, dövüş, araca tutunma
+
+## Karakter tasarım ekranı: her vuruşta başka bir karakter, ikinci ölçüde yüze yaklaşıp saç değiştirir.
+func _shot_32() -> void:
+	game.enter_menu()
+	await _wait(3.6)  # menü kamerası yerine otursun
+	game.menu._open("karakter")
+	var ed := game.menu._editor
+	await _wait(1.2)
+	for n in ed._box.get_children():  # başlık yazısı düğmelerin üstüne binmesin
+		if not n is LookEditor.Row and n is CanvasItem:
+			(n as CanvasItem).modulate.a = 0.0
+	_title("KARAKTERİNİ TASARLA", 0.3)
+	var beat := BAR / 4.0
+	var done := [0]
+	_tick = func(t: float) -> void:
+		var q := t - PAD / 60.0
+		while done[0] < 7 and q >= beat * (int(done[0]) + 1):
+			done[0] += 1
+			match int(done[0]):
+				1, 2, 3:
+					ed._step(1, "hazir")
+				4:
+					ed._step(1, "")
+				5:
+					ed._pick(0, "gozluk")
+				6:
+					ed._pick(7, "sac")
+				7:
+					ed._pick(6, "sac_renk")
+
+
+## Dövüş kulübü: gard, kombo ve nakavt. Yumruklar, rakip ve hasar oyunundur; rakibin canı sahneye göre kısalır.
+func _shot_33() -> void:
+	_time(15.4)
+	var c := game.club
+	await _on_foot(c.ring + Vector3(0, 0, FightClub.R + 1.6))
+	_time(15.4)
+	_no_traffic()
+	var w := game.walker
+	game.arsenal.current = -1
+	c.start(4)
+	c._count = 0.05
+	var man := c.man
+	w.global_position = c.ring + Vector3(0, FightClub.MAT_H + 0.03, 0.75)
+	w.reset_physics_interpolation()
+	man.global_position = c.ring + Vector3(0, FightClub.MAT_H + 0.03, -0.75)
+	man.reset_physics_interpolation()
+	game.brawl.force_guard = true
+	await _wait(0.5)
+	man.fists.guard_k = 0.0
+	_title("DÖVÜŞ KULÜBÜNE GİR", 0.15)
+	var mid := [(w.global_position + man.global_position) * 0.5]
+	var fall := [0.0]
+	_tick = func(t: float) -> void:
+		w.health = 100.0
+		if is_instance_valid(man):
+			var to := (man.global_position - w.global_position) * Vector3(1, 0, 1)
+			if to.length() > 0.2:
+				game.camera.yaw = atan2(-to.x, -to.z)
+			if t < 2.45:
+				man.health = maxf(man.health, 80.0)
+			else:
+				man.health = minf(man.health, 20.0)
+			mid[0] = (mid[0] as Vector3).lerp((w.global_position + man.global_position) * 0.5, 0.08)
+		game.brawl.force_guard = t < 0.55
+		if t >= 0.6 and is_instance_valid(man) and not man.is_down:
+			game.brawl.punch()
+		elif is_instance_valid(man) and man.is_down and float(fall[0]) < 0.8:  # nakavt eden vuruş geriye savurur
+			var step := 3.2 * (1.0 - float(fall[0])) / FPS
+			fall[0] += step
+			man.global_position += (man.global_position - w.global_position).slide(Vector3.UP).normalized() * step
+		var u := _ease(t / 3.7)
+		var ang := lerpf(0.35, -0.5, u)
+		_look(mid[0] + Vector3(cos(ang) * 3.5, lerpf(1.25, 1.75, u), sin(ang) * 3.5), mid[0] + Vector3.UP * lerpf(1.05, 0.9, u), 50.0)
+
+
+## Araca tutunma: taksinin arkasına asılı gider, sonra üstüne çıkar.
+func _shot_34() -> void:
+	_time(17.2)
+	var z := 7 * City.BLOCK + City.LANE
+	var a := Vector3(5 * City.BLOCK + 16.0, 0, z)
+	await _on_foot(a + Vector3(-4.0, 0.2, 0))
+	_time(17.2)
+	var w := game.walker
+	game.arsenal.current = -1
+	var taxi := _car("taxi", Color(0.98, 0.78, 0.1))
+	game.street.visible = false  # sokak sahnelerinin konuşma yazıları kadraja girmesin
+	var others := [["hatch", Color(0.2, 0.5, 0.85), -15.0, -City.LANE, 1.5], ["van", Color(0.9, 0.92, 0.95), -15.0, -City.LANE, 2.9]]
+	var cars: Array[Vehicle] = []
+	for c: Array in others:
+		cars.append(_car(c[0], c[1]))
+	await _wait(1.0)
+	_no_traffic()
+	_clear(a - Vector3(80, 0, 0), a + Vector3(200, 0, 0), 7.5)
+	var sp := 17.0
+	var fn := func(t: float) -> Vector3: return a + Vector3(sp * t, 0, 0.25 * sin(t * 1.5))
+	var up := [false]
+	_tick = func(t: float) -> void:
+		_drive(taxi, fn, t)
+		for i in cars.size():
+			var c: Array = others[i]
+			_drive(cars[i], func(q: float) -> Vector3: return a + Vector3(sp * float(c[4]) + float(c[2]) * (q - float(c[4])), 0, c[3]), t)
+		game.surf.hold = 1.0
+		if t > 1.75 and not up[0]:
+			up[0] = true
+			game.surf.mode = "top"
+			game.surf._from = game.surf.at
+			game.surf.at = game.surf._target()
+			game.surf._leap_t = 0.0
+		var p: Vector3 = fn.call(t)
+		var u := _ease((t - 0.4) / 2.8)
+		var hop := sin(u * PI)  # tavana sıçrarken kadraj genişler
+		_look(p + Vector3(lerpf(-5.6, 5.8, u), lerpf(1.3, 1.9, u), lerpf(3.4, 3.2, u) + 2.4 * hop), p + Vector3(lerpf(-1.2, 0.0, u) - 0.5 * hop, lerpf(1.05, 1.5, u) + 0.35 * hop, 0), 56.0)
+	_tick.call(-1.5)
+	taxi.reset_physics_interpolation()
+	w.global_position = taxi.global_transform * Vector3(0.0, 0.0, taxi.len_half() + 0.7)
+	w.reset_physics_interpolation()
+	game.surf.start(taxi, "back")
+	await _lead_in(1.5)
+	_title("GİDEN ARABAYA TUTUN", 0.15)

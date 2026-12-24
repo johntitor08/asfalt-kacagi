@@ -101,6 +101,7 @@ func _physics_process(delta: float) -> void:
 		sees_target = ok and dist_to_target < SHOOT_RANGE and site.sight(global_position, target.global_position)
 		if sees_target:
 			aiming = true
+			_visual.aim_at = target.global_position + Vector3.UP * 1.1
 			face_dir(to, delta, 10.0)
 			if dist_to_target > 5.0:  # bankonun arkasına saklananı da bulur
 				dir = _toward(target.global_position, delta)

@@ -89,6 +89,7 @@ func _physics_process(delta: float) -> void:
 		to.y = 0.0
 		if armed and sees_target and dist_to_target < SHOOT_RANGE:
 			aiming = true
+			_visual.aim_at = target.global_position + Vector3.UP * 1.1
 			face_dir(to, delta, 10.0)
 			if dist_to_target > 16.0:
 				dir = to.normalized()

@@ -143,6 +143,12 @@ func muzzle_pos() -> Vector3:
 	return global_position + Vector3.UP * hgt + fwd * 0.75 + _visual.global_transform.basis.x * 0.3
 
 
+## Atıştan hemen önce: namluyu p noktasına çevirir (mermi silahın gösterdiği yöne gitsin).
+func aim_now(p: Vector3) -> void:
+	aiming = true
+	_visual.aim_now(p)
+
+
 ## Dururken oynayan hareket ("" : bekleme). Bkz. HumanModel.EMOTES.
 func set_emote(e: String) -> void:
 	if _visual.emote == e:

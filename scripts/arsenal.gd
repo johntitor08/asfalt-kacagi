@@ -23,6 +23,8 @@ var mag: Array[int] = [12, 0, 0]
 var reserve: Array[int] = [24, 0, 0]
 var current := 0          # -1: silahsız
 var force_aim := false    # testler için
+var force_at := Vector3.INF   # fragman için: oyun kamerası yerine bu noktaya nişan alır
+var last_off := 0.0        # testler için: son atışta namlu ile mermi yönü arasındaki açı (rad)
 var shops: Array[WorldMarker] = []
 var shop_open := -1       # içinde durulan silahçı (-1: yok)
 var reloading := 0.0
@@ -104,6 +106,8 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(walker):
 		walker.aiming = (aim or _face_t > 0.0) and armed() and not walker.swimming
 		walker.strafe = walker.aiming
+		if walker.aiming:
+			walker._visual.aim_at = _camera_point()
 	if not playing:
 		return
 
@@ -178,17 +182,19 @@ func fire(aim_point := Vector3.INF) -> void:
 		exclude.append(car.get_rid())
 
 	if aim_point == Vector3.INF:
-		var r := game.camera.aim_ray()
-		var far: Vector3 = r[0] + r[1] * 200.0
-		var hit := Combat.ray(game.get_world_3d(), r[0], far, exclude)
-		aim_point = far if hit.is_empty() else hit["position"]
+		aim_point = _camera_point()
+	var from := Vector3.INF
 
 	if is_instance_valid(walker):
 		var flat := aim_point - walker.global_position
 		flat.y = 0.0
-		walker.face_dir(flat, 1.0, 1000.0)  # anında dön
+		if walker.facing().angle_to(flat) > 0.3:
+			walker.face_dir(flat, 1.0, 1000.0)  # anında dön
 		_face_t = 0.6
+		walker.aim_now(aim_point)
 		muzzle = walker.muzzle_pos()
+		if (aim_point - muzzle).dot(flat) <= 0.0:  # hedef namludan yakında: mermi göğüsten çıkmış sayılır
+			from = Vector3(walker.global_position.x, muzzle.y, walker.global_position.z)
 	else:
 		var to := aim_point - car.global_position
 		var side := car.global_transform.basis.x * (1.0 if to.dot(car.global_transform.basis.x) >= 0.0 else -1.0)
@@ -196,15 +202,19 @@ func fire(aim_point := Vector3.INF) -> void:
 
 	mag[current] -= 1
 	_cd = w.rate
-	var dir := (aim_point - muzzle).normalized()
+	if from == Vector3.INF:
+		from = muzzle
+	var dir := (aim_point - from).normalized()
+	if is_instance_valid(walker) and is_instance_valid(walker._gun):
+		last_off = (-walker._gun.global_basis.z).angle_to(dir)
 	var kinds: Array[String] = []
 	var victims: Array[Humanoid] = []
 	var fx := game
 	for p in int(w.pellets):
 		var sp: float = w.spread
 		var d := (dir + Vector3(randf_range(-sp, sp), randf_range(-sp, sp), randf_range(-sp, sp))).normalized()
-		var end: Vector3 = muzzle + d * float(w.range)
-		var hit := Combat.ray(game.get_world_3d(), muzzle, end, exclude)
+		var end: Vector3 = from + d * float(w.range)
+		var hit := Combat.ray(game.get_world_3d(), from, end, exclude)
 		var stop := end
 		if not hit.is_empty():
 			stop = hit["position"]
@@ -219,7 +229,7 @@ func fire(aim_point := Vector3.INF) -> void:
 					kind += "_kill"
 				victims.append(victim)
 			kinds.append(kind)
-		if p < 3:
+		if p < 3 and (stop - muzzle).dot(d) > 0.0:
 			Combat.tracer(fx, muzzle, stop)
 	Combat.muzzle_flash(fx, muzzle)
 	if game.online:
@@ -233,6 +243,23 @@ func fire(aim_point := Vector3.INF) -> void:
 	if kinds.any(func(k: String) -> bool: return k != "world"):
 		game.hud.hit_marker()
 	_judge(kinds)
+
+
+## Nişangâhın gösterdiği dünya noktası.
+func _camera_point() -> Vector3:
+	if force_at != Vector3.INF:
+		return force_at
+	var skip: Array[RID] = []
+	if is_instance_valid(game.walker):
+		skip.append(game.walker.get_rid())
+		if game.surf.riding():
+			skip.append(game.surf.car.get_rid())
+	if is_instance_valid(game.player):
+		skip.append(game.player.get_rid())
+	var r := game.camera.aim_ray()
+	var far: Vector3 = r[0] + r[1] * 200.0
+	var hit := Combat.ray(game.get_world_3d(), r[0], far, skip)
+	return far if hit.is_empty() else hit["position"]
 
 
 ## Atışın suç karşılığı. Ada canavarlarını vurmak suç değildir.

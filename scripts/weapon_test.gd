@@ -138,6 +138,7 @@ func _run() -> void:
 	await _shot("nisan")
 	a.force_aim = false
 	await _wait(0.3)
+	await _barrel(w)
 
 	# araçta silah görünmez, inince geri gelir
 	var car := game.abandoned[0] if not game.abandoned.is_empty() else null
@@ -154,6 +155,34 @@ func _run() -> void:
 
 	print("[silah] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
 	get_tree().quit()
+
+
+## Mermi namlunun gösterdiği yöne gider: üç silah, yukarı / düz / aşağı bakan kamera, nişanda ve belden (ilk atış).
+func _barrel(w: OnFoot) -> void:
+	var a := game.arsenal
+	w.global_position = Vector3(124.0, 0.3, City.BLOCK * 7.0)
+	w.health = 1000.0
+	for k in 3:
+		a.current = k
+		for hip in [false, true]:
+			var worst := 0.0
+			var txt := ""
+			for pitch: float in [-0.3, -0.08, 0.25]:
+				a.force_aim = not hip
+				await _wait(0.9)  # belden atışta silah inmiş olsun
+				game.camera.yaw = 1.2 + pitch
+				for i in 25:
+					game.camera._pitch = pitch
+					game.camera._mouse_idle = 0.0
+					await get_tree().physics_frame
+				a.mag[k] = 5
+				a.fire()
+				worst = maxf(worst, rad_to_deg(a.last_off))
+				txt += " %.1f" % rad_to_deg(a.last_off)
+			_check(worst < 3.0, "%s %s: mermi namlunun yonunde (aci%s derece)" % [Arsenal.W[k].title, "belden" if hip else "nisanda", txt])
+	a.force_aim = false
+	a.current = 2
+	await _wait(0.8)
 
 
 func _aabb(n: Node3D) -> AABB:
