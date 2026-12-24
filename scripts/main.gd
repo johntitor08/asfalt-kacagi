@@ -32,6 +32,7 @@ extends Node3D
 ##   --life-test / --life-shot : yaşam simülasyonu (ihtiyaçlar, ev, eşyalar, komşular, meslek) testi / ekran görüntüleri
 ##   --race-test / --race-shot : sokak yarışı (rota, ızgara, rakipler, sıralama, ödül) / ekran görüntüleri
 ##   --door-test / --door-shot : insan ve araç modelleri, araçtan inme/binme animasyonu
+##   --magaza-shot : mağaza sayfası görüntüleri (karakter tasarımı, dövüş, araca tutunma; pencereli)
 ##   --tasarim-shot : arayüzün dolu hâllerinin görüntüleri (görev, aranma, dükkân, menü ekranları, harita)
 ##   --model-test / --model-shot : hazır model paketi (araç gövdesi, tekerlek, boya, insan animasyonları)
 ##   --classic-models          : testi kodla çizilen modellerle çalıştırır
@@ -193,7 +194,7 @@ func _ready() -> void:
 
 	ModelSet.preload_all()
 	var trailer := Trailer.shot_from(args)
-	if trailer >= 0:
+	if trailer >= 0 or args.has("--magaza-shot"):
 		BuildingKit.trees_enabled = false  # lisansı belirsiz ağaçlar videoya girmesin
 	city = City.new()
 	add_child(city)
@@ -336,7 +337,7 @@ func _ready() -> void:
 	add_child(brawl)
 	club = FightClub.new()
 	club.game = self
-	club.enabled = not test_mode or args.has("--brawl-test") or args.has("--brawl-shot") or args.has("--map-shot")
+	club.enabled = not test_mode or args.has("--brawl-test") or args.has("--brawl-shot") or args.has("--map-shot") or args.has("--magaza-shot")
 	add_child(club)
 	tricks = MotoTricks.new()
 	tricks.game = self
@@ -634,6 +635,10 @@ func _ready() -> void:
 		mpt.set("game", self)
 		mpt.set("shot_mode", args.has("--map-shot"))
 		add_child(mpt)
+	if args.has("--magaza-shot"):
+		var mgz: Node = load("res://scripts/store_shot.gd").new()
+		mgz.set("game", self)
+		add_child(mgz)
 	if args.has("--tasarim-shot"):
 		var dst: Node = load("res://scripts/design_shot.gd").new()
 		dst.set("game", self)
