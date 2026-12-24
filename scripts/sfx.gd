@@ -181,6 +181,41 @@ func _heist_sounds() -> void:
 	_add("heist_bell", bell, 0.55)
 
 
+## Hurda Arenası: tribün uğultusu (döngü) ve coşma.
+func _derby_sounds() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 8181
+	var hum := _crowd_noise(r, 2.6, 6)
+	_add("crowd", Synth.make_loopable(hum, 0.6), 0.5, true)
+	var c := _crowd_noise(r, 1.8, 10)
+	for i in c.size():
+		var u := float(i) / c.size()
+		c[i] *= minf(u * 7.0, 1.0) * pow(1.0 - u, 1.1)
+	for q in 24:
+		Synth.mix(c, Synth.clap(r), int(r.randf_range(0.1, 1.4) * Synth.SR), 0.05, false)
+	_add("crowd_cheer", c, 0.7)
+
+
+## Kalabalık: perdesi yavaşça gezinen çok sayıda ünlü sesi ve nefes gürültüsü.
+func _crowd_noise(r: RandomNumberGenerator, dur: float, voices: int) -> PackedFloat32Array:
+	var b := Synth.noise(r, dur, 0.7)
+	Synth.lowpass(b, 1300.0)
+	for i in b.size():
+		b[i] *= 0.5
+	for v in voices:
+		var hz := r.randf_range(150.0, 420.0)
+		var wob := r.randf_range(0.3, 1.1)
+		var ph := r.randf()
+		var off := r.randf() * TAU
+		var g := r.randf_range(0.05, 0.1)
+		for i in b.size():
+			var t := float(i) / Synth.SR
+			ph += hz * (1.0 + 0.09 * sin(TAU * wob * t + off)) / Synth.SR
+			b[i] += (fmod(ph, 1.0) * 2.0 - 1.0) * g * (0.55 + 0.45 * sin(TAU * wob * 1.7 * t + off * 2.0))
+	Synth.lowpass(b, 1900.0)
+	return b
+
+
 func _build() -> void:
 	if WebPort.bank() != null:
 		lib = WebPort.bank().sfx
@@ -366,6 +401,7 @@ func _heli_sound(r: RandomNumberGenerator) -> void:
 		Synth.mix(chop, Synth.sine(72.0, 0.08, 30.0, -0.4), 0, 1.3, false)
 		Synth.mix(b, chop, k * beat, 0.85 if k % 2 == 0 else 0.7, false)
 	_heist_sounds()
+	_derby_sounds()
 	_add("heli", Synth.make_loopable(b, (fade + 0.5) / Synth.SR), 0.8, true)
 
 

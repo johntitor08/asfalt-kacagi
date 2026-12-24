@@ -77,7 +77,7 @@ func _can_start() -> bool:
 		return false
 	if game.missions.active or game.race.active or game.taxi.carrying or (game.story and game.story.active):
 		return false
-	if (game.vigilante and game.vigilante.active) or (game.fire and game.fire.active) or (game.heist and game.heist.active) or (game.metro and game.metro.busy()):
+	if (game.vigilante and game.vigilante.active) or (game.fire and game.fire.active) or (game.heist and game.heist.active) or (game.derby and game.derby.active) or (game.metro and game.metro.busy()):
 		return false
 	return true
 

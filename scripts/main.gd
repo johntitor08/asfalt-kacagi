@@ -105,6 +105,7 @@ var tricks: MotoTricks
 var surf: CarSurf
 var brawl: Brawl
 var club: FightClub
+var derby: Derby
 var moto_park: MotoPark
 var sea: Sea
 var poyraz: Poyraz
@@ -340,6 +341,9 @@ func _ready() -> void:
 	club.game = self
 	club.enabled = not test_mode or args.has("--brawl-test") or args.has("--brawl-shot") or args.has("--map-shot") or args.has("--magaza-shot") or trailer >= 0
 	add_child(club)
+	derby = Derby.new()
+	derby.game = self
+	add_child(derby)
 	tricks = MotoTricks.new()
 	tricks.game = self
 	add_child(tricks)
@@ -570,6 +574,11 @@ func _ready() -> void:
 		bwt.set("game", self)
 		bwt.set("shot_mode", args.has("--brawl-shot"))
 		add_child(bwt)
+	if args.has("--derbi-test") or args.has("--derbi-shot"):
+		var dbt: Node = load("res://scripts/derby_test.gd").new()
+		dbt.set("game", self)
+		dbt.set("shot_mode", args.has("--derbi-shot"))
+		add_child(dbt)
 	if args.has("--surf-test") or args.has("--surf-shot"):
 		var sft: Node = load("res://scripts/surf_test.gd").new()
 		sft.set("game", self)
@@ -1233,6 +1242,8 @@ func _enter_prompt() -> String:
 func _on_player_crashed(other: Node, impact: float) -> void:
 	audio.crash(impact)
 	camera.add_shake(clampf(impact / 15.0, 0.0, 1.0))
+	if derby.active:  # arenada çarpışmak suç değil
+		return
 	var v := other as Vehicle
 	if v == null or v.remote:
 		return
@@ -1370,7 +1381,7 @@ func _default_stats() -> Dictionary:
 		"yakalanma": 0, "yaralanma": 0, "hurda": 0, "km": 0.0, "araclar": [], "taksi": 0, "taksi_kazanc": 0,
 		"yaris": 0, "yaris_birinci": 0, "yaris_kazanc": 0, "isletme_kazanc": 0, "ihracat": 0, "ihracat_kazanc": 0,
 		"modifiye_harcama": 0, "nakil_soygun": 0, "nakil_kazanc": 0, "kanunsuz_seviye": 0, "kanunsuz_kazanc": 0,
-		"drift_rekor": 0, "drift_kazanc": 0, "araba_sorf": 0.0, "araba_sorf_rekor": 0, "nakavt": 0, "kulup_galibiyet": 0, "kulup_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
+		"drift_rekor": 0, "drift_kazanc": 0, "araba_sorf": 0.0, "araba_sorf_rekor": 0, "nakavt": 0, "kulup_galibiyet": 0, "kulup_kazanc": 0, "derbi": 0, "derbi_galibiyet": 0, "derbi_hurda": 0, "derbi_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
 		"drift_puan": 0, "rampa_atlayis": 0, "kamera_gecis": 0, "kamera_rekor": 0, "kacis": 0, "odul_avi": 0, "odul_kazanc": 0,
 		"buyuk_soygun": 0, "buyuk_soygun_kazanc": 0, "buyuk_soygun_rekor": 0, "temiz_soygun": 0, "kule_soygun": 0, "bayiltilan": 0,
 		"hayvan_sev": 0, "bardak_kazanc": 0, "sokak_alis": 0,
@@ -1546,6 +1557,7 @@ func capture_state() -> Dictionary:
 		"odul": bounty.get_state(),
 		"soygun": heist.get_state(),
 		"kulup": club.get_state(),
+		"derbi": derby.get_state(),
 		"gunluk": daily.get_state(),
 		"foto": photos.get_state(),
 		"sokak": street.get_state(),
@@ -1599,6 +1611,7 @@ func apply_state(d: Dictionary) -> void:
 	bounty.reset()
 	rage.reset()
 	club.reset()
+	derby.reset()
 	smuggling.reset()
 	street.reset()
 	roadblocks.reset()
@@ -1643,6 +1656,7 @@ func apply_state(d: Dictionary) -> void:
 	cameras.set_state(d.get("kamera", {}))
 	bounty.set_state(d.get("odul", {}))
 	club.set_state(d.get("kulup", 0))
+	derby.set_state(d.get("derbi", {}))
 	heist.set_state(d.get("soygun", {}))
 	daily.set_state(d.get("gunluk", {}))
 	photos.set_state(d.get("foto", []))
@@ -1746,7 +1760,9 @@ func _physics_process(delta: float) -> void:
 			stats["km"] += absf(player.forward_speed) * delta / 1000.0
 		if _enter_cd <= 0.0 and not street.playing() and not poyraz.busy() and Input.is_action_just_pressed("interact"):
 			_enter_cd = 0.6
-			if is_instance_valid(player):
+			if derby.active:
+				hud.show_message("Maç bitmeden araçtan inilmez (Backspace: çekil).")
+			elif is_instance_valid(player):
 				_exit_car()
 			else:
 				_try_enter()
@@ -1762,7 +1778,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), surf.prompt, club.prompt, "" if brawl.busy() else street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, monsters.prompt, story.prompt, fire.prompt, heist.prompt, metro.prompt].filter(func(s: String) -> bool: return s != "")
+	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), surf.prompt, club.prompt, derby.prompt, "" if brawl.busy() else street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, monsters.prompt, story.prompt, fire.prompt, heist.prompt, metro.prompt].filter(func(s: String) -> bool: return s != "")
 	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)

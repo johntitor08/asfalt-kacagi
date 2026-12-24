@@ -171,7 +171,7 @@ func _block_reason() -> String:
 		return "Yangın çağrıları için bir itfaiye aracına bin."
 	if game.wanted.stars > 0:
 		return "Aranırken itfaiye nöbeti alınamaz."
-	if game.story.active or game.missions.active or game.race.active or game.vigilante.active or game.bounty.active or game.smuggling.active or (game.heist and game.heist.active):
+	if game.story.active or game.missions.active or game.race.active or game.vigilante.active or game.bounty.active or game.smuggling.active or (game.heist and game.heist.active) or (game.derby and game.derby.active):
 		return "Önce şu anki işini bitir."
 	if game.sea.job() != null or game.air.job() != null:
 		return "Önce şu anki işini bitir."

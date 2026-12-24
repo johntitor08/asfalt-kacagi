@@ -43,6 +43,7 @@ const LIST := [
 	["eser", "Koleksiyoncu", "8 kadim eserin hepsini bul", "@eser", 8],
 	["yumruk", "Demir yumruk", "Yumrukla 10 kişiyi nakavt et", "nakavt", 10],
 	["kulup", "Ringin kralı", "Dövüş kulübünün beş rakibini de yen", "@kulup", 5],
+	["hurda_krali", "Hurda kralı", "Hurda Arenası'nın dört ligini de kazan", "@derbi", 4],
 	["sorf", "Araba sörfçüsü", "Giden bir arabanın üstünde tek seferde 500 m git", "araba_sorf_rekor", 500],
 ]
 const TITLES := [[0, "Acemi"], [3, "Sokak Çocuğu"], [7, "Tanınan Yüz"], [12, "Şehrin Kurdu"], [17, "Efsane"], [21, "Asfalt Kralı"]]
@@ -67,6 +68,8 @@ func value(key: String) -> float:
 			return float(game.story.chapter)
 		"@kulup":
 			return float(game.club.level)
+		"@derbi":
+			return float(game.derby.level)
 		"@eser":
 			return float(game.poyraz.explore.relics.size())
 	return float(game.stats.get(key, 0))

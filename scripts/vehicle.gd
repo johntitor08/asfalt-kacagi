@@ -118,6 +118,7 @@ var steer_sens := 0.0
 
 # Durum
 var health := 100.0
+var min_health := 0.0     # can bunun altına inmez: Hurda Arenası'nda oyuncunun aracı patlamaz
 var is_destroyed := false
 var forward_speed := 0.0
 var siren_on := false
@@ -1045,7 +1046,7 @@ func repair_and_paint(c: Color) -> void:
 func take_damage(amount: float) -> void:
 	if is_destroyed or amount <= 0.0 or remote:
 		return
-	health -= amount * armor
+	health = maxf(health - amount * armor, min_health)
 	if health <= 0.0:
 		health = 0.0
 		_explode()

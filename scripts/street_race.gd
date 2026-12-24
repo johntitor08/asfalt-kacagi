@@ -118,7 +118,7 @@ func _hint(text: String) -> void:
 
 
 func _can_offer() -> bool:
-	return not game.missions.active and not (game.story and game.story.active) and not game.taxi.carrying and not (game.fire and game.fire.active) and not (game.heist and game.heist.active) and not (game.metro and game.metro.busy())
+	return not game.missions.active and not (game.story and game.story.active) and not game.taxi.carrying and not (game.fire and game.fire.active) and not (game.heist and game.heist.active) and not (game.derby and game.derby.active) and not (game.metro and game.metro.busy())
 
 
 # ---------------------------------------------------------------- akış

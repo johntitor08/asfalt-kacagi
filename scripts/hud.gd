@@ -370,6 +370,8 @@ func _process(delta: float) -> void:
 				job = game.story
 			elif game.club.active:
 				job = game.club
+			elif game.derby.active:
+				job = game.derby
 			elif game.race.active:
 				job = game.race
 			elif game.vigilante.active:
@@ -436,6 +438,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.bounty.blips())
 		blips.append_array(game.rage.blips())
 		blips.append_array(game.club.blips())
+		blips.append_array(game.derby.blips())
 		blips.append_array(game.smuggling.blips())
 		blips.append_array(game.roadblocks.blips())
 		blips.append_array(game.heli.blips())
@@ -857,7 +860,7 @@ func _update_district() -> void:
 			d = City.MERCAN
 		else:
 			d = City.DENIZ
-	_map.district_text = city.district_name(d)
+	_map.district_text = "Hurda Arenası" if ArenaSite.inside(p) else city.district_name(d)
 	if d == district:
 		return
 	var first := district < 0
@@ -901,7 +904,7 @@ func _update_weapon() -> void:
 		_weapon.tint = Ui.BOYA
 	_cross.visible = playing and a.can_fire_here() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	_cross.spread = 1.0 if is_instance_valid(vehicle) else (0.35 if Input.is_action_pressed("aim") else 0.7)
-	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.heist.open or game.street.playing()))
+	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.heist.open or game.derby.open or game.street.playing()))
 	_shop.compact = game != null and game.heist.open  # soygun panosu uzundur
 	if game and game.street.playing():
 		_shop.text = game.street.panel_text()
@@ -915,6 +918,8 @@ func _update_weapon() -> void:
 		_shop.text = game.tuning.panel_text()
 	elif game and game.heist.open:
 		_shop.text = game.heist.panel_text()
+	elif game and game.derby.open:
+		_shop.text = game.derby.panel_text()
 	elif _shop.visible:
 		var lines := "SİLAHÇI   (paran: %s)\n" % Economy.fmt(economy.money if economy else 0)
 		if wanted and wanted.stars > 0:

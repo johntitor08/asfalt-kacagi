@@ -65,7 +65,7 @@ func _physics_process(delta: float) -> void:
 	angle = 0.0
 	if speed > 0.5 and fwd.length() > 0.1:
 		angle = rad_to_deg(v.normalized().angle_to(fwd.normalized()))
-	drifting = car.boat == null and car.air == null and car.grounded_wheels >= 3 and speed > MIN_SPEED and angle > MIN_ANGLE and angle < MAX_ANGLE
+	drifting = not game.derby.active and car.boat == null and car.air == null and car.grounded_wheels >= 3 and speed > MIN_SPEED and angle > MIN_ANGLE and angle < MAX_ANGLE
 	if drifting:
 		_idle = 0.0
 		_chain += delta

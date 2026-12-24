@@ -89,6 +89,8 @@ func block_reason() -> String:
 		return "Hikâye bölümü sürerken kayıt yapılamaz."
 	if game.heist.active:
 		return "Soygun sürerken kayıt yapılamaz."
+	if game.derby.active:
+		return "Arenada maç sürerken kayıt yapılamaz."
 	if game.fire.active:
 		return "İtfaiye nöbeti sürerken kayıt yapılamaz."
 	if game.metro.busy():

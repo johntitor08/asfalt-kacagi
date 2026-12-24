@@ -74,6 +74,7 @@ var rng := RandomNumberGenerator.new()
 var park_blocks: Array[Vector2i] = []
 var sea_lamps := PackedVector3Array()       # iskele lambaları (Marina)
 var sea_rects: Array = []      # denizdeki yapıların harita izi [Rect2, renk] (parmak izine girmez)
+var arena: ArenaSite            # Hurda Arenası (sınırın güneyinde)
 var sea_circles: Array = []    # [merkez (Vector2), yarıçap, renk]: ada, kayalık
 var lamp_positions := PackedVector3Array()  # lamba başlarının konumu (gece ışıkları için)
 var lamp_mat: StandardMaterial3D
@@ -140,6 +141,7 @@ func generate(seed_value: int) -> void:
 	Lands.build(self)
 	Helipads.build(self)
 	Seaplanes.build(self)
+	arena = ArenaSite.build(self)
 	SkySolids.flush(self)
 	_flush_batches()
 	_compute_centers()
@@ -674,7 +676,12 @@ func _make_bounds() -> void:
 	var e := ROAD_W * 0.5 + 1.0
 	var l := s + e * 2.0 + 2.0
 	var body := _body()
-	var specs := [[Vector3(s * 0.5, 0.75, -e), Vector3(l, 1.5, 1.0)], [Vector3(s * 0.5, 0.75, s + e), Vector3(l, 1.5, 1.0)],
+	var w0 := s * 0.5 - l * 0.5                 # güney duvarı Hurda Arenası'nın kapısında açıktır
+	var w1 := ArenaSite.X - ArenaSite.GAP
+	var w2 := ArenaSite.X + ArenaSite.GAP
+	var specs := [[Vector3(s * 0.5, 0.75, -e), Vector3(l, 1.5, 1.0)],
+			[Vector3((w0 + w1) * 0.5, 0.75, s + e), Vector3(w1 - w0, 1.5, 1.0)],
+			[Vector3((w2 + w0 + l) * 0.5, 0.75, s + e), Vector3(w0 + l - w2, 1.5, 1.0)],
 			[Vector3(-e, 0.75, s * 0.5), Vector3(1.0, 1.5, l)]]
 	var from := s * 0.5 - l * 0.5  # doğu duvarı iskelenin ve helipistin girişinde açıktır
 	for to: float in [Helipads.QUAY_Z - 2.2, Marina.Z - 2.2, s * 0.5 + l * 0.5]:
