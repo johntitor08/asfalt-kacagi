@@ -88,6 +88,10 @@ func _run() -> void:
 	game.wanted.process_mode = Node.PROCESS_MODE_DISABLED
 	game.hud.visible = false
 	game.daynight.rate = 0.0
+	await _seaplane()
+	if OS.get_cmdline_user_args().has("--ucak"):  # yalnızca deniz uçağı
+		get_tree().quit()
+		return
 	await _surf()
 	await _punch()
 	await _ring()
@@ -195,3 +199,69 @@ func _design() -> void:
 		game.menu._editor._step(1, "hazir")
 		await _wait(1.0)
 		await _save("karakter_%d" % i)
+
+
+# ---------------------------------------------------------------- deniz uçağı
+
+func _plane(at: Vector3, dir: Vector3, spd: float, power: float) -> Vehicle:
+	game.apply_state({"aracta": true, "arac_tur": "ucak", "arac_renk": Color(0.95, 0.72, 0.1), "para": 9000,
+		"arac_konum": game.air.seaplanes.spot_xf(0), "hava_isleri": {"lisans": true}})
+	await _wait(0.6)
+	game.hud.visible = false
+	var v := game.player
+	v.place(Transform3D(Basis.looking_at(dir.normalized()), at))
+	(v.air as PlaneRig).launch(spd, power)
+	return v
+
+
+## Uçağı t sn uçurur; kamera uçağa göre from'dan at'e bakar.
+func _follow(v: Vehicle, t: float, from: Vector3, at: Vector3, fov: float) -> void:
+	var e := 0.0
+	while e < t:
+		var b := v.get_global_transform_interpolated()
+		_look(b * from, b * at, fov)
+		await get_tree().process_frame
+		e += get_process_delta_time()
+
+
+func _seaplane() -> void:
+	var sea := City.SEA_X
+	game.daynight.hours = 9.5
+	# kalkış: arkada şehir ve liman
+	var v: Vehicle = await _plane(Vector3(sea + 330.0, PlaneRig.FLOAT, 60.0), Vector3(-0.35, 0, -1), 20.0, 1.0)
+	(v.air as PlaneRig).aloft = false
+	await _follow(v, 0.9, Vector3(9.5, 1.0, -9.0), Vector3(-1.0, 0.6, 0.5), 52.0)
+	await _save("ucak_su_0")
+	Input.action_press("handbrake")
+	await _follow(v, 0.55, Vector3(9.5, 0.4, -9.0), Vector3(-1.0, 0.6, 0.5), 52.0)
+	await _save("ucak_su_1")
+	Input.action_release("handbrake")
+	# yanardağın üstünde yatarak dönüş
+	for k: Array in [[Vector3(1660, 58, 60), Vector3(1, 0, 0.25), "steer_right", Vector3(-9.0, 4.0, 11.0)], [Vector3(1690, 62, 190), Vector3(1, 0, -0.5), "steer_left", Vector3(8.0, 4.5, 12.0)]]:
+		v = await _plane(k[0], k[1], 48.0, 0.85)
+		await _follow(v, 0.4, k[3], Vector3(0, 0.5, -4.0), 58.0)
+		Input.action_press(k[2])
+		await _follow(v, 0.7, k[3], Vector3(0, 0.5, -4.0), 58.0)
+		await _save("ucak_ada_" + String(k[2]))
+		Input.action_release(k[2])
+	# posta: çuval hedefe süzülürken
+	for a: int in [2, 3]:
+		var mail := game.air.mail
+		var p: Vector3 = AirMail.ADDRESSES[a][0]
+		var dir := Vector3(1, 0, -0.35).normalized() if a == 2 else Vector3(0.6, 0, -1).normalized()
+		v = await _plane(Vector3(p.x, 44, p.z) - dir * 175.0, dir, 40.0, 0.65)
+		mail.start(0)
+		mail.stops[0] = {"pos": Vector3(p.x, mail.ground(p), p.z), "ad": AirMail.ADDRESSES[a][1], "pay": 300}
+		mail._place()
+		var cam := [Vector3(7.0, 6.5, 13.0), Vector3(-0.5, -4.0, -8.0)]
+		for q in 600:
+			var hit := AirMail.predict(mail.drop_from(v), v.linear_velocity, mail.stops[0].pos.y)
+			if Vector2(hit.x - p.x, hit.z - p.z).length() < 4.0:
+				break
+			await _follow(v, 0.01, cam[0], cam[1], 60.0)
+		mail.drop(v)
+		for n in 3:
+			await _follow(v, 0.4, cam[0], cam[1], 60.0)
+			await _save("ucak_posta_%d_%d" % [a, n])
+		mail.stop("")
+	game.hud.visible = false
