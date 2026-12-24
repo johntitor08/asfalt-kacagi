@@ -78,11 +78,19 @@ func _ped(p: Vector3, brave: bool) -> Pedestrian:
 	return h
 
 
+## Oyuncu gibi kamerayı rakibe çevirir: rakip etrafında döner, arkadan gelen yumruğa gard işlemez.
+func _face(h: Variant) -> void:  # tipsiz: önceki rakip silinmiş olabilir
+	if is_instance_valid(h) and is_instance_valid(game.walker):
+		var to: Vector3 = h.global_position - game.walker.global_position
+		game.camera.yaw = atan2(-to.x, -to.z)
+
+
 ## Vurabildikçe vurur; until doğru olunca durur.
 func _fight(until: Callable, t: float) -> bool:
 	for i in int(t * 60.0):
 		if until.call():
 			return true
+		_face(game.brawl.foe)
 		game.brawl.punch()
 		await get_tree().physics_frame
 	return until.call()
@@ -140,10 +148,14 @@ func _run() -> void:
 	_check(await _until(func() -> bool: return w.health < mine, 8.0), "yayanın yumruğu değdi (can %d)" % roundi(w.health))
 	await _shot("kavga", w.global_position + Vector3(2.6, 1.6, 1.6), w.global_position + Vector3(0, 1.1, -0.6))
 	br.force_guard = true
+	for i in 12:  # gard alıp rakibe dönsün
+		_face(p)
+		await get_tree().physics_frame
 	w.health = 100.0
 	mine = 100.0
-	await _wait(0.2)
-	_check(await _until(func() -> bool: return w.health < mine, 9.0), "gardda da yumruk geliyor")
+	_check(await _until(func() -> bool:
+		_face(p)
+		return w.health < mine, 9.0), "gardda da yumruk geliyor")
 	_check(mine - w.health < 3.0, "gard hasarı azaltıyor (%.1f)" % (mine - w.health))
 	await _shot("gard", w.global_position + Vector3(2.2, 1.5, -1.8), w.global_position + Vector3(0, 1.2, -0.2))
 	br.force_guard = false
@@ -156,6 +168,7 @@ func _run() -> void:
 			break
 		if br._cd <= 0.0 and p.health > 12.0:
 			p.health = minf(p.health, 13.0)
+		_face(p)
 		br.punch()
 		await get_tree().physics_frame
 	_check(p.is_down and not p.is_destroyed and p.health >= 40.0, "bayıldı, ölmedi")
@@ -239,9 +252,10 @@ func _club() -> void:
 	await _until(func() -> bool: return c._count <= 0.0, 5.0)
 	_check(w.controls_enabled and c.man.hostile, "gong çaldı")
 	var man := c.man
-	var t0 := Time.get_ticks_msec()
+	var t0 := Engine.get_physics_frames()  # oyun saati: hızlandırılmış çalıştırmada da doğru
 	var won := await _fight(func() -> bool: return not c.active, 40.0)
-	_check(won and c.last_end == "kazandi" and man.beaten and Time.get_ticks_msec() - t0 > 3000, "ilk rakip yenildi (%.0f sn, can %d)" % [(Time.get_ticks_msec() - t0) / 1000.0, roundi(w.health)])
+	var took := (Engine.get_physics_frames() - t0) / float(Engine.physics_ticks_per_second)
+	_check(won and c.last_end == "kazandi" and man.beaten and took > 3.0, "ilk rakip yenildi (%.0f sn, can %d)" % [took, roundi(w.health)])
 	_check(c.level == 1 and game.economy.money == money + 200, "ödül +200, sıradaki açıldı")
 	_check(int(game.capture_state().get("kulup", 0)) == 1, "kayıtta kulüp seviyesi")
 	# yenilgi: hastaneye gidilmez
