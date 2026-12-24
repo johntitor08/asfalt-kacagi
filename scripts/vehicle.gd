@@ -801,7 +801,9 @@ func apply_net(s: Dictionary) -> void:
 ## modeline göre istediği değere doğru çeker; araç dönüşe gecikmeden girer, bırakınca
 ## sallanmadan düzelir. Tutuşun izin verdiğinden hızlı döndürmez, yan kayma büyüdükçe dönüşü
 ## artırmayı bırakır (savrulmasın), el freni basılıyken kapalıdır (drift serbest). Kazanç 3'te
-## sınırlı: daha yükseği spor arabayı salındırıyor (--steer-test).
+## sınırlı: daha yükseği spor arabayı salındırıyor (--steer-test). Direksiyon bırakılınca dönüşü
+## söndüren kazanç iki katına çıkar: araç o anda yana kaydığı için dört lastik de tutuş sınırında,
+## ön ve arka birbirini götürüyor ve dönüşü yalnızca bu yardım kesiyor.
 func _yaw_assist(sens: float, up: Vector3, right: Vector3, grip: float) -> void:
 	if grounded_wheels < wheel_pos.size() - 1 or handbrake or absf(forward_speed) < 2.0:
 		return
@@ -816,6 +818,8 @@ func _yaw_assist(sens: float, up: Vector3, right: Vector3, grip: float) -> void:
 	if err * cur > 0.0 or absf(cur) < 0.05:
 		var lat := absf(linear_velocity.dot(right))
 		k *= clampf(1.0 - (lat - 2.5) / 4.0, 0.0, 1.0)
+	else:
+		k *= 2.0 - minf(absf(steer_input), 1.0)
 	if k <= 0.0:
 		return
 	var inv: Vector3 = get_inverse_inertia_tensor() * up
