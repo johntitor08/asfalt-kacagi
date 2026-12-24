@@ -482,6 +482,8 @@ func _process(delta: float) -> void:
 			_speed.text = "%d m  ·  %s" % [maxi(roundi(vehicle.air.agl), 0), _speed.text]
 		hp = vehicle.health
 		_health_lbl.text = ("SAHİL POLİSİ TEKNESİ" if vehicle.boat else "POLİS ARACI") if vehicle.is_police else String(vehicle.spec.upper)
+		if vehicle.type == "ucak":
+			_health_lbl.text += "  ·  " + (vehicle.air as PlaneRig).gauge()
 		if vehicle.flat_mask != 0:
 			_health_lbl.text += "  ·  LASTİK PATLAK"
 	elif is_instance_valid(walker):
@@ -724,7 +726,7 @@ class MapFrame extends Control:
 func _update_help(delta: float) -> void:
 	var mode := "yaya"
 	if is_instance_valid(vehicle):
-		mode = "hava" if vehicle.air else ("tekne" if vehicle.boat else ("moto" if vehicle.moto else "araba"))
+		mode = "ucak" if vehicle.type == "ucak" else "hava" if vehicle.air else ("tekne" if vehicle.boat else ("moto" if vehicle.moto else "araba"))
 	if mode != _help_mode:
 		_help_mode = mode
 		_help_t = 0.0 if _help_seen.has(mode) else 11.0
@@ -734,6 +736,7 @@ func _update_help(delta: float) -> void:
 			"araba": "W S: gaz, fren   ·   A D: direksiyon   ·   Boşluk: el freni   ·   F: in   ·   M: harita   ·   N: radyo   ·   Esc: menü ve bütün tuşlar",
 			"moto": "W S: gaz, fren   ·   Shift: ön tekeri kaldır   ·   Boşluk: el freni   ·   F: in",
 			"tekne": "W S: gaz, geri   ·   A D: dümen   ·   F: in   ·   E: olta, onarım",
+			"ucak": "W S: gazı artır, kes   ·   A D: dön   ·   Boşluk: burnu kaldır   ·   Shift: alçal   ·   F: in, havada paraşütle atla",
 			"hava": "WASD: uç   ·   Boşluk: tırman   ·   Shift: alçal   ·   F: in, havada paraşütle atla",
 		}[mode]
 	_help_t = maxf(_help_t - delta, 0.0)

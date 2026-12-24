@@ -280,9 +280,10 @@ func _steer(delta: float, dest: Vector3, lead: Vector3) -> void:
 		var f := Vector3(vel.x, 0.0, vel.z)
 		if f.length() < 4.0:
 			f = want.limit_length(4.0)
-		_roof = 0.0
-		for k: float in [0.0, 0.5, 1.0, 1.7]:
-			_roof = maxf(_roof, _height_at(p + f * k))
+		_roof = _height_at(p)
+		for d: Vector3 in [f, want]:  # gittiği ve döneceği yön; dar kuleler noktaların arasında kalmasın diye sık
+			for k: float in [0.2, 0.4, 0.65, 0.9, 1.3, 1.7]:
+				_roof = maxf(_roof, _height_at(p + d * k))
 	var need := maxf(CRUISE, _roof + ROOF_GAP)
 	if flying() and game.air.flying():
 		need = maxf(need, minf(known.y + 10.0, HeliRig.CEILING))

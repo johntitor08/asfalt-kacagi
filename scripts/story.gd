@@ -470,7 +470,7 @@ static func _fits(car: Vehicle, kind: String) -> bool:
 		"tekne":
 			return car.boat != null
 		"heli":
-			return car.air != null
+			return car.type == "heli"
 	return true
 
 
@@ -616,7 +616,7 @@ func _need_ride(kind: String, me: Node3D) -> void:
 	var bd := INF
 	for n in get_tree().get_nodes_in_group("vehicles"):
 		var v := n as Vehicle
-		if v.is_destroyed or v.remote or v.is_police or (v.boat if boat else v.air) == null:
+		if v.is_destroyed or v.remote or v.is_police or (v.boat == null if boat else v.type != "heli"):
 			continue
 		var d := v.global_position.distance_to(me.global_position)
 		if d < bd:

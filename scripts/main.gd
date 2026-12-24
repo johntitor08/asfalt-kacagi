@@ -22,6 +22,7 @@ extends Node3D
 ##   --moto-test / --moto-shot : motosiklet (sürüş, yatma, tek teker, makas, düşme, park yerleri) testi / ekran görüntüleri
 ##   --sea-test / --sea-shot : deniz (tekneler, yüzme, deniz turu, balık, kurtarma, sahil polisi) testi / ekran görüntüleri
 ##   --fly-test / --fly-shot : helikopter (uçuş, lisans, paraşüt, hava turu, hava ambulansı) testi / ekran görüntüleri
+##   --plane-test / --plane-shot : deniz uçağı (kalkış, iniş, tutunma kaybı, posta uçuşu) testi / ekran görüntüleri
 ##   --perf-test [--perf-ayrinti] : kare süresi ölçümü (pencere gerekir)
 ##   --monster-test / --monster-shot : ada canavarları (zombiler, gece sürüsü, ejderha, ödüller) testi / ekran görüntüleri
 ##   --land-test / --land-shot : Poyraz kıtası, adalar, feribot, dönme dolap, kaplıca, silah ustası, keşif testi / görüntüleri
@@ -589,6 +590,11 @@ func _ready() -> void:
 		flt.set("game", self)
 		flt.set("shot_mode", args.has("--fly-shot"))
 		add_child(flt)
+	if args.has("--plane-test") or args.has("--plane-shot"):
+		var plt: Node = load("res://scripts/plane_test.gd").new()
+		plt.set("game", self)
+		plt.set("shot_mode", args.has("--plane-shot"))
+		add_child(plt)
 	if args.has("--land-test") or args.has("--land-shot"):
 		var ldt: Node = load("res://scripts/lands_test.gd").new()
 		ldt.set("game", self)
@@ -996,6 +1002,8 @@ func _release_control() -> void:
 func _exit_point(car: Vehicle) -> Vector3:
 	if car.boat:
 		return sea.exit_point(car)
+	if car.type == "ucak" and car.air.agl < 1.0:  # yüzerken: iskele, kıyı ya da su
+		return sea.exit_point(car)
 	if car.air and car.air.agl > 2.5:  # havada: kapının altından boşluğa
 		return car.global_transform * Vector3(-2.4, -2.2, -0.1)
 	var space := get_world_3d().direct_space_state
@@ -1085,7 +1093,7 @@ func _nearest_enterable() -> Vehicle:
 		if v.is_destroyed or v.remote:
 			continue
 		var d := v.global_position.distance_to(probe)
-		if v.boat:  # uzun gövdenin en yakın yerine uzaklık
+		if v.boat or v.type == "ucak":  # uzun gövdenin en yakın yerine uzaklık
 			var l := v.global_transform.affine_inverse() * probe
 			var hl := v.len_half() * 0.8
 			d = Vector2(l.x, l.z - clampf(l.z, -hl, hl)).length()
@@ -1207,6 +1215,8 @@ func _enter_prompt() -> String:
 		return ""
 	if car.boat:
 		return "F: Polis teknesini çal (+2 yıldız)" if sea.patrol.has(car) else "F: Tekneye bin"
+	if car.type == "ucak":
+		return "F: Deniz uçağına bin" if air.licensed() or not air.parked(car) else "F: Uçağı kaçır (+2 yıldız)"
 	if car.air:
 		return "F: Helikoptere bin" if air.licensed() or not air.parked(car) else "F: Helikopteri kaçır (+2 yıldız)"
 	if car.ai == null:
@@ -1407,6 +1417,8 @@ func _note_vehicle_type(car: Vehicle) -> void:
 	stats["araclar"] = seen
 	if game_state == "play" and car.boat:
 		hud.show_message("%s: W gaz, S geri, Boşluk: fren (tornistan), F: in" % ("Sahil polisinin teknesi" if car.is_police else car.type_name()))
+	elif game_state == "play" and car.type == "ucak":
+		hud.show_message("Deniz uçağı: W/S gazı artır / kes, A/D dön, Boşluk burnu kaldır, Shift indir")
 	elif game_state == "play" and car.air:
 		hud.show_message("Helikopter: Boşluk tırman, Shift alçal, W/S ileri / geri, A/D dön")
 	elif game_state == "play" and seen.size() > 1:
@@ -1654,6 +1666,9 @@ func apply_state(d: Dictionary) -> void:
 			if not Sea.inside(xf.origin, 1.0):
 				xf = sea.spot_xf(0)
 			xf.origin.y = BoatRig.FLOAT - 0.3
+		elif String(d.get("arac_tur", "")) == "ucak":
+			if bool(d.get("arac_havada", false)) or not Sea.inside(xf.origin, 1.0):  # uçarken kaydedildi: en yakın iskelede başlar
+				xf = air.seaplanes.spot_xf(Seaplanes.nearest(xf.origin))
 		elif Vehicle.AIR_TYPES.has(String(d.get("arac_tur", ""))):
 			if bool(d.get("arac_havada", false)):  # uçarken kaydedildi: en yakın pistte başlar
 				xf = air.spot_xf(Helipads.nearest(xf.origin))

@@ -25,6 +25,7 @@ const LIST := [
 	["kaplica", "Suyun şifası", "Karçam kaplıcasına gir", "kaplica", 1],
 	["pilot", "Melek pilot", "Hava ambulansıyla 3 hasta taşı", "hava_ambulans", 3],
 	["parasut", "Boşluğa adım", "Helikopterden paraşütle atla", "parasut", 1],
+	["posta", "Uçan postacı", "Deniz uçağıyla 10 posta çuvalını adresine ulaştır", "posta", 10],
 	["dolap", "Yukarıdan bakmak", "Dönme dolaba bin", "dolap", 1],
 	["usta5", "Ustanın eseri", "Bir silahı +5 yap", "@usta", 5],
 	["kesif", "Gezgin", "12 yer keşfet", "@yer", 12],

@@ -33,9 +33,11 @@ const TYPES := {
 	"fisher": {"name": "Balıkçı teknesi", "upper": "BALIKÇI TEKNESİ", "mass": 4200.0, "engine": 9800.0, "max": 13.5, "len": 8.2, "wid": 3.0, "wr": 0.3, "wx": 1.2, "wz": 2.8, "steer": 0.75, "grip": 2.2, "dur": 0.4, "pitch": 0.5, "ai": 1.0, "col": Vector4(2.9, 1.5, 8.0, -0.25), "draft": 0.55},
 	# helikopter (HeliRig): steer = dönüş hızı (rad/sn), grip = yana kaymayı kesme hızı
 	"heli": {"name": "Helikopter", "upper": "HELİKOPTER", "mass": 1100.0, "engine": 9000.0, "max": 44.0, "len": 4.4, "wid": 2.4, "wr": 0.3, "wx": 0.9, "wz": 1.5, "steer": 1.35, "grip": 1.4, "dur": 1.25, "pitch": 1.0, "ai": 1.0, "col": Vector4(2.1, 2.6, 4.3, -0.2)},
+	# deniz uçağı (PlaneRig): steer = dönüş hızı (rad/sn), grip = yana kaymayı kesme hızı; len ve wid şamandıralarınki
+	"ucak": {"name": "Deniz uçağı", "upper": "DENİZ UÇAĞI", "mass": 1300.0, "engine": 7800.0, "max": 62.0, "len": 7.0, "wid": 3.3, "wr": 0.3, "wx": 0.9, "wz": 1.5, "steer": 0.85, "grip": 2.2, "dur": 1.2, "pitch": 1.0, "ai": 1.0, "col": Vector4(3.3, 0.6, 6.0, -1.72)},
 }
 const BOAT_TYPES := ["motorboat", "fisher"]  # TYPE_ORDER'da yoklar: trafik, ihracat ve ağ sırası değişmesin
-const AIR_TYPES := ["heli"]                  # bunlar da TYPE_ORDER'da yok
+const AIR_TYPES := ["heli", "ucak"]          # bunlar da TYPE_ORDER'da yok
 const BIG_TYPES := ["truck", "itfaiye"]      # uzun gövdeli, yüksek kabinli araçlar
 const TYPE_ORDER := ["sedan", "hatch", "sport", "taxi", "pickup", "van", "truck", "moto"]
 const TAXI_YELLOW := Color(0.98, 0.76, 0.08)
@@ -99,7 +101,7 @@ const WHEELIE_FLIP := 1.3     # rad: ön teker bundan çok kalkarsa geriye devri
 const WHEELIE_POINT := 1.05   # rad: denge noktası; altında ön teker iner, üstünde devrilmeye gider
 var moto: MotoRig
 var boat: BoatRig            # tekne türlerinde; fiziği ve görüntüsü ondadır
-var air: HeliRig             # helikopterde; uçuşu ve görüntüsü ondadır
+var air: HeliRig             # helikopterde ve deniz uçağında (PlaneRig); uçuşu ve görüntüsü ondadır
 var wheelie := 0.0            # ön tekerin kalkma açısı (rad)
 var _wheelie_v := 0.0
 var _drag_k := 1.0            # hafif araçta hava ve yuvarlanma direnci (kuvvetler kütleden bağımsız yazılı)
@@ -362,7 +364,7 @@ func _build() -> void:
 		add_child(boat)
 		model = boat.build(self)
 	elif AIR_TYPES.has(type):
-		air = HeliRig.new()
+		air = PlaneRig.new() if type == "ucak" else HeliRig.new()
 		add_child(air)
 		model = air.build(self)
 	else:

@@ -53,6 +53,7 @@ static func scene(path: String) -> PackedScene:
 static func preload_all() -> void:
 	BoatRig.prepare()
 	HeliRig.prepare()
+	PlaneRig.prepare()
 	if not kenney:
 		return
 	for f: String in CAR_FILES.values() + [POLICE_CAR]:

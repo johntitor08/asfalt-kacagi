@@ -139,6 +139,7 @@ func generate(seed_value: int) -> void:
 	_core = map_rects.size()
 	Lands.build(self)
 	Helipads.build(self)
+	Seaplanes.build(self)
 	SkySolids.flush(self)
 	_flush_batches()
 	_compute_centers()

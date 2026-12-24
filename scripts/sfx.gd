@@ -346,6 +346,7 @@ func _build() -> void:
 	_heli_sound(r)
 	_sea_sounds(r)
 	_monster_sounds(r)
+	_plane_sound()
 
 
 ## Helikopter döngüsü (4 sn): pervane vuruşları, türbin vınlaması ve hava uğultusu.
@@ -366,6 +367,23 @@ func _heli_sound(r: RandomNumberGenerator) -> void:
 		Synth.mix(b, chop, k * beat, 0.85 if k % 2 == 0 else 0.7, false)
 	_heist_sounds()
 	_add("heli", Synth.make_loopable(b, (fade + 0.5) / Synth.SR), 0.8, true)
+
+
+## Pervaneli uçak döngüsü (2 sn): yıldız motorun ateşlemeleri, pervanenin vızıltısı ve hava uğultusu.
+func _plane_sound() -> void:
+	var r := RandomNumberGenerator.new()  # ayrı üreteç: öteki sesler değişmesin
+	r.seed = 415
+	var b := PackedFloat32Array()
+	b.resize(Synth.SR * 2)
+	var wash := Synth.noise(r, 2.0, 0.6)
+	Synth.lowpass(wash, 1400.0)
+	for i in b.size():
+		var t := float(i) / Synth.SR
+		var u := fposmod(t * 88.0, 1.0)
+		var beat := 1.0 + 0.16 * sin(TAU * 11.0 * t) + 0.1 * sin(TAU * 22.0 * t + 0.7)
+		b[i] = (exp(-u * 5.5) * 0.9 - 0.16 + sin(TAU * 88.0 * t) * 0.3 + sin(TAU * 176.0 * t + 0.4) * 0.22 + sin(TAU * 264.0 * t + 1.1) * 0.1) * beat * 0.7 + wash[i] * 0.3 * beat
+	Synth.lowpass(b, 2600.0)
+	_add("ucak", b, 0.8, true)
 
 
 ## Sokak hayatı: miyav, havlama, alkış, top vuruşu ve masada kayan bardak.

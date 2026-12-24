@@ -311,7 +311,8 @@ class MapView extends Control:
 			[Sea.COLOR, "Tekne / deniz turu"],
 			[SeaFishing.COLOR, "Balık sürüsü / balık hali"],
 			[SeaRescue.COLOR, "Denizde yardım çağrısı"],
-			[Air.COLOR, "Helipist / hava turu"],
+			[Air.COLOR, "Helipist / deniz uçağı"],
+			[AirMail.COLOR, "Posta uçuşu: adres"],
 			[AirRescue.COLOR, "Hava ambulansı: yaralı / pist"],
 			[Ferry.COLOR, "Feribot iskelesi"],
 			[FerrisWheel.COLOR, "Dönme dolap"],
@@ -327,14 +328,21 @@ class MapView extends Control:
 		# liste, mahalleler ve alttaki yardım yazısı üst üste binmesin diye satır aralığı gerekirse daralır
 		var rows := ceili(City.DISTRICTS.size() / 2.0)
 		var room := size.y - 124.0 - 21.0 - 29.0 - (rows - 1) * 18.0 - 12.0 - y
-		var step := clampf(room / items.size(), 10.0, 14.0)
+		var cols := 1 if room / items.size() >= 13.0 else 2  # sığmazsa iki sütun
+		var per := ceili(float(items.size()) / cols)
+		var step := clampf(room / per, 10.0, 17.0 if cols == 2 else 14.0)
 		var fs := mini(15, roundi(step) + 1)
-		var box := minf(12.0, step - 2.0)
-		for it in items:
-			draw_circle(Vector2(px + 6.0, y - box * 0.45), box * 0.5, it[0], true, -1.0, true)
-			draw_string(font, Vector2(px + 24, y), it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(Ui.BOYA, 0.9))
-			y += step
-		y += 20.0
+		if cols == 2:  # yazılar sütuna sığana dek küçülür
+			for it in items:
+				while fs > 9 and font.get_string_size(it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > 130.0:
+					fs -= 1
+		var box := minf(12.0, step - 2.0) if cols == 1 else 9.0
+		var tx := 24.0 if cols == 1 else 15.0
+		for k in items.size():
+			var at := Vector2(px + floorf(float(k) / per) * 148.0, y + (k % per) * step)
+			draw_circle(at + Vector2(box * 0.5, -box * 0.45), box * 0.5, items[k][0], true, -1.0, true)
+			draw_string(font, at + Vector2(tx, 0), items[k][1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(Ui.BOYA, 0.9))
+		y += per * step + 20.0
 		draw_string(Ui.DAR, Vector2(px, y), "MAHALLELER", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, Ui.BOYA)
 		y += 21.0
 		for k in City.DISTRICTS.size():  # iki sütun

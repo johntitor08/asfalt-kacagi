@@ -20,7 +20,7 @@ const WHEELIE := 512
 const BOAT := 2048       # tekne: tür baytı Vehicle.BOAT_TYPES sırasıdır (eski sürümler onu araba gibi gösterir)
 const MOTO := 1024       # motosiklet: tür kompakt olarak yazılır, eski sunucu ve oyunlar paketi geri çevirmesin
 
-const AIR := 4096        # helikopter: tür baytı Vehicle.AIR_TYPES sırasıdır
+const AIR := 4096        # helikopter, deniz uçağı (eski sürümler onu helikopter gösterir): tür baytı Vehicle.AIR_TYPES sırasıdır
 const CHUTE := 8192      # yaya paraşütle iniyor
 const TOP := 16384       # yaya bir aracın üstünde; altındaki araç "type"tadır (steer < 0: araç zaten görünen bir oyuncununki)
 const BACK := 32768      # yaya bir aracın arkasına tutunmuş

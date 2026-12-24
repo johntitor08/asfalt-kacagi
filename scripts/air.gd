@@ -1,7 +1,8 @@
 class_name Air
 extends Node3D
 ## Havacılık: helipistlerdeki helikopterler, pilot lisansı, paraşütle isabetli iniş ödülü, uçuş alanının sınırı.
-## Alt sistemler: AirTour (halkalardan geçilen hava turu), AirRescue (hava ambulansı). Pistlerin yapısı
+## Alt sistemler: AirTour (halkalardan geçilen hava turu), AirRescue (hava ambulansı), Seaplanes (deniz uçakları),
+## AirMail (posta uçuşu). Pistlerin yapısı
 ## Helipads'te, uçuş HeliRig'de, paraşüt OnFoot'tadır.
 
 const COLOR := Color(0.62, 0.78, 1.0)
@@ -21,6 +22,8 @@ var enabled := true            # false (testler): kendiliğinden helikopter ve �
 var licence := false
 var tour: AirTour
 var rescue: AirRescue
+var seaplanes: Seaplanes
+var mail: AirMail
 var helis: Array = []          # pist başına Vehicle ya da null
 var desks: Array[WorldMarker] = []
 var prompt := ""
@@ -47,7 +50,9 @@ func _ready() -> void:
 		desks.append(m)
 	tour = AirTour.new()
 	rescue = AirRescue.new()
-	for s: Node in [tour, rescue]:
+	seaplanes = Seaplanes.new()
+	mail = AirMail.new()
+	for s: Node in [tour, rescue, seaplanes, mail]:
 		s.set("game", game)
 		s.set("air", self)
 		add_child(s)
@@ -55,20 +60,26 @@ func _ready() -> void:
 
 # ---------------------------------------------------------------- ortak
 
-## Oyuncunun uçurduğu helikopter (yoksa null).
-func heli() -> Vehicle:
+## Oyuncunun uçurduğu helikopter ya da deniz uçağı (yoksa null).
+func craft() -> Vehicle:
 	var c := game.player
 	return c if is_instance_valid(c) and c.air != null and not c.is_destroyed else null
 
 
+## Oyuncunun uçurduğu helikopter (yoksa null).
+func heli() -> Vehicle:
+	var v := craft()
+	return v if v != null and v.type == "heli" else null
+
+
 func flying() -> bool:
-	var v := heli()
+	var v := craft()
 	return v != null and v.air.flying()
 
 
 ## HUD'un göstereceği sürmekte olan hava işi (yoksa null).
 func job() -> Variant:
-	for s: Variant in [tour, rescue]:
+	for s: Variant in [tour, rescue, mail]:
 		if s.active:
 			return s
 	return null
@@ -77,6 +88,8 @@ func job() -> Variant:
 func target() -> Vector3:
 	if tour.active:
 		return tour.gate_pos()
+	if mail.active:
+		return mail.target_pos()
 	if rescue.active or rescue.pending:
 		return rescue.target_pos()
 	return Vector3.INF
@@ -94,7 +107,7 @@ func buy_licence() -> bool:
 	licence = true
 	_show_desks()
 	game.hud.flash_big("PİLOT LİSANSI ALINDI", COLOR, 1.8)
-	game.hud.show_message("Artık helipistlerdeki bütün helikopterleri uçurabilirsin. Uçarken telsizden ambulans çağrıları gelir.")
+	game.hud.show_message("Artık helipistlerdeki bütün helikopterleri ve iskelelerdeki deniz uçaklarını uçurabilirsin. Helikopterdeyken telsizden ambulans çağrıları gelir.")
 	Sfx.play("mission_pass", Vector3.INF, -4.0)
 	game.saves.autosave()
 	print("[hava] lisans alindi")
@@ -112,15 +125,15 @@ func licensed() -> bool:
 
 
 func parked(v: Vehicle) -> bool:
-	return helis.has(v)
+	return helis.has(v) or seaplanes.planes.has(v)
 
 
-## Pistteki helikoptere binildi: lisans yoksa suçtur. true: çalındı.
+## Pistteki helikoptere ya da iskeledeki uçağa binildi: lisans yoksa suçtur. true: çalındı.
 func take(v: Vehicle) -> bool:
 	if licensed() or not parked(v):
 		return false
 	game.stats["calinan"] += 1
-	game.wanted.add_heat(4.2, "Lisanssız uçuş: helikopteri kaçırdın!")
+	game.wanted.add_heat(4.2, "Lisanssız uçuş: %s kaçırdın!" % ("uçağı" if v.type == "ucak" else "helikopteri"))
 	return true
 
 
@@ -183,15 +196,21 @@ func _physics_process(delta: float) -> void:
 		_t = 0.5
 		if enabled:
 			_update_helis(me)
+			seaplanes.update(me)
 	if game.walker != _walker:
 		_walker = game.walker
 		if is_instance_valid(_walker):
 			_walker.touched_down.connect(_on_touched_down)
 	if game.game_state != "play":
 		return
-	var v := heli()
+	var v := craft()
 	if v:
 		_limits(v)
+	if v and v.type == "ucak":
+		seaplanes.tick(v)
+		if not mail.active:
+			mail.offer(v)
+	elif v:
 		_pad_service(v)
 		_hints(v)
 	elif is_instance_valid(_walker):
@@ -279,13 +298,14 @@ func _on_touched_down(at: Vector3, speed: float) -> void:
 # ---------------------------------------------------------------- kayıt, harita
 
 func get_state() -> Dictionary:
-	return {"lisans": licence, "tur": tour.best, "tanitim": _told_fly}
+	return {"lisans": licence, "tur": tour.best, "tanitim": _told_fly, "ucak_tanitim": seaplanes._told}
 
 
 func set_state(d: Dictionary) -> void:
 	licence = bool(d.get("lisans", false))
 	tour.best = float(d.get("tur", 0.0))
 	_told_fly = bool(d.get("tanitim", false))
+	seaplanes._told = bool(d.get("ucak_tanitim", false))
 	_show_desks()
 
 
@@ -296,12 +316,14 @@ func reset() -> void:
 			(helis[i] as Vehicle).queue_free()
 		helis[i] = null
 		_cd[i] = 0.0
+	seaplanes.reset()
 
 
 ## Yakalanma, hurda, hastane: süren hava işi biter.
 func fail_jobs() -> void:
 	tour.stop("")
 	rescue.stop("")
+	mail.stop("")
 
 
 func blips() -> Array:
@@ -311,4 +333,6 @@ func blips() -> Array:
 		out.append([Helipads.PADS[i][0], COLOR, 6.5, up and i == Helipads.nearest(game.player.global_position)])
 	out.append_array(tour.blips())
 	out.append_array(rescue.blips())
+	out.append_array(seaplanes.blips())
+	out.append_array(mail.blips())
 	return out

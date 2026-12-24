@@ -123,7 +123,7 @@ func _process(delta: float) -> void:
 		if car.boat:
 			size_k *= 1.12
 		elif car.air:  # kuyruğu uzun
-			size_k = 1.85
+			size_k = 1.85 if car.type == "heli" else 2.0
 		global_position = t.origin + Vector3.UP * (1.4 + maxf(cs.y - 1.1, 0.0) * 0.8)
 		var k := clampf(car.linear_velocity.length() / 45.0, 0.0, 1.0)
 		_cam.fov = lerpf(_cam.fov, lerpf(68.0, 86.0, k), 1.0 - exp(-delta * 3.0))

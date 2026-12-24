@@ -391,10 +391,11 @@ class RoadSign extends Control:
 			cb.corner_radius_bottom_left = 6
 			draw_style_box(cb, cell)
 			var c := Vector2(cell.get_center().x, cell.position.y + cell.size.y * 0.5 - 12.0)
-			var pts := PackedVector2Array()
-			for p: Vector2 in [Vector2(0, -23), Vector2(19, -2), Vector2(7.5, -2), Vector2(7.5, 21), Vector2(-7.5, 21), Vector2(-7.5, -2), Vector2(-19, -2)]:
-				pts.append(c + p.rotated(_angle))
-			draw_colored_polygon(pts, Ui.ASFALT)
+			for part: Array in [[Vector2(0, -23), Vector2(19, -2), Vector2(-19, -2)], [Vector2(7.5, -3), Vector2(7.5, 21), Vector2(-7.5, 21), Vector2(-7.5, -3)]]:
+				var pts := PackedVector2Array()  # uç ve sap ayrı: tek parça çokgen bazı açılarda üçgenlere bölünemiyor
+				for p: Vector2 in part:
+					pts.append(c + p.rotated(_angle))
+				draw_colored_polygon(pts, Ui.ASFALT)
 			var dw := Ui.text_w(Ui.DAR, _dist, 22)
 			draw_string(Ui.DAR, Vector2(cell.get_center().x - dw * 0.5, cell.end.y - 7.0), _dist, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Ui.ASFALT)
 			x += _arrow_w()
