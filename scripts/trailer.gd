@@ -16,9 +16,10 @@ const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
 ## Sahne süreleri (sn); kurgudaki sıra fragman.py'dedir (14: motosiklet, 15-16: ev, 17-18: deniz, 19-20: Poyraz,
 ## 21: havaray, 22-24: canavarlar ve hazine, 25: itfaiye, 26: hikâye, 27: online,
 ## 28: kapak görseli, yalnızca --kare ile; 29-31: büyük soygun: baskın, kasa, kaçış;
-## 32: karakter tasarımı, 33: dövüş kulübü, 34: araca tutunma).
+## 32: karakter tasarımı, 33: dövüş kulübü, 34: araca tutunma;
+## 35: deniz uçağı kalkışı, 36: posta uçuşu).
 const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2,
-	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2]
+	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2]
 
 var game: Game
 var shot := 1
@@ -1483,3 +1484,76 @@ func _shot_34() -> void:
 	game.surf.start(taxi, "back")
 	await _lead_in(1.5)
 	_title("GİDEN ARABAYA TUTUN", 0.15)
+
+
+# ---------------------------------------------------------------- 1.16: deniz uçağı
+
+## Uçağı oyuncuya verir; uçuş oyunun kendi fiziğidir.
+func _seaplane(at: Vector3, dir: Vector3) -> Vehicle:
+	var v := _stage(at, "ucak", Color(0.95, 0.72, 0.1))
+	v.set_driver(game._player_look)
+	await _wait(1.5)
+	v.place(Transform3D(Basis.looking_at(dir), at))
+	return v
+
+
+## Limanın önünde sudan kalkış: köpük, burun yukarı, kameranın üstünden geçiş.
+func _shot_35() -> void:
+	_time(17.05)
+	_fog = 0.4
+	var dir := Vector3(-0.35, 0, -1).normalized()
+	var right := dir.cross(Vector3.UP)
+	var v: Vehicle = await _seaplane(Vector3(City.SEA_X + 330.0, PlaneRig.FLOAT, 110.0), dir)
+	var r := v.air as PlaneRig
+	r.launch(23.0, 1.0)
+	r.aloft = false
+	_tick = func(t: float) -> void:
+		v.handbrake = t > 0.55
+		var p := v.global_position
+		var u := _ease(t / 2.7)
+		var c := p + dir * lerpf(15.0, 3.0, u) + right * lerpf(6.5, 10.0, u)
+		c.y = maxf(1.1, p.y * 0.8 + lerpf(-0.4, 1.8, u))  # uçakla yükselir: liman kadrajda kalır
+		_look(c, p + Vector3.UP * lerpf(0.9, 0.2, u), lerpf(46.0, 62.0, u))
+	await _lead_in(1.2)
+	_title("DENİZDEN HAVALAN", 0.1)
+
+
+## Posta uçuşu: çuval Fener Adası'ndaki halkaya süzülür; kamera uçaktan çuvala geçer.
+func _shot_36() -> void:
+	_time(15.6)
+	_fog = 0.4
+	var mail := game.air.mail
+	var a: Array = AirMail.ADDRESSES[2]
+	var dir := Vector3(1, 0, -0.35).normalized()
+	var right := dir.cross(Vector3.UP)
+	var goal: Vector3 = a[0]
+	var v: Vehicle = await _seaplane(goal + Vector3.UP * 36.0 - dir * 170.0, dir)
+	goal.y = mail.ground(goal)
+	mail.start(0)
+	mail.stops = [{"pos": goal, "ad": a[1], "pay": 300}, {"pos": goal, "ad": "", "pay": 300}]  # rota rastgele değil; çuval inince halkalar yerinde kalır
+	mail._place()
+	for l: Label3D in mail._marker.find_children("*", "Label3D", true, false):
+		l.visible = false  # ışık sütununun içinde kalıyor
+	v.place(Transform3D(Basis.looking_at(dir), goal + Vector3.UP * 42.0 - dir * 118.0))
+	(v.air as PlaneRig).launch(40.0, 0.65)
+	var sack: Array[Node3D] = [null]
+	var seen := [goal]
+	var cut := [0.0]
+	_tick = func(t: float) -> void:
+		var hit := AirMail.predict(mail.drop_from(v), v.linear_velocity, goal.y)
+		if sack[0] == null and (hit - goal).dot(dir) > -1.0:
+			mail.drop(v)
+			sack[0] = mail._falling[-1].node
+			cut[0] = t
+			print("[fragman] cuval %.2f" % t)
+		var p := v.global_position
+		var c1 := p - dir * 13.0 + right * 7.0 + Vector3.UP * 6.5
+		var l1 := p + dir * 8.0 - right * 0.5 - Vector3.UP * 4.0
+		var u := 0.0
+		if sack[0] != null:
+			u = _ease((t - float(cut[0]) - 0.25) / 1.5)
+			seen[0] = sack[0].global_position
+		var q: Vector3 = seen[0]
+		var c2 := q - dir * 11.0 + right * 5.0 + Vector3.UP * 6.0
+		_look(c1.lerp(c2, u), l1.lerp(q + Vector3.UP * 0.5, u), 60.0)
+	_title("ADALARA POSTA AT", 0.3)
