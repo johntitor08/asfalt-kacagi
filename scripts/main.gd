@@ -21,6 +21,7 @@ extends Node3D
 ##   --heli-test / --heli-shot : polis helikopteri (takip, ışıldak, saklanma, düşürme) testi / ekran görüntüleri
 ##   --moto-test / --moto-shot : motosiklet (sürüş, yatma, tek teker, makas, düşme, park yerleri) testi / ekran görüntüleri
 ##   --sea-test / --sea-shot : deniz (tekneler, yüzme, deniz turu, balık, kurtarma, sahil polisi) testi / ekran görüntüleri
+##   --dalis-test / --dalis-shot [--sahne=batik,gece] : Derin Mavi (dalış, takım, inci, amfora, köpekbalığı) testi / ekran görüntüleri
 ##   --fly-test / --fly-shot : helikopter (uçuş, lisans, paraşüt, hava turu, hava ambulansı) testi / ekran görüntüleri
 ##   --plane-test / --plane-shot : deniz uçağı (kalkış, iniş, tutunma kaybı, posta uçuşu) testi / ekran görüntüleri
 ##   --perf-test [--perf-ayrinti] : kare süresi ölçümü (pencere gerekir)
@@ -594,6 +595,11 @@ func _ready() -> void:
 		set_.set("game", self)
 		set_.set("shot_mode", args.has("--sea-shot"))
 		add_child(set_)
+	if args.has("--dalis-test") or args.has("--dalis-shot"):
+		var dst: Node = load("res://scripts/dive_test.gd").new()
+		dst.set("game", self)
+		dst.set("shot_mode", args.has("--dalis-shot"))
+		add_child(dst)
 	if args.has("--fly-test") or args.has("--fly-shot"):
 		var flt: Node = load("res://scripts/fly_test.gd").new()
 		flt.set("game", self)
@@ -1113,7 +1119,7 @@ func _nearest_enterable() -> Vehicle:
 
 
 func _try_enter() -> bool:
-	if is_instance_valid(walker) and (walker.in_car_anim() or walker.sky):
+	if is_instance_valid(walker) and (walker.in_car_anim() or walker.sky or walker.diving):
 		return false
 	var car := _nearest_enterable()
 	if car == null:
@@ -1217,7 +1223,7 @@ func _finish_enter(car: Vehicle) -> void:
 
 
 func _enter_prompt() -> String:
-	if is_instance_valid(walker) and (walker.in_car_anim() or walker.sky):
+	if is_instance_valid(walker) and (walker.in_car_anim() or walker.sky or walker.diving):
 		return ""
 	var car := _nearest_enterable()
 	if car == null:
@@ -1778,7 +1784,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), surf.prompt, club.prompt, derby.prompt, "" if brawl.busy() else street.prompt, home.prompt, sea.prompt, poyraz.prompt, air.prompt, monsters.prompt, story.prompt, fire.prompt, heist.prompt, metro.prompt].filter(func(s: String) -> bool: return s != "")
+	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), surf.prompt, club.prompt, derby.prompt, "" if brawl.busy() else street.prompt, home.prompt, sea.prompt, sea.dive.prompt, poyraz.prompt, air.prompt, monsters.prompt, story.prompt, fire.prompt, heist.prompt, metro.prompt].filter(func(s: String) -> bool: return s != "")
 	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)

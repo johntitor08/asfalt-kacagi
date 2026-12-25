@@ -20,6 +20,7 @@ var _arm: SpringArm3D
 var _cam: Camera3D
 var _shake := 0.0
 var _mouse_idle := 10.0
+var _under := false      # dalgıcı izliyor
 
 
 func _ready() -> void:
@@ -53,6 +54,11 @@ func set_target(t: Node3D) -> void:
 		_mouse_idle = 10.0
 	else:
 		_pitch = -0.3
+
+
+## Bakışın yukarı/aşağı açısı (dalgıç baktığı yöne yüzer).
+func pitch() -> float:
+	return _pitch
 
 
 func take_view() -> void:
@@ -139,6 +145,11 @@ func _process(delta: float) -> void:
 		global_position = t.origin + Vector3.UP * float(target.get_meta("cam_up"))
 		_cam.fov = lerpf(_cam.fov, 72.0, 1.0 - exp(-delta * 3.0))
 		_arm.spring_length = lerpf(_arm.spring_length, float(target.get_meta("cam_len")), 1.0 - exp(-delta * 4.0))
+	elif target is OnFoot and (target as OnFoot).diving:
+		_aim_k = 0.0
+		global_position = Vector3(t.origin.x, minf(t.origin.y + 1.75, -0.55), t.origin.z)  # dalgıç nişangâhın altında kalsın
+		_cam.fov = lerpf(_cam.fov, 72.0, 1.0 - exp(-delta * 5.0))
+		_arm.spring_length = lerpf(_arm.spring_length, 4.6, 1.0 - exp(-delta * 5.0))
 	else:
 		_aim_k = move_toward(_aim_k, 1.0 if aim_mode else 0.0, delta * 6.0)
 		global_position = t.origin + Vector3.UP * lerpf(1.6, 1.55, _aim_k)
@@ -148,6 +159,13 @@ func _process(delta: float) -> void:
 		global_position += Vector3.UP * _pitch * (2.6 if target is Vehicle else 0.5)
 	rotation = Vector3(0.0, yaw, 0.0)
 	_arm.rotation.x = _pitch
+	var dive := target is OnFoot and (target as OnFoot).diving
+	if dive:  # kamera suyun altında kalsın
+		_arm.rotation.x = maxf(_pitch, -asin(clampf((-0.45 - global_position.y) / _arm.spring_length, -1.0, 1.0)))
+	if dive != _under:
+		_under = dive
+		_arm.collision_mask = 1 if dive else (1 | City.WATER_LAYER)
+		_cam.far = 170.0 if dive else 1500.0
 
 	var shoulder := 0.0 if target is Vehicle else maxf(_aim_k * 0.75, clampf((_pitch - 0.25) * 2.2, 0.0, 1.0))  # yukarı bakınca kafa görüşü kapatmasın
 	var roll := 0.0

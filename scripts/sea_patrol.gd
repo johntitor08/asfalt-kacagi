@@ -118,6 +118,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _sees(v: Vehicle, me: Node3D) -> bool:
+	if OnFoot.under(me):
+		return false
 	var q := PhysicsRayQueryParameters3D.create(v.global_position + Vector3.UP * 1.6, me.global_position + Vector3.UP * 1.2, 1)
 	return v.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 

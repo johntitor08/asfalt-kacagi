@@ -119,6 +119,7 @@ func _apply() -> void:
 		if WebPort.compat():  # web çizim motoru gündüzü daha parlak, geceyi daha karanlık gösterir
 			env.tonemap_exposure = lerpf(1.6, 0.95, day) * glare
 			env.ambient_light_energy *= lerpf(1.5, 1.0, day)
+		Dive.tint(env, sun, night)
 
 
 func _place_lamp_lights() -> void:

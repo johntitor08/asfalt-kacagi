@@ -217,7 +217,7 @@ func prey() -> Node3D:
 
 func _find_prey() -> Node3D:
 	var t := game.current_target()
-	if game.game_state != "play" or not is_instance_valid(t) or TargetUtil.is_dead(t) or quiet():
+	if game.game_state != "play" or not is_instance_valid(t) or TargetUtil.is_dead(t) or quiet() or OnFoot.under(t):
 		return null
 	var x := t.global_position.x
 	if x < City.SEA_X + 40.0 or x > City.COAST_X - 25.0:

@@ -44,6 +44,16 @@ var _lunge := Vector3.ZERO     # yumruk atarken rakibe atılır
 var _lunge_t := 0.0
 var _momentum := false         # hızla giden araçtan atladı: havada hızını korur, yere inince yuvarlanır
 
+## Dalış (Dive): yüzerken E ile başlar, yüzeye çıkınca biter. Kameranın baktığı yöne yüzülür.
+const DIVE := 3.0
+const DIVE_FAST := 4.4
+const FINS := 1.3              # paletle hız çarpanı
+const HEART := Vector3(0, 0.95, 0)  # gövdenin ortası: yatınca bunun çevresinde döner
+var diving := false
+var dive_fast := false
+var _dive_t := 0.0
+var _gear: Array[Node3D] = []
+
 var _climb := {}
 var _stroke := 0.0
 
@@ -327,9 +337,14 @@ func _in_sea(delta: float, dir: Vector3) -> bool:
 		return true
 	var deep := BoatRig.is_water(global_position) and global_position.y < SWIM_IN
 	if not deep:
+		if diving:
+			end_dive()
 		if swimming:
 			_set_swimming(false)
 		return false
+	if diving:
+		_dive_step(delta)
+		return true
 	if sky:
 		touched_down.emit(global_position, -velocity.y)
 		_end_sky()
@@ -380,6 +395,112 @@ func _try_climb(dir: Vector3) -> bool:
 		_set_swimming(false)
 		return true
 	return false
+
+
+# ---------------------------------------------------------------- dalış
+
+static func under(n: Variant) -> bool:
+	return is_instance_valid(n) and n is OnFoot and (n as OnFoot).diving
+
+
+func start_dive() -> void:
+	diving = true
+	_dive_t = 0.0
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	velocity = Vector3(velocity.x, -3.6, velocity.z)
+
+
+func end_dive() -> void:
+	diving = false
+	dive_fast = false
+	motion_mode = CharacterBody3D.MOTION_MODE_GROUNDED
+	_visual.cling_pose("", Vector2.ZERO, 0.0)
+	_visual.position = Vector3.ZERO
+	_visual.rotation.x = 0.0
+	drop_dive_gear()
+
+
+func _dive_step(delta: float) -> void:
+	_dive_t += delta
+	var stick := auto_input
+	if controls_enabled and stick == Vector2.ZERO:
+		stick = Vector2(
+			Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left"),
+			Input.get_action_strength("brake") - Input.get_action_strength("accelerate"))
+	if not controls_enabled:
+		stick = Vector2.ZERO
+	stick = stick.limit_length(1.0)
+	var tilt := clampf((camera.pitch() + 0.22) * 1.2, -1.35, 1.35) if camera else 0.0
+	var want := Vector3(stick.x, 0, 0) + Vector3.FORWARD.rotated(Vector3.RIGHT, tilt) * -stick.y
+	want = want.rotated(Vector3.UP, camera.yaw if camera else 0.0)
+	if controls_enabled:
+		want.y += Input.get_action_strength("handbrake") - Input.get_action_strength("look_back")
+	want = want.limit_length(1.0)
+	dive_fast = controls_enabled and Input.is_action_pressed("sprint") and want.length() > 0.2
+	var speed := (DIVE_FAST if dive_fast else DIVE) * (FINS if not _gear.is_empty() else 1.0) * run_k
+	if _dive_t > 0.55:
+		velocity = velocity.lerp(want * speed, 1.0 - exp(-delta * 2.6))
+	var out := DiveSite.rim(global_position.x, global_position.z)
+	if out > DiveSite.EDGE:        # çukurun kenarında akıntı içeri iter
+		velocity += ((DiveSite.C - global_position) * Vector3(1, 0, 1)).normalized() * (out - DiveSite.EDGE) * 220.0 * delta
+	move_and_slide()
+	var v := velocity
+	var s := clampf(v.length() / DIVE, 0.0, 1.0)
+	face_dir(v if Vector2(v.x, v.z).length() > 0.4 else Vector3.ZERO, delta, 5.0)
+	# gövde gidilen yöne yatar; durunca hafif öne eğik kalır
+	var up := asin(clampf(v.y / maxf(v.length(), 0.01), -1.0, 1.0))
+	var lie := lerpf(-0.45, clampf(up, -1.2, 1.1) - PI * 0.5, smoothstep(0.15, 0.7, s))
+	_visual.rotation.x = lerp_angle(_visual.rotation.x, lie, 1.0 - exp(-delta * 4.0))
+	_visual.position = HEART - _visual.basis * HEART + Vector3.UP * sin(_dive_t * 1.3) * 0.05 * (1.0 - s)
+	_visual.cling_pose("dive", Vector2.ZERO, v.length(), 1.0 if not _gear.is_empty() else 0.0)
+	animate(delta, 0.0)
+	if _dive_t > 1.0 and global_position.y > SWIM_Y - 0.35:
+		end_dive()
+		BoatRig.splash(get_parent(), Vector3(global_position.x, 0.1, global_position.z), 0.8)
+
+
+func head_pos() -> Vector3:
+	return _visual.head.global_position if is_instance_valid(_visual.head) else global_position + Vector3.UP * 1.6
+
+
+## Havasız kaldı: can yavaş yavaş biter.
+func choke(amount: float) -> void:
+	if is_destroyed:
+		return
+	health -= amount
+	if health <= 0.0:
+		health = 0.0
+		is_destroyed = true
+		hurt.emit(amount)
+		died.emit()
+
+
+## Tüp, maske, paletler ve zıpkın; zıpkın düğümü döner (yönünü Dive yazar).
+func wear_dive_gear() -> Node3D:
+	drop_dive_gear()
+	var gun := DiveSite.spawn("zipkin")
+	_hang(gun, _visual.hand_r, Vector3.ZERO)
+	if _visual.is_rigged():
+		_hang(DiveSite.spawn("tup"), _visual.joint(1), Vector3(0, 0.25, 0.1))
+		_hang(DiveSite.spawn("maske"), _visual.joint(2), Vector3(0, 0.12, -0.005))
+		for k: int in [5, 8]:
+			_hang(DiveSite.spawn("palet"), _visual.joint(k), Vector3.ZERO)
+	return gun
+
+
+func _hang(n: Node3D, parent: Node3D, at: Vector3) -> void:
+	if parent == null:
+		parent = _visual
+	n.position = at
+	parent.add_child(n)
+	_gear.append(n)
+
+
+func drop_dive_gear() -> void:
+	for n in _gear:
+		if is_instance_valid(n):
+			n.queue_free()
+	_gear.clear()
 
 
 # ---------------------------------------------------------------- serbest düşüş, paraşüt

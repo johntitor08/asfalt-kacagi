@@ -206,7 +206,7 @@ func _look(delta: float, me: Node3D) -> void:
 
 
 func can_see(me: Node3D) -> bool:
-	if TargetUtil.is_dead(me) or game.game_state != "play":
+	if TargetUtil.is_dead(me) or game.game_state != "play" or OnFoot.under(me):
 		return false
 	var eye := pos() + Vector3.DOWN * 1.6
 	var p := me.global_position + Vector3.UP

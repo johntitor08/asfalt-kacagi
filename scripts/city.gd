@@ -75,6 +75,7 @@ var park_blocks: Array[Vector2i] = []
 var sea_lamps := PackedVector3Array()       # iskele lambaları (Marina)
 var sea_rects: Array = []      # denizdeki yapıların harita izi [Rect2, renk] (parmak izine girmez)
 var arena: ArenaSite            # Hurda Arenası (sınırın güneyinde)
+var dive_site: DiveSite
 var sea_circles: Array = []    # [merkez (Vector2), yarıçap, renk]: ada, kayalık
 var lamp_positions := PackedVector3Array()  # lamba başlarının konumu (gece ışıkları için)
 var lamp_mat: StandardMaterial3D
@@ -142,6 +143,7 @@ func generate(seed_value: int) -> void:
 	Helipads.build(self)
 	Seaplanes.build(self)
 	arena = ArenaSite.build(self)
+	dive_site = DiveSite.build(self)
 	SkySolids.flush(self)
 	_flush_batches()
 	_compute_centers()
@@ -584,7 +586,10 @@ func _make_ground() -> void:
 
 	var ground := _body()
 	_col_box(ground, Vector3((SEA_X - 800.0) * 0.5, -2.0, s * 0.5), Vector3(SEA_X + 800.0, 4.0, s + 1600.0))
-	_col_box(ground, Vector3(SEA_X + 700.0, SEABED - 0.5, s * 0.5), Vector3(1400.0, 1.0, s + 1600.0))
+	var pit := DiveSite.PIT  # Derin Mavi'nin çukuru: tabanı DiveSite kurar, çevresi dört levha
+	for r: Rect2 in [Rect2(SEA_X, -800.0, pit.position.x - SEA_X, s + 1600.0), Rect2(pit.end.x, -800.0, SEA_X + 1400.0 - pit.end.x, s + 1600.0),
+			Rect2(pit.position.x, -800.0, pit.size.x, pit.position.y + 800.0), Rect2(pit.position.x, pit.end.y, pit.size.x, s + 800.0 - pit.end.y)]:
+		_col_box(ground, Vector3(r.get_center().x, SEABED - 0.5, r.get_center().y), Vector3(r.size.x, 1.0, r.size.y))
 	# su yüzü: yalnızca kamera çarpar (suyun altına inmesin)
 	var water := StaticBody3D.new()
 	water.collision_layer = WATER_LAYER
@@ -601,6 +606,7 @@ func _make_sea() -> void:
 	pm.material = _water_mat
 	w.mesh = pm
 	w.position = Vector3((SEA_X + COAST_X) * 0.5, -0.02, s * 0.5)
+	w.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF  # güneş dalgıca ulaşsın
 	add_child(w)
 	map_water.append(Rect2(SEA_X, -800.0, COAST_X - SEA_X, s + 1600.0))
 	var body := _body()

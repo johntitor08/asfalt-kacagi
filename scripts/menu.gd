@@ -13,6 +13,7 @@ const KEYS := [
 	["Yumruk", "Q ya da silah tuşu: silahı bırak|Sol tık: yumruk, art arda üçüncüsü tekme|Sağ tık: gard al"],
 	["Motosiklet", "Shift: ön tekeri kaldır|Boşluk: el freni"],
 	["Helikopter", "Boşluk: tırman|Shift: alçal|F: havada paraşütle atla"],
+	["Dalış", "E: yüzerken dal|W S A D: baktığın yöne yüz|Boşluk / C: yüksel, alçal|Shift: hızlı yüz|Sol tık: zıpkın at"],
 	["Deniz uçağı", "W S: gazı artır, kes|Boşluk: havalan, tırman|Shift: alçal|E: posta çuvalını at"],
 	["Her zaman", "M: harita|T: basılı tut, zaman hızlansın|G: meslek işini al ya da bırak|- +: müzik sesi|Backspace: görevi iptal et|Esc: menü"],
 ]
@@ -455,7 +456,7 @@ func _achievements() -> void:
 func stats_text() -> String:
 	var s := game.stats
 	var tur: Array = s.get("gorev_tur", [0, 0, 0, 0])
-	return "İSTATİSTİKLER\n\nOynama süresi: %s\nHikâye: %s\nTamamlanan görev: %d\n    kurye %d · hırsızlık %d · soygun %d · zamana karşı %d\nGörevlerden kazanç: %s\nTaksi seferi: %d   ·   taksiden kazanç: %s\nSokak yarışı: %d   ·   birincilik: %d   ·   kazanç: %s\nİşletme: %d/%d   ·   saatlik gelir: %s   ·   toplam: %s\nİhraç edilen araç: %d   ·   kazanç: %s\nBugünün ihracat listesi: %s\nKayıp kaset: %d/%d   ·   modifiyeye harcanan: %s\nPara nakil: %d soygun, %s   ·   kanunsuz: seviye %d, %s\nİtfaiye: %d yangın söndürüldü, en büyüğü %d   ·   kazanç: %s\nBüyük soygun: %d vurgun (%d temiz), en büyüğü %s   ·   kazanç: %s\nHavaray: %d yolculuk   ·   makinist: %d durak (%d tam çizgide), %d tur, %s\nDrift rekoru: %s puan   ·   driftten kazanç: %s\nMotosiklet: rekor %s puan   ·   makas: %d   ·   en uzun tek teker: %.1f sn   ·   kazanç: %s\nAtlama rampası: %d/%d   ·   en uzun atlayış: %d m\nKapkaç: %d çanta sahibine, %d kendine   ·   kazanç: %s\nYumruk dövüşü: %d nakavt   ·   kulüp: %d/%d rakip, %s   ·   araba sörfü: en uzun %d m\nHurda Arenası: %d/%d lig   ·   %d galibiyet, %d hurda   ·   kazanç: %s\nHız kamerası: %d/%d   ·   en yüksek ölçüm: %d km/sa\nÖdül avı: %d kaçak   ·   kazanç: %s   ·   günlük görev: %d\nKaçakçılık: %d teslim, %s   ·   aşılan barikat: %d   ·   albüm: %d/%d\nSokak dostları: %d/%d   ·   sevilen hayvan: %d   ·   bardak oyunu: %s\nEv hayatı: %s   ·   maaş: %s   ·   gerçekleşen istek: %d\nDeniz: %d balık (en ağırı %.1f kg, %d/%d tür), %s   ·   %d kurtarma, %d tur, %s\nHava: %d ambulans, %d tur (en iyi %s), %d paraşüt, %d posta   ·   kazanç: %s\nKeşif: %d/%d yer   ·   kadim eser: %d/%d   ·   feribot: %d\nCanavarlar: %d zombi, %d ejderha   ·   sürü: %d dalga   ·   hazine: %d/3   ·   %s\nÇalınan araç: %d   ·   sürülen türler: %d/%d   ·   yol: %.1f km\nPolis helikopteri: %d kez atlatıldı, %d kez düşürüldü\nYakalanma: %d   ·   hastanelik: %d   ·   hurdaya dönen araç: %d" % [
+	return "İSTATİSTİKLER\n\nOynama süresi: %s\nHikâye: %s\nTamamlanan görev: %d\n    kurye %d · hırsızlık %d · soygun %d · zamana karşı %d\nGörevlerden kazanç: %s\nTaksi seferi: %d   ·   taksiden kazanç: %s\nSokak yarışı: %d   ·   birincilik: %d   ·   kazanç: %s\nİşletme: %d/%d   ·   saatlik gelir: %s   ·   toplam: %s\nİhraç edilen araç: %d   ·   kazanç: %s\nBugünün ihracat listesi: %s\nKayıp kaset: %d/%d   ·   modifiyeye harcanan: %s\nPara nakil: %d soygun, %s   ·   kanunsuz: seviye %d, %s\nİtfaiye: %d yangın söndürüldü, en büyüğü %d   ·   kazanç: %s\nBüyük soygun: %d vurgun (%d temiz), en büyüğü %s   ·   kazanç: %s\nHavaray: %d yolculuk   ·   makinist: %d durak (%d tam çizgide), %d tur, %s\nDrift rekoru: %s puan   ·   driftten kazanç: %s\nMotosiklet: rekor %s puan   ·   makas: %d   ·   en uzun tek teker: %.1f sn   ·   kazanç: %s\nAtlama rampası: %d/%d   ·   en uzun atlayış: %d m\nKapkaç: %d çanta sahibine, %d kendine   ·   kazanç: %s\nYumruk dövüşü: %d nakavt   ·   kulüp: %d/%d rakip, %s   ·   araba sörfü: en uzun %d m\nHurda Arenası: %d/%d lig   ·   %d galibiyet, %d hurda   ·   kazanç: %s\nHız kamerası: %d/%d   ·   en yüksek ölçüm: %d km/sa\nÖdül avı: %d kaçak   ·   kazanç: %s   ·   günlük görev: %d\nKaçakçılık: %d teslim, %s   ·   aşılan barikat: %d   ·   albüm: %d/%d\nSokak dostları: %d/%d   ·   sevilen hayvan: %d   ·   bardak oyunu: %s\nEv hayatı: %s   ·   maaş: %s   ·   gerçekleşen istek: %d\nDeniz: %d balık (en ağırı %.1f kg, %d/%d tür), %s   ·   %d kurtarma, %d tur, %s\nDalış: %d dalış (en derin %.0f m), %d inci, %d/%d amfora   ·   kazanç: %s\nHava: %d ambulans, %d tur (en iyi %s), %d paraşüt, %d posta   ·   kazanç: %s\nKeşif: %d/%d yer   ·   kadim eser: %d/%d   ·   feribot: %d\nCanavarlar: %d zombi, %d ejderha   ·   sürü: %d dalga   ·   hazine: %d/3   ·   %s\nÇalınan araç: %d   ·   sürülen türler: %d/%d   ·   yol: %.1f km\nPolis helikopteri: %d kez atlatıldı, %d kez düşürüldü\nYakalanma: %d   ·   hastanelik: %d   ·   hurdaya dönen araç: %d" % [
 		SaveSystem.fmt_time(game.play_time), game.story.menu_text(), int(s.gorev), int(tur[0]), int(tur[1]), int(tur[2]), int(tur[3]),
 		Economy.fmt(int(s.kazanc)), int(s.get("taksi", 0)), Economy.fmt(int(s.get("taksi_kazanc", 0))), int(s.get("yaris", 0)), int(s.get("yaris_birinci", 0)), Economy.fmt(int(s.get("yaris_kazanc", 0))),
 		game.business.owned_count(), Business.LIST.size(), Economy.fmt(game.business.hourly_total(game.daynight.hours)), Economy.fmt(int(s.get("isletme_kazanc", 0))),
@@ -475,6 +476,7 @@ func stats_text() -> String:
 		game.street.friends.size(), StreetLife.FRIENDS.size(), int(s.get("hayvan_sev", 0)), Economy.fmt(int(s.get("bardak_kazanc", 0))),
 		game.life.job_title() if game.life.job != "" else "işsiz", Economy.fmt(int(s.get("maas", 0))), game.life.wishes_done,
 		int(s.get("balik", 0)), float(s.get("balik_rekor", 0.0)), game.sea.fishing.seen.size(), SeaFishing.SPECIES.size(), Economy.fmt(int(s.get("balik_kazanc", 0))), int(s.get("deniz_kurtarma", 0)), int(s.get("deniz_tur", 0)), Economy.fmt(int(s.get("deniz_kazanc", 0))),
+		int(s.get("dalis", 0)), float(s.get("dalis_derin", 0.0)), int(s.get("inci", 0)), game.sea.dive.found.size(), Dive.AMPHORAS.size(), Economy.fmt(int(s.get("dalis_kazanc", 0))),
 		int(s.get("hava_ambulans", 0)), int(s.get("hava_tur", 0)), SeaRace.fmt(game.air.tour.best) if game.air.tour.best > 0.0 else "-", int(s.get("parasut", 0)), int(s.get("posta", 0)), Economy.fmt(int(s.get("hava_kazanc", 0))),
 		game.poyraz.explore.found.size(), game.poyraz.explore.places.size(), game.poyraz.explore.relics.size(), Explore.RELICS.size(), int(s.get("feribot", 0)),
 		int(s.get("zombi", 0)), int(s.get("ejderha", 0)), int(s.get("suru_rekor", 0)), int(s.get("hazine", 0)), Economy.fmt(int(s.get("canavar_kazanc", 0))),
@@ -726,19 +728,64 @@ class Figures extends Control:
 
 
 ## Tam ekran tablo: üç sütunda başlık ve açıklama (istatistik, başarım) ya da tuş listeleri (kontroller).
+## Pencereye sığmayan liste tekerlekle, yukarı/aşağı tuşlarıyla kaydırılır.
 class Sheet extends Control:
 	var _items: Array = []   # [başlık, yazı, parlak?]
 	var _keys: Array = []
+	var over := 0.0          # sığmayan yükseklik (0: hepsi görünüyor)
+	var top := 0.0           # kaydırma
+	var _want := 0.0
+
+	func _init() -> void:
+		clip_contents = true
 
 	func set_items(v: Array) -> void:
 		_items = v
 		_keys = []
-		queue_redraw()
+		_rewind()
 
 	func set_keys(v: Array) -> void:
 		_items = []
 		_keys = v
+		_rewind()
+
+	func _rewind() -> void:
+		over = 0.0
+		top = 0.0
+		_want = 0.0
 		queue_redraw()
+
+	func scroll_by(px: float) -> void:
+		_want = clampf(_want + px, 0.0, over)
+
+	func _process(delta: float) -> void:
+		_want = minf(_want, over)
+		if not is_equal_approx(top, _want):
+			top = _want if absf(top - _want) < 0.5 else lerpf(top, _want, 1.0 - exp(-delta * 18.0))
+			queue_redraw()
+
+	func _input(e: InputEvent) -> void:
+		if over <= 0.0 or not is_visible_in_tree():
+			return
+		var d := 0.0
+		if e is InputEventMouseButton and e.is_pressed():
+			var b := (e as InputEventMouseButton).button_index
+			d = 1.0 if b == MOUSE_BUTTON_WHEEL_DOWN else (-1.0 if b == MOUSE_BUTTON_WHEEL_UP else 0.0)
+		elif e.is_action_pressed("ui_down", true):
+			d = 1.0
+		elif e.is_action_pressed("ui_up", true):
+			d = -1.0
+		if d != 0.0:
+			scroll_by(d * 92.0)
+			get_viewport().set_input_as_handled()
+
+	func _bar(tall: float) -> void:
+		over = maxf(tall - size.y, 0.0)
+		if over <= 0.0:
+			return
+		var h := size.y * size.y / tall
+		draw_rect(Rect2(size.x - 6.0, 0, 4, size.y), Color(Ui.BOYA, 0.12))
+		draw_rect(Rect2(size.x - 6.0, minf(top, over) / over * (size.y - h), 4, h), Ui.SARI)
 
 	func _draw() -> void:
 		var cols := 3 if size.x > 1150.0 else 2
@@ -749,10 +796,15 @@ class Sheet extends Control:
 		if _items.is_empty():
 			return
 		var rows := ceili(float(_items.size()) / cols)
-		var rh := minf(size.y / rows, 58.0)
+		var rh := clampf(size.y / rows, 47.0, 58.0)
+		_bar(rows * rh)
 		for i in _items.size():
 			var it: Array = _items[i]
 			var at := Vector2(floorf(float(i) / rows) * cw, (i % rows) * rh)
+			if over > 0.0:         # kaydırılırken soldan sağa okunur
+				at = Vector2((i % cols) * cw, floorf(float(i) / cols) * rh - top)
+				if at.y < -rh or at.y > size.y:
+					continue
 			var on: bool = it[2]
 			Ui.draw(self, Ui.DAR, at + Vector2(0, 20), it[0], 21, Ui.SARI if on else Color(Ui.BOYA, 0.62), 0)
 			var fs := 18
@@ -767,7 +819,7 @@ class Sheet extends Control:
 		y.fill(0.0)
 		for g: Array in _keys:
 			x = y.find(y.min())
-			var at := Vector2(x * cw, y[x])
+			var at := Vector2(x * cw, y[x] - top)
 			Ui.draw(self, Ui.DAR, at + Vector2(0, 26), String(g[0]), 32, Ui.SARI, 0)
 			at.y += 40.0
 			for line in String(g[1]).split("|"):
@@ -779,7 +831,8 @@ class Sheet extends Control:
 				draw_string(Ui.DAR, at + Vector2((kw - Ui.text_w(Ui.DAR, key, 18)) * 0.5, 20.5), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Ui.ASFALT)
 				Ui.draw(self, Ui.METIN, at + Vector2(maxf(kw + 12.0, 104.0), 21.0), line.substr(i + 2), 20, Color(Ui.BOYA, 0.92), 0)
 				at.y += 32.0
-			y[x] = at.y + 22.0
+			y[x] = at.y + top + 22.0
+		_bar(y.max() - 22.0)
 
 
 # ---------------------------------------------------------------- girdi

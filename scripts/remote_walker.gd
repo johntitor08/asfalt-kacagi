@@ -5,6 +5,7 @@ extends Humanoid
 
 var look: HumanModel
 var chute: Parachute
+var _was_deep := false
 
 
 func _ready() -> void:
@@ -45,8 +46,16 @@ func apply_net(s: Dictionary, delta: float) -> void:
 		set_weapon(int(s.weapon))
 	_visual.rotation.y = lerp_angle(_visual.rotation.y, (s.rot as Quaternion).get_euler().y, 1.0 - exp(-delta * 14.0))
 	var cling := "top" if flags & NetState.TOP else ("back" if flags & NetState.BACK else "")
-	_visual.cling_pose(cling, Vector2.ZERO, vel.length())
-	animate(delta, 0.0 if down or hung or cling != "" else Vector2(vel.x, vel.z).length())
+	var deep := global_position.y < OnFoot.SWIM_Y - 0.4 and BoatRig.is_water(global_position)  # dalıyor
+	_visual.cling_pose("dive" if deep else cling, Vector2.ZERO, vel.length(), 0.0 if deep else 0.6)
+	if deep:
+		_visual.rotation.x = lerp_angle(_visual.rotation.x, -1.4 if vel.length() > 0.6 else -0.45, 1.0 - exp(-delta * 4.0))
+		_visual.position = OnFoot.HEART - _visual.basis * OnFoot.HEART
+	elif _was_deep:
+		_visual.rotation.x = 0.0
+		_visual.position = Vector3.ZERO
+	_was_deep = deep
+	animate(delta, 0.0 if down or hung or cling != "" or deep else Vector2(vel.x, vel.z).length())
 
 
 func _on_step(speed: float) -> void:

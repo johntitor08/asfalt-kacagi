@@ -2,7 +2,7 @@ class_name Sea
 extends Node3D
 ## Deniz: Marina'daki tekneler, balık hali ve tekne onarımı, yüzen kasalar, adadaki gömü, denizin sınırları,
 ## suya düşen araçlar. Alt sistemler: SeaRace (deniz turu), SeaFishing (balık tutma), SeaRescue (yardım
-## çağrıları), SeaPatrol (aranırken gelen sahil polisi). Sabit yapılar Marina'dadır, tekne fiziği BoatRig'de.
+## çağrıları), SeaPatrol (aranırken gelen sahil polisi), Dive (Derin Mavi'de dalış). Sabit yapılar Marina'dadır, tekne fiziği BoatRig'de.
 
 const COLOR := Color(0.3, 0.8, 1.0)
 const CRATE_COLOR := Color(0.95, 0.72, 0.3)
@@ -24,6 +24,7 @@ const MOORINGS := [
 	["motorboat", Vector3(1800.0 - 62.0 - 10.0 - City.SEA_X, 0, 110.0 + 3.2 - Marina.Z), Vector3(-1, 0, 0), Color(0.15, 0.15, 0.17)],
 	["motorboat", Vector3(1480.0 - 32.0 - 10.0 - City.SEA_X, 0, 1080.0 + 3.2 - Marina.Z), Vector3(-1, 0, 0), Color(0.15, 0.4, 0.75)],
 	["motorboat", Vector3(1830.0 - 52.0 - 10.0 - City.SEA_X, 0, 1010.0 + 3.2 - Marina.Z), Vector3(-1, 0, 0), Color(0.5, 0.25, 0.6)],
+	["motorboat", Vector3(DiveSite.BOAT.x - City.SEA_X, 0, DiveSite.BOAT.z - Marina.Z), Vector3(-1, 0, 0), Color(0.95, 0.78, 0.12)],
 ]
 const NEAR := 300.0
 const FAR := 380.0
@@ -43,6 +44,7 @@ var race: SeaRace
 var fishing: SeaFishing
 var rescue: SeaRescue
 var patrol: SeaPatrol
+var dive: Dive
 var boats: Array = []          # bağlama yeri başına Vehicle ya da null
 var crates: Array = []         # {node, sealed, phase}
 var prompt := ""
@@ -79,7 +81,9 @@ func _ready() -> void:
 	fishing = SeaFishing.new()
 	rescue = SeaRescue.new()
 	patrol = SeaPatrol.new()
-	for s: Node in [race, fishing, rescue, patrol]:
+	dive = Dive.new()
+	dive.enabled = enabled
+	for s: Node in [race, fishing, rescue, patrol, dive]:
 		s.set("game", game)
 		s.set("sea", self)
 		add_child(s)
@@ -471,7 +475,7 @@ func open_chest() -> void:
 # ---------------------------------------------------------------- kayıt, harita
 
 func get_state() -> Dictionary:
-	return {"ambar": fishing.hold.duplicate(true), "gomu": chest_state, "tur": race.best, "tanitim": _told, "cins": fishing.seen.duplicate()}
+	return {"ambar": fishing.hold.duplicate(true), "gomu": chest_state, "tur": race.best, "tanitim": _told, "cins": fishing.seen.duplicate(), "dalis": dive.get_state()}
 
 
 func set_state(d: Dictionary) -> void:
@@ -480,6 +484,7 @@ func set_state(d: Dictionary) -> void:
 	chest_state = clampi(int(d.get("gomu", 0)), 0, 2)
 	race.best = float(d.get("tur", 0.0))
 	_told = bool(d.get("tanitim", false))
+	dive.set_state(d.get("dalis", {}))
 	_show_chest()
 
 
@@ -490,6 +495,7 @@ func reset() -> void:
 	fishing.cancel("")
 	fishing.reset()
 	patrol.clear()
+	dive.reset()
 	for c: Dictionary in crates:
 		(c.node as Node3D).queue_free()
 	crates.clear()
@@ -527,4 +533,6 @@ func blips() -> Array:
 		out.append_array(fishing.blips())
 		out.append_array(race.blips())
 	out.append_array(rescue.blips())
+	if sailing:
+		out.append_array(dive.blips())
 	return out

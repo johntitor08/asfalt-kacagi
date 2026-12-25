@@ -25,6 +25,26 @@ func _wait(t: float) -> void:
 	await get_tree().create_timer(t, true).timeout
 
 
+## Uzun sayfalar: satırlar üst üste binmez, sığmayan kısım tekerlekle kaydırılır.
+func _sheet_test() -> void:
+	for page: String in ["kontroller", "basarim", "istatistik"]:
+		game.menu._open(page)
+		var sh: GameMenu.Sheet = game.menu._sheet
+		await _wait(0.1)
+		if DisplayServer.get_name() == "headless":
+			sh.over = 300.0  # penceresizken çizim yok, ölçülmez
+		if sh.over > 0.0:
+			var ev := InputEventMouseButton.new()
+			ev.button_index = MOUSE_BUTTON_WHEEL_DOWN
+			ev.pressed = true
+			Input.parse_input_event(ev)
+			await _wait(0.4)
+			_check(sh.top > 40.0, "%s sayfasi tekerlekle kayiyor (%.0f / %.0f)" % [page, sh.top, sh.over])
+		game.menu.back()
+		await _wait(0.1)
+		_check(sh.top == 0.0 and sh.over == 0.0, "%s kapaninca basa sardi" % page)
+
+
 func _shot(name: String) -> void:
 	if not shot_mode:
 		return
@@ -193,6 +213,15 @@ func _run() -> void:
 	print("[mtest] duraklatma: ", _buttons())
 	_check(_buttons().has("Kaydet") and _buttons().has("Ana menü"), "duraklatmada kaydet ve ana menu var")
 	await _shot("duraklatma")
+	await _sheet_test()
+	if shot_mode:
+		for page: String in ["kontroller", "basarim", "istatistik"]:
+			game.menu._open(page)
+			await _shot(page)
+			game.menu._sheet.scroll_by(9999.0)
+			await _wait(0.6)
+			await _shot(page + "_alt")
+			game.menu.back()
 	game.menu._open("save")
 	await _wait(0.2)
 	print("[mtest] kaydet ekrani: ", _buttons())

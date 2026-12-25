@@ -12,6 +12,8 @@ const LIST := [
 	["yaris5", "Asfalt ustası", "5 sokak yarışını birinci bitir", "yaris_birinci", 5],
 	["km100", "Yolların sahibi", "100 km yol yap", "km", 100],
 	["kacis5", "Kaypak", "Polisi 5 kez atlat", "kacis", 5],
+	["amfora", "Derinlerin sesi", "Derin Mavi'deki 8 amforayı çıkar", "amfora", 8],
+	["inci", "İnci avcısı", "15 inci topla", "inci", 15],
 	["heli", "Gökyüzünden kaçış", "Polis helikopterini atlat", "heli_atlatma", 1],
 	["barikat", "Barikat tanımaz", "3 polis barikatını aş", "barikat_gecis", 3],
 	["zengin", "Para para para", "Cebinde $50.000 olsun", "@para", 50000],

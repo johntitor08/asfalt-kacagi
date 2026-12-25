@@ -382,6 +382,7 @@ func _build() -> void:
 	_sea_sounds(r)
 	_monster_sounds(r)
 	_plane_sound()
+	_dive_sounds(r)
 
 
 ## Helikopter döngüsü (4 sn): pervane vuruşları, türbin vınlaması ve hava uğultusu.
@@ -461,6 +462,37 @@ func _street_sounds(r: RandomNumberGenerator) -> void:
 	for i in slide.size():
 		slide[i] *= sin(PI * float(i) / slide.size())
 	_add("cup", slide, 0.35)
+
+
+## Dalış: kabarcık, solunum aygıtı, zıpkın, köpekbalığının uyarısı ve ısırığı.
+func _dive_sounds(r: RandomNumberGenerator) -> void:
+	for k in 2:
+		var b := Synth.make(1.3)
+		for n in 16:
+			var f := r.randf_range(240.0, 760.0)
+			Synth.mix(b, Synth.sine(f, r.randf_range(0.05, 0.12), 26.0, 0.9), int(pow(r.randf(), 1.4) * 1.05 * Synth.SR), r.randf_range(0.2, 0.7), false)
+		_add("bubble", b, 0.55)
+	var g := Synth.noise(r, 1.15, 0.8)
+	Synth.highpass(g, 700.0)
+	Synth.lowpass(g, 3600.0)
+	for i in g.size():
+		var u := float(i) / g.size()
+		g[i] *= pow(sin(PI * pow(u, 0.7)), 1.5) * (0.85 + 0.15 * sin(u * 210.0))
+	_add("regulator", g, 0.4)
+	var h := Synth.noise(r, 0.5, 0.6, 9.0)
+	Synth.lowpass(h, 2400.0)
+	Synth.mix(h, Synth.sine(190.0, 0.22, 20.0, -0.6), 0, 1.0, false)
+	_add("harpoon", h, 0.7)
+	var s := Synth.make(1.7)
+	for n: Array in [[0.0, 41.2], [0.42, 43.7], [0.84, 41.2], [1.12, 43.7]]:
+		Synth.mix(s, Synth.saw(n[1], 0.5, 260.0, 0.3, 4.5), int(float(n[0]) * Synth.SR), 0.9, false)
+		Synth.mix(s, Synth.sine(float(n[1]) * 2.0, 0.45, 6.0), int(float(n[0]) * Synth.SR), 0.6, false)
+	_add("shark", s, 0.8)
+	var c := Synth.noise(r, 0.4, 0.5, 14.0)
+	Synth.lowpass(c, 1500.0)
+	Synth.mix(c, Synth.sine(75.0, 0.3, 12.0, -0.4), 0, 1.2, false)
+	Synth.mix(c, Synth.noise(r, 0.06, 0.2, 50.0), int(0.07 * Synth.SR), 0.8, false)
+	_add("chomp", c, 0.85)
 
 
 ## Deniz: suya düşme, kulaç, makara ve balığın vurması.

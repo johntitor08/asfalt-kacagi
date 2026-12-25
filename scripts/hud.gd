@@ -888,7 +888,11 @@ func show_district() -> void:
 func _update_weapon() -> void:
 	var playing := is_instance_valid(target) and not get_tree().paused
 	var a := arsenal
-	if a.armed():
+	var harpoon := OnFoot.under(game.walker) and game.sea.dive.gear > 0
+	if harpoon:
+		_weapon.text = "ZIPKIN" if game.sea.dive.loaded() else "ZIPKIN   KURULUYOR..."
+		_weapon.tint = Ui.BOYA
+	elif a.armed():
 		var w: Dictionary = Arsenal.W[a.current]
 		var t := "%s%s   %d | %d" % [w.name, game.poyraz.smith.tag(a.current) if game else "", a.mag[a.current], a.reserve[a.current]]
 		if a.reloading > 0.0:
@@ -902,7 +906,7 @@ func _update_weapon() -> void:
 	else:
 		_weapon.text = "YUMRUK" if is_instance_valid(game.walker) else ""
 		_weapon.tint = Ui.BOYA
-	_cross.visible = playing and a.can_fire_here() and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	_cross.visible = playing and (a.can_fire_here() or harpoon) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	_cross.spread = 1.0 if is_instance_valid(vehicle) else (0.35 if Input.is_action_pressed("aim") else 0.7)
 	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.heist.open or game.derby.open or game.street.playing()))
 	_shop.compact = game != null and game.heist.open  # soygun panosu uzundur

@@ -426,6 +426,7 @@ var _cl_k := 0.0
 var _cl_acc := Vector2.ZERO
 var _cl_speed := 0.0
 var _cl_low := 0.0
+var _kick := 0.0
 
 
 ## Giden aracın üstündeki duruş (CarSurf). Kendi modelimiz dışındakilerde dik durur.
@@ -679,6 +680,25 @@ func _pose_rig(dt: float) -> void:
 			er = lerpf(er, 0.42, k)
 			curl_l = lerpf(curl_l, 1.3, k)
 			curl_r = lerpf(curl_r, 1.3, k)
+		elif _cl == "dive":  # dalgıç: bacaklar makas vurur, kollar yanda; zıpkın varsa sağ kol ileride (_cl_low)
+			var s := clampf(_cl_speed / 4.0, 0.0, 1.0)
+			_kick += dt * lerpf(2.2, 7.5, s)
+			var kick := sin(_kick) * lerpf(0.16, 0.42, s)
+			hip_y = lerpf(hip_y, 0.0, k)
+			hips = hips.lerp(Vector3(0.0, kick * 0.12, 0.0), k)
+			chest = chest.lerp(Vector3(0.12 * s, -kick * 0.15, 0.0), k)
+			hd = hd.lerp(Vector3(0.75 * s, 0.0, 0.0), k)
+			leg_lq = leg_lq.lerp(Vector3(kick + 0.06, 0.0, -0.07), k)
+			leg_rq = leg_rq.lerp(Vector3(-kick + 0.06, 0.0, 0.07), k)
+			kl = lerpf(kl, -0.14 - maxf(-sin(_kick - 0.7), 0.0) * 0.5, k)
+			kr = lerpf(kr, -0.14 - maxf(sin(_kick - 0.7), 0.0) * 0.5, k)
+			fl = lerpf(fl, -1.05 + kick * 0.5, k)
+			fr = lerpf(fr, -1.05 - kick * 0.5, k)
+			al = al.lerp(Vector3(-0.18 + 0.1 * sin(_clock * 0.9), 0.0, -0.3 - 0.3 * (1.0 - s)), k)
+			el = lerpf(el, 0.3, k)
+			ar = ar.lerp(Vector3(2.35, 0.0, 0.12) if _cl_low > 0.5 else Vector3(-0.18 - 0.1 * sin(_clock * 0.9), 0.0, 0.3 + 0.3 * (1.0 - s)), k)
+			er = lerpf(er, 0.25, k)
+			curl_r = lerpf(curl_r, 1.3 * _cl_low, k)
 		else:
 			var c := smoothstep(2.0, 14.0, _cl_speed) * k * (1.0 - amp * 0.6)
 			var sway := sin(_clock * 2.3) * 0.05
@@ -847,6 +867,11 @@ func _build_kenney() -> void:
 
 func is_kenney() -> bool:
 	return _kn != null
+
+
+## i numaralı eklem (BONES sırasıyla; iskeletli model değilse null). Takılan eşyalar buna asılır.
+func joint(i: int) -> Node3D:
+	return _pv[i] if i < _pv.size() else null
 
 
 ## Kendi iskeletli modelimiz mi?
