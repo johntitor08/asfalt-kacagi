@@ -222,7 +222,7 @@ func _apply_globals() -> void:
 
 func _update_rain_fx() -> void:
 	var cam := get_viewport().get_camera_3d()
-	var on := rain > 0.02 and Dive.view < 0.0 and cam != null and cam.global_position.x < Lands.SNOW_X + 20.0  # Karçam'da kar yağar
+	var on := rain > 0.02 and Dive.view < 0.0 and Caves.deep < 0.1 and cam != null and cam.global_position.x < Lands.SNOW_X + 20.0  # Karçam'da kar yağar
 	_rain_fx.emitting = on
 	if not on:
 		return

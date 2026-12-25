@@ -48,6 +48,8 @@ const LIST := [
 	["yumruk", "Demir yumruk", "Yumrukla 10 kişiyi nakavt et", "nakavt", 10],
 	["kulup", "Ringin kralı", "Dövüş kulübünün beş rakibini de yen", "@kulup", 5],
 	["hurda_krali", "Hurda kralı", "Hurda Arenası'nın dört ligini de kazan", "@derbi", 4],
+	["magara", "Mağaracı", "Üç mağaranın da dibindeki sandığı aç", "magara_sandik", 3],
+	["kafadar", "Yol arkadaşı", "Arabana aldığın 5 kişiyi memnun et", "kafadar", 5],
 	["sorf", "Araba sörfçüsü", "Giden bir arabanın üstünde tek seferde 500 m git", "araba_sorf_rekor", 500],
 ]
 const TITLES := [[0, "Acemi"], [3, "Sokak Çocuğu"], [7, "Tanınan Yüz"], [12, "Şehrin Kurdu"], [17, "Efsane"], [21, "Asfalt Kralı"]]

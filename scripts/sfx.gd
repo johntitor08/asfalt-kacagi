@@ -476,6 +476,26 @@ func _street_sounds(r: RandomNumberGenerator) -> void:
 		pee[i] *= smoothstep(0.0, 0.15, t) * tail * (0.62 + 0.2 * sin(t * 21.0) + 0.18 * sin(t * 57.0 + 1.0))
 	Synth.lowpass(pee, 2600.0)
 	_add("pee", pee, 0.3)
+	for k in 2:                            # mağara: yankılı damla
+		var drip := Synth.make(0.9)
+		var tone := Synth.sine(1250.0 + 420.0 * k, 0.12, 30.0, 0.5)
+		for e in 4:
+			Synth.mix(drip, tone, int((0.17 * e) * Synth.SR), pow(0.4, e), false)
+		_add("drip", drip, 0.4)
+	var gem := Synth.make(0.9)             # kristal kırılması
+	for q in 9:
+		Synth.mix(gem, Synth.sine(1500.0 + r.randf() * 3800.0, 0.5, r.randf_range(9.0, 22.0)), int(r.randf() * 0.14 * Synth.SR), 0.5, false)
+	Synth.mix(gem, Synth.noise(r, 0.1, 0.05, 40.0), 0, 0.9, false)
+	_add("crystal", gem, 0.6)
+	var bats := Synth.make(2.2)            # yarasa sürüsü: ciyaklama ve kanat
+	for q in 34:
+		var sq := Synth.sine(3300.0 + r.randf() * 1900.0, 0.05, 40.0, -0.4)
+		var at := r.randf() * 1.8
+		Synth.mix(bats, sq, int(at * Synth.SR), r.randf_range(0.3, 0.8) * (1.0 - at / 2.3), false)
+	for q in 40:
+		var at := r.randf() * 1.95
+		Synth.mix(bats, Synth.noise(r, 0.05, 0.8, 50.0), int(at * Synth.SR), 1.4 * (1.0 - at / 2.3), false)
+	_add("bats", bats, 0.55)
 
 
 ## Dalış: kabarcık, solunum aygıtı, zıpkın, köpekbalığının uyarısı ve ısırığı.

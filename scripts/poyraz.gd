@@ -1,7 +1,7 @@
 class_name Poyraz
 extends Node3D
 ## Poyraz kıtası ve adaların canlı tarafı: feribot, dönme dolap, kaplıca, silah ustası, keşifler ve kadim
-## eserler, Karçam'ın karı. Sabit yapılar Lands ve Isles'tadır; buradaki alt sistemler oyuncuyla konuşur.
+## eserler, mağaralar, Karçam'ın karı. Sabit yapılar Lands ve Isles'tadır; buradaki alt sistemler oyuncuyla konuşur.
 
 const FLAKES := 1500
 
@@ -13,6 +13,7 @@ var spa: Spa
 var smith: Gunsmith
 var explore: Explore
 var ski: Ski
+var caves: Caves
 var prompt := ""
 var held: OnFoot                 # oturtulan (dolap, kaplıca) oyuncu
 var snow: GPUParticles3D
@@ -28,7 +29,8 @@ func _ready() -> void:
 	smith = Gunsmith.new()
 	explore = Explore.new()
 	ski = Ski.new()
-	for s: Node in [ferry, wheel, spa, smith, explore, ski]:
+	caves = Caves.new()
+	for s: Node in [ferry, wheel, spa, smith, explore, ski, caves]:
 		s.set("game", game)
 		s.set("poyraz", self)
 		add_child(s)
@@ -96,8 +98,9 @@ func release(p: Vector3) -> void:
 
 func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
-	var on := cam != null and game.game_state != "home" and cam.global_position.x > Lands.SNOW_X + 20.0
+	var on := cam != null and game.game_state != "home" and Caves.deep < 0.1 and cam.global_position.x > Lands.SNOW_X + 20.0
 	snow.emitting = on
+	snow.visible = Caves.deep < 0.4
 	if not on:
 		return
 	snow.global_position = cam.global_position + Vector3.UP * 9.0
@@ -122,7 +125,7 @@ func _lava(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_lava(delta)
-	var out: Array = [ferry.prompt, wheel.prompt, spa.prompt, smith.prompt, ski.prompt].filter(func(s: String) -> bool: return s != "")
+	var out: Array = [ferry.prompt, wheel.prompt, spa.prompt, smith.prompt, ski.prompt, caves.prompt].filter(func(s: String) -> bool: return s != "")
 	prompt = "   ·   ".join(out)
 
 
@@ -157,7 +160,7 @@ func _make_snow() -> void:
 
 func blips() -> Array:
 	return ferry.blips() + [[wheel.marker.global_position, FerrisWheel.COLOR, 6.0, false], [spa.marker.global_position, Spa.COLOR, 6.0, false],
-		[smith.marker.global_position, Gunsmith.COLOR, 6.0, false]] + explore.blips() + ski.blips()
+		[smith.marker.global_position, Gunsmith.COLOR, 6.0, false]] + explore.blips() + ski.blips() + caves.blips()
 
 
 func reset() -> void:
@@ -170,10 +173,11 @@ func reset() -> void:
 	smith.reset()
 	explore.reset()
 	ski.reset()
+	caves.reset()
 
 
 func get_state() -> Dictionary:
-	return {"silah": smith.levels.duplicate(), "dinc": spa.fresh, "yer": explore.found.duplicate(), "eser": explore.relics.duplicate(), "kayak": ski.get_state()}
+	return {"silah": smith.levels.duplicate(), "dinc": spa.fresh, "yer": explore.found.duplicate(), "eser": explore.relics.duplicate(), "kayak": ski.get_state(), "magara": caves.get_state()}
 
 
 func set_state(d: Dictionary) -> void:
@@ -183,3 +187,4 @@ func set_state(d: Dictionary) -> void:
 	spa.fresh = maxf(float(d.get("dinc", 0.0)), 0.0)
 	explore.set_state(d.get("yer", []), d.get("eser", []))
 	ski.set_state(d.get("kayak", {}))
+	caves.set_state(d.get("magara", {}))

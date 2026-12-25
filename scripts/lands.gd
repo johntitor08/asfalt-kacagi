@@ -60,6 +60,9 @@ static func _out(x: float, z: float, r: Rect2) -> float:
 
 ## Dağların yüksekliği (şehirlerin ve yolun çevresi düz: 0). Kayak merkezinin dağını SkiSite biçimlendirir.
 static func hill_y(x: float, z: float) -> float:
+	var cave := CaveSite.patch_at(x, z)
+	if cave >= 0:
+		return CaveSite.shape(cave, x, z)
 	var h := _hill(x, z)
 	return SkiSite.shape(x, z, h) if SkiSite.BOX.has_point(Vector2(x, z)) else h
 
@@ -123,6 +126,7 @@ static func build(c: City) -> void:
 			_block(c, Vector2i(i, j))
 	_woods(c, deco)
 	c.ski_site = SkiSite.build(c, body)
+	c.cave_site = CaveSite.build(c, body)
 
 	c.pal_wall = City.PASTEL
 	c.pal_roof = City.HOUSE_ROOFS
@@ -269,7 +273,7 @@ static func _terrain(c: City, body: StaticBody3D) -> void:
 		pts.append(row)
 	for i in nx:
 		for j in nz:
-			if SkiSite.covers(i, j):   # pist: ince yüzeyi SkiSite örer
+			if SkiSite.covers(i, j) or CaveSite.covers(i, j):   # pist ve mağara ağızları: ince yüzeyi SkiSite, CaveSite örer
 				continue
 			var q: Array[Vector3] = [pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1]]
 			var top := maxf(maxf(q[0].y, q[1].y), maxf(q[2].y, q[3].y))
@@ -361,11 +365,17 @@ static func _roads(c: City, body: StaticBody3D) -> void:
 	_road(c, Vector3((x0 + x1) * 0.5, 0, z), Vector2(x1 - x0, rw), true)
 	for s: float in [-1.0, 1.0]:  # korkuluk
 		var ln := x1 - x0 - 8.0
-		c._box(Vector3((x0 + x1) * 0.5, 0.62, z + s * 8.4), Vector3(ln, 0.32, 0.12), Color(0.75, 0.77, 0.8), null, 0.0, 0.0)
-		c._col_box(body, Vector3((x0 + x1) * 0.5, 0.6, z + s * 8.4), Vector3(ln, 1.2, 0.3))
+		var gap := CaveSite.mouth(0).x                 # kuzeyde Damla Mağarası'nın patikasına açıklık
+		var parts := [[x0 + 4.0, x1 - 4.0]] if s > 0.0 else [[x0 + 4.0, gap - 6.0], [gap + 6.0, x1 - 4.0]]
+		for r: Array in parts:
+			var mid := (float(r[0]) + float(r[1])) * 0.5
+			ln = float(r[1]) - float(r[0])
+			c._box(Vector3(mid, 0.62, z + s * 8.4), Vector3(ln, 0.32, 0.12), Color(0.75, 0.77, 0.8), null, 0.0, 0.0)
+			c._col_box(body, Vector3(mid, 0.6, z + s * 8.4), Vector3(ln, 1.2, 0.3))
 		var x := x0 + 5.0
 		while x < x1 - 4.0:
-			c._box(Vector3(x, 0.4, z + s * 8.55), Vector3(0.14, 0.8, 0.14), Color(0.5, 0.52, 0.55), null, 0.0, 300.0)
+			if s > 0.0 or absf(x - gap) > 5.9:
+				c._box(Vector3(x, 0.4, z + s * 8.55), Vector3(0.14, 0.8, 0.14), Color(0.5, 0.52, 0.55), null, 0.0, 300.0)
 			x += 7.0
 		for k in 6:  # yol lambaları
 			var p := Vector3(x0 + 45.0 + k * 90.0 + (0.0 if s > 0.0 else 45.0), 0.0, z + s * 9.6)
@@ -608,6 +618,8 @@ static func _woods(c: City, r: RandomNumberGenerator) -> void:
 			continue
 		var near := _out(p.x, p.z, Rect2(38 * B, 5 * B, 13 * B, 3 * B))
 		if r.randf() < clampf(near / 420.0, 0.0, 0.85):
+			continue
+		if CaveSite.patch_at(p.x, p.z) >= 0 and CaveSite.local(CaveSite.patch_at(p.x, p.z), p.x, p.z).abs().y < 16.0:  # mağaranın önü açık
 			continue
 		if SkiSite.BOX.has_point(Vector2(p.x, p.z)) and SkiSite.off(p.x, p.z) < 75.0:  # pistin ağaçlarını SkiSite diker
 			continue

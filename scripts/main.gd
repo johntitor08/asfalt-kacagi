@@ -589,6 +589,11 @@ func _ready() -> void:
 		kft.set("game", self)
 		kft.set("shot_mode", args.has("--kafadar-shot"))
 		add_child(kft)
+	if args.has("--magara-test") or args.has("--magara-shot"):
+		var mgt: Node = load("res://scripts/caves_test.gd").new()
+		mgt.set("game", self)
+		mgt.set("shot_mode", args.has("--magara-shot"))
+		add_child(mgt)
 	if args.has("--derbi-test") or args.has("--derbi-shot"):
 		var dbt: Node = load("res://scripts/derby_test.gd").new()
 		dbt.set("game", self)
@@ -1406,7 +1411,7 @@ func _default_stats() -> Dictionary:
 		"yakalanma": 0, "yaralanma": 0, "hurda": 0, "km": 0.0, "araclar": [], "taksi": 0, "taksi_kazanc": 0,
 		"yaris": 0, "yaris_birinci": 0, "yaris_kazanc": 0, "isletme_kazanc": 0, "ihracat": 0, "ihracat_kazanc": 0,
 		"modifiye_harcama": 0, "nakil_soygun": 0, "nakil_kazanc": 0, "kanunsuz_seviye": 0, "kanunsuz_kazanc": 0,
-		"drift_rekor": 0, "drift_kazanc": 0, "araba_sorf": 0.0, "araba_sorf_rekor": 0, "nakavt": 0, "hakaret": 0, "kafadar": 0, "kafadar_kazanc": 0, "kulup_galibiyet": 0, "kulup_kazanc": 0, "derbi": 0, "derbi_galibiyet": 0, "derbi_hurda": 0, "derbi_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
+		"drift_rekor": 0, "drift_kazanc": 0, "araba_sorf": 0.0, "araba_sorf_rekor": 0, "nakavt": 0, "hakaret": 0, "kristal": 0, "magara_sandik": 0, "magara_kazanc": 0, "kafadar": 0, "kafadar_kazanc": 0, "kulup_galibiyet": 0, "kulup_kazanc": 0, "derbi": 0, "derbi_galibiyet": 0, "derbi_hurda": 0, "derbi_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
 		"drift_puan": 0, "rampa_atlayis": 0, "kamera_gecis": 0, "kamera_rekor": 0, "kacis": 0, "odul_avi": 0, "odul_kazanc": 0,
 		"buyuk_soygun": 0, "buyuk_soygun_kazanc": 0, "buyuk_soygun_rekor": 0, "temiz_soygun": 0, "kule_soygun": 0, "bayiltilan": 0,
 		"hayvan_sev": 0, "bardak_kazanc": 0, "sokak_alis": 0,
@@ -1723,6 +1728,8 @@ func apply_state(d: Dictionary) -> void:
 		var pos: Vector3 = d.get("yaya_konum", _start_transform().origin)
 		if SkiSite.covers_point(pos):   # kayak pistinde kaydedildiyse yamaçta, telesiyejdeyse altında başlar
 			pos.y = clampf(pos.y, Lands.hill_y(pos.x, pos.z), Lands.hill_y(pos.x, pos.z) + 1.2)
+		elif int(CaveSite.locate(pos)[0]) >= 0:   # mağarada kaydedildiyse olduğu yerde başlar
+			pass
 		elif not Sea.inside(pos):  # iskelede, adada ya da yüzerken kaydedildiyse olduğu yerde başlar
 			pos = city.safe_point(pos, true)
 		_spawn_walker(pos + Vector3.UP * 0.2, _walker_health)
