@@ -23,6 +23,8 @@ const LEAGUES := [
 	["Hurdacılar Ligi", 2800, 5, ["pickup", "sport", "sedan", "van"], 9.0, 0.95, true],
 	["Buldozer'e Karşı", 5000, 5, ["pickup", "van", "sport", "sedan"], 9.0, 0.95, true],
 ]
+## Koçbaşının yüksekliği ve dikey ölçeği: burun tampon hizasında kalsın, kaputun üstüne çıkmasın.
+const RAM_FIT := {"sport": Vector2(-0.4, 0.8), "pickup": Vector2(-0.26, 1.0), "truck": Vector2(-0.12, 1.15), "itfaiye": Vector2(-0.12, 1.15)}
 const NAMES := ["Kaporta Kemal", "Tampon Tahsin", "Egzoz Emine", "Krikocu Kadir", "Paslı Perihan", "Şanzıman Şaban", "Debriyaj Dilek", "Cıvata Cemal"]
 const PAINTS := [Color(0.72, 0.14, 0.1), Color(0.14, 0.3, 0.6), Color(0.88, 0.68, 0.12), Color(0.2, 0.45, 0.24), Color(0.8, 0.78, 0.72), Color(0.45, 0.2, 0.5), Color(0.16, 0.17, 0.2)]
 const CARS := ["sedan", "pickup", "sport"]     # arenanın verdiği araçlar
@@ -348,8 +350,9 @@ func _arm(v: Vehicle) -> void:
 	var ram := ArenaSite.spawn("koc")
 	ram.name = "Koc"
 	var c: Vector4 = v.spec.col
-	ram.scale.x = float(v.spec.wid) / 2.05
-	ram.position = Vector3(0, -0.12 if not Vehicle.BIG_TYPES.has(v.type) else 0.0, -c.z * 0.5 - 0.02)
+	var fit: Vector2 = RAM_FIT.get(v.type, Vector2(-0.31, 1.0))
+	ram.scale = Vector3(float(v.spec.wid) / 2.05, fit.y, 1.0)
+	ram.position = Vector3(0, fit.x, -c.z * 0.5 - 0.02)
 	v.add_child(ram)
 	v.crashed.connect(_on_crash.bind(v))
 

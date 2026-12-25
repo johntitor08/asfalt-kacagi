@@ -88,6 +88,10 @@ func _run() -> void:
 	game.wanted.process_mode = Node.PROCESS_MODE_DISABLED
 	game.hud.visible = false
 	game.daynight.rate = 0.0
+	if OS.get_cmdline_user_args().has("--arena"):  # yalnızca Hurda Arenası
+		await _derby()
+		get_tree().quit()
+		return
 	await _seaplane()
 	if OS.get_cmdline_user_args().has("--ucak"):  # yalnızca deniz uçağı
 		get_tree().quit()
@@ -265,3 +269,89 @@ func _seaplane() -> void:
 			await _save("ucak_posta_%d_%d" % [a, n])
 		mail.stop("")
 	game.hud.visible = false
+
+
+# ---------------------------------------------------------------- Hurda Arenası
+
+## Aracı sahaya koyup dir yönünde spd hızla (m/sn) salar; konumlar arenanın ortasına göredir.
+func _throw(v: Vehicle, at: Vector3, dir: Vector3, spd: float) -> void:
+	var d := dir.normalized()
+	v.place(Transform3D(Basis.looking_at(d), ArenaSite.CENTER + at + Vector3.UP * 0.45))
+	v.linear_velocity = d * spd
+	v.angular_velocity = Vector3.ZERO
+	v.reset_physics_interpolation()
+
+
+func _derby() -> void:
+	var c := ArenaSite.CENTER
+	var d := game.derby
+	game.apply_state({"aracta": true, "arac_tur": "sport", "arac_renk": Color(0.85, 0.08, 0.07), "para": 9000,
+		"arac_konum": Transform3D(Basis.IDENTITY, ArenaSite.MARKER + Vector3.UP * 0.6), "derbi": {"lig": 3}})
+	await _wait(0.6)
+	d.level = 3
+	d.enter_now(3, 0)
+	while d.state != "mac":
+		await get_tree().process_frame
+	await _wait(1.2)
+	game.hud.visible = false
+	for ch in d.car.get_children():
+		if ch is PlayerController:
+			ch.set_physics_process(false)
+	d.site().cheer(1.0)
+	var boss: Vehicle
+	var r: Array = []
+	for x: Dictionary in d.rivals:
+		if x.name == "BULDOZER":
+			boss = x.car
+		else:
+			r.append(x.car)
+	var hold := func(on: bool) -> void:
+		for x: Dictionary in d.rivals:
+			x.ai.held = on
+	# yandan çarpma: arkada tribün ve skor panosu
+	for k in 2:
+		game.daynight.hours = 14.0
+		hold.call(true)
+		_throw(r[0], Vector3(2.5, 0, 6), Vector3(0.15, 0, 1), 1.0)
+		_throw(d.car, Vector3(-8, 0, 5.2), Vector3(1, 0, 0.04), 21.0)
+		_throw(boss, Vector3(19, 0, 12), Vector3(-1, 0, -0.3), 11.0)
+		_throw(r[1], Vector3(-13, 0, 14), Vector3(1, 0, -0.3), 12.0)
+		_throw(r[2], Vector3(11, 0, 19), Vector3(-1, 0, 0), 8.0)
+		_throw(r[3], Vector3(-6, 0, 19), Vector3(1, 0, 0.1), 7.0)
+		if k == 0:
+			_look(c + Vector3(-1.5, 1.1, -2.6), c + Vector3(1.0, 1.55, 6), 58.0)
+		else:
+			_look(c + Vector3(7.8, 1.3, -1.2), c + Vector3(0.6, 1.3, 6), 52.0)
+		for n in 6:
+			await _wait(0.28 if n == 0 else 0.07)
+			d.site().cheer(1.0)
+			await _save("arena_vurus_%d_%d" % [k, n])
+	# Buldozer kovalıyor
+	game.daynight.hours = 15.5
+	for k in 2:
+		hold.call(true)
+		_throw(d.car, Vector3(0, 0, -9), Vector3(0.1, 0, 1), 15.0)
+		_throw(boss, Vector3(4.2 if k == 0 else -4.4, 0, -16.5), Vector3(-0.08 if k == 0 else 0.14, 0, 1), 17.5)
+		_throw(r[0], Vector3(11, 0, -13), Vector3(-0.3, 0, 1), 12.0)
+		_throw(r[1], Vector3(-10, 0, -14), Vector3(0.3, 0, 1), 12.0)
+		_throw(r[2], Vector3(20, 0, -6), Vector3(-1, 0, -0.1), 6.0)
+		_throw(r[3], Vector3(-20, 0, -5), Vector3(1, 0, -0.2), 6.0)
+		_look(c + Vector3(-2.4 if k == 0 else 3.4, 0.9, 4.0), c + Vector3(1.0 if k == 0 else -0.6, 2.1, -6), 60.0)
+		for n in 6:
+			await _wait(0.26 if n == 0 else 0.07)
+			d.site().cheer(1.0)
+			await _save("arena_buldozer_%d_%d" % [k, n])
+	# gece: ortada kapışma
+	game.daynight.hours = 21.5
+	hold.call(true)
+	_throw(r[1], Vector3(1, 0, 3), Vector3(1, 0, 0.3), 2.0)
+	_throw(d.car, Vector3(-4, 0, -7), Vector3(0.45, 0, 1), 15.0)
+	_throw(boss, Vector3(13, 0, 8), Vector3(-1, 0, -0.4), 12.0)
+	_throw(r[0], Vector3(-9, 0, 9), Vector3(1, 0, -0.5), 11.0)
+	_throw(r[2], Vector3(12, 0, -3), Vector3(-1, 0, 0.5), 10.0)
+	_throw(r[3], Vector3(-13, 0, 1), Vector3(1, 0, 0.2), 9.0)
+	_look(c + Vector3(-9.5, 3.4, -10.5), c + Vector3(1.0, 1.3, 4.5), 62.0)
+	for n in 8:
+		await _wait(0.3 if n == 0 else 0.12)
+		d.site().cheer(1.0)
+		await _save("arena_gece_%d" % n)
