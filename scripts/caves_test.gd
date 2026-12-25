@@ -75,6 +75,7 @@ func _run() -> void:
 			_shape(k)
 			await _views(k)
 			await _walk(k)
+			await _drive(k)
 	if only < 0:
 		await _rules()
 	print("[magara] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
@@ -180,6 +181,42 @@ func _walk(k: int) -> void:
 	_check(Caves.deep > 0.9, "karanlık (%.2f)" % Caves.deep)
 	if Caves.BAT_CAVES.has(k):
 		_check(c.bats_out[k], "yarasalar ürktü")
+
+
+## Yoldan arabayla girer, dipteki büyük odaya kadar sürer.
+func _drive(k: int) -> void:
+	var line: Array = CaveSite.data[k].yol
+	game.walker.queue_free()
+	game.walker = null
+	var p := CaveSite.world(k, -46.0, 0.0, 0.0)
+	game._spawn_player_car(Transform3D(Basis.looking_at(CaveSite.dir(k), Vector3.UP), Vector3(p.x, Lands.hill_y(p.x, p.z) + 0.9, p.z)))
+	var car := game.player
+	var goals: Array[Vector3] = [CaveSite.world(k, -18.0, 0.0, 0.0), CaveSite.mouth(k)]
+	for i in range(4, line.size() - 9, 4):
+		goals.append(line[i][0])
+	var stuck := ""
+	for g in goals:
+		var ok := false
+		for f in 900:
+			var to := g - car.global_position
+			to.y = 0.0
+			if to.length() < 3.6:
+				ok = true
+				break
+			var turn := (-car.global_basis.z).signed_angle_to(to, Vector3.UP)
+			Input.action_press("steer_left", clampf(turn * 1.6, 0.0, 1.0))
+			Input.action_press("steer_right", clampf(-turn * 1.6, 0.0, 1.0))
+			Input.action_press("accelerate", 0.55 if car.forward_speed < 7.0 else 0.0)
+			await get_tree().physics_frame
+		if not ok:
+			stuck = "%s, hedef %s" % [car.global_position, g]
+			break
+	for a in ["steer_left", "steer_right", "accelerate"]:
+		Input.action_release(a)
+	_check(stuck == "" and car.global_basis.y.y > 0.8, "%s: arabayla giriliyor (hasar %.0f) %s" % [CaveSite.LIST[k].ad, 100.0 - car.health, stuck])
+	await _wait(0.6)
+	_check(game.poyraz.caves.here == k, "araba içeride sayılıyor")
+	game._exit_car(true)
 
 
 func _tap() -> void:
