@@ -2,11 +2,11 @@
 
 Godot 4.6 ile yapılmış, sürüş ve polis kovalamacası odaklı Türkçe açık dünya oyunu. Tarayıcıda ve Windows'ta ücretsiz.
 
-Araç çal, polisten kaç, yarış, helikopter ve deniz uçağı uçur, yangın söndür, şehrin üstünden giden havaraya bin. **Büyük Soygun**'u planla: ekibini seç, kasayı aç, çantanı doldur ve polisi atlat. On bölümlük hikâyeyi ("Kayıp Defter") oyna ya da tekneyle adalara açıl: zombiler, bir ejderha ve saklı hazineler seni bekliyor.
+Araç çal, polisten kaç, yarış, helikopter ve deniz uçağı uçur, yangın söndür, şehrin üstünden giden havaraya bin. **Hurda Arenası**'nda koçbaşını tak, son çalışan araç sen kal. **Büyük Soygun**'u planla: ekibini seç, kasayı aç, çantanı doldur ve polisi atlat. On bölümlük hikâyeyi ("Kayıp Defter") oyna ya da tekneyle adalara açıl: zombiler, bir ejderha ve saklı hazineler seni bekliyor.
 
 **Online:** aynı şehir kodunu yazan arkadaşlarınla aynı şehirde sür ve sohbet et (aşağıda "Online oyun").
 
-Fragman: https://youtu.be/Sst80zjx-Tc
+Fragman: https://youtu.be/9OAjgS0_r4E
 
 Şehrin yerleşimi ve sesler kodla üretiliyor. Araç, silah, bina, sokak eşyası, ev eşyası, tabela ve karakter modelleri Blender'da betiklerle yapıldı (`tools/blender`); ağaçlar hazır bir low-poly paketten çevrildi. Ayarlardan kodla çizilen modellere de geçilebilir.
 
@@ -260,7 +260,7 @@ Gamepad: RT gaz, LT fren, sol çubuk direksiyon/yürüme, sağ çubuk kamera, A 
   - **Karçam:** karlı dağ kasabası. **Kaplıca** ($60): havuzda dinlenmek canını doldurur ve 8 oyun saati "Dinç" yapar (daha hızlı koşarsın). **Silah ustası:** silahını $400-$4.500 karşılığında +5'e kadar güçlendirir, her kademe %10 hasar ekler; yüksek kademede iş tutmayabilir.
   - **Feribot:** Liman ile Mercan arasında; yaya $80, araçla $150, yol 40 oyun dakikası sürer.
 - **Keşif:** 16 yer haritada "?" ile görünür; ilk varışta $250 verir. 8 kadim eserin her biri $750, hepsi tamamlanınca $10.000.
-- **Başarımlar ve unvanlar:** duraklatma menüsündeki "Başarımlar" sayfasında 38 başarım var, her biri $500. Sayı arttıkça unvanın Acemi'den Asfalt Kralı'na yükselir.
+- **Başarımlar ve unvanlar:** duraklatma menüsündeki "Başarımlar" sayfasında 39 başarım var, her biri $500. Sayı arttıkça unvanın Acemi'den Asfalt Kralı'na yükselir.
 - **Şehir ve mahalleler:** şehir 16×16 bloktur (yaklaşık 1,1 × 1,1 km), doğusu denizdir. Beş mahalle var:
   - **Merkez** (ortada): kat kat kurulan ofisler ve gökdelenler, şehrin en yüksek binası Kule (cam taçlı, tepesinde kırmızı ışıklı anten) ve iki kademeli süs havuzlu Meydan. Ofislerin üç cephe stili var: cam giydirme, şerit pencere, taş ızgara. Her ofisin camlı bir lobisi (sokağa bakan döner kapı, saçak, tabela, saksılar), 3.6 m'lik katları ve korkuluklu, makine daireli, klimalı bir tepesi var. 55 m'yi aşan ofislerin üst kısmı geri çekilir. Pencereler gece içeriden yanar.
   - **Eski Çarşı** (kuzeybatı): kiremit çatılı, 2-4 katlı bitişik nizam binalar, tenteli tezgâhlar ve Saat Kulesi. Binaların sekiz çeşidi var: camlı dükkânlı ve panjurlu iki katlı, cumbalı üç katlı, kepenkli dükkânlı ve demir korkuluklu balkonlu üç katlı, taş zemin katlı ve kat silmeli dört katlı, ahşap çatkılı çıkma katlı geleneksel ev, taş kemerli revaklı han, rustik taş zemin katlı ve kemer pencereli üç katlı, çizgili tenteli ve Fransız balkonlu kafe. Hepsinde tabela, saçak silmesi ve bacalar var. Tezgâhlarda kasalar dolusu meyve-sebze ve çizgili tenteler var (kafelerin önüne tezgâh kurulmaz). Saat Kulesi'nin basamaklı taş kaidesi, dört yüzünde saati, korkuluklu şerefesi, kemerli köşkü ve kurşun külahı var. En kalabalık mahalle.
