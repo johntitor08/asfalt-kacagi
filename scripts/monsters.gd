@@ -225,9 +225,9 @@ func _find_prey() -> Node3D:
 	return t
 
 
-## Canavarların karışmadığı anlar.
+## Canavarların karışmadığı anlar. Kendiliğinden gelen ambulans çağrısı iş sayılmaz: yaralı binince başlar.
 func quiet() -> bool:
-	return game.story.active or game.race.active or game.sea.job() != null or game.air.job() != null or game.air.rescue.pending or game.poyraz.busy()
+	return game.story.active or game.race.active or game.sea.job() != null or game.air.job() != null or game.poyraz.busy()
 
 
 ## Zombinin oyuncuyu fark ettiği uzaklık.

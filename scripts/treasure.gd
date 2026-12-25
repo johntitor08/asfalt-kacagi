@@ -126,7 +126,7 @@ func update(delta: float) -> void:
 	if active:
 		_fight(delta)
 		return
-	if monsters.active or monsters.prey() == null or monsters.prompt != "":  # E önce altınları alır
+	if monsters.active or monsters.prompt != "":  # E önce altınları alır
 		return
 	for k in 3:
 		if opened.has(k) or game.poyraz.on_foot_near(spots[k], REACH) == null:
@@ -142,6 +142,9 @@ func _use(k: int) -> void:
 		prompt = "Sandık kilitli: anahtarı Korkanat'ın boynunda"
 		return
 	var ready := k == NEST_BOX or freed.has(k)
+	if not ready and monsters.prey() == null:  # iş sürerken bekçi kalkmaz
+		prompt = "Önce elindeki işi bitir"
+		return
 	prompt = "E: Hazineyi aç" if ready else "E: Çarpının altını kaz" if k == LIGHT_BOX else "E: Sandığın mührünü kır"
 	if not game.poyraz.pressed():
 		return

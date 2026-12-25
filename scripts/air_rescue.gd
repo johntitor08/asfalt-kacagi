@@ -100,8 +100,8 @@ func pick_place() -> Vector3:
 						p = Vector3(_rng.randf_range(0.0, e), 0, e + _rng.randf_range(35.0, 130.0))
 			1:  # adalar
 				var isles := [[Marina.ISLAND, Marina.ISLAND_R]]
-				for l: Array in Isles.LIST:
-					isles.append([l[0], l[1]])
+				if DayNightCycle.night < 0.3:  # canavarların arasına değil: Kızıltepe ve Harabe hiç, Fener yalnızca gündüz
+					isles.append([Isles.LIST[Monsters.LIGHT][0], Isles.LIST[Monsters.LIGHT][1]])
 				var isle: Array = isles[_rng.randi() % isles.size()]
 				var a := _rng.randf() * TAU
 				p = (isle[0] as Vector3) + Vector3(cos(a), 0, sin(a)) * float(isle[1]) * _rng.randf_range(0.2, 0.8)

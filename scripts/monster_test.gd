@@ -288,10 +288,10 @@ func _calm() -> void:
 	await _frames(2)
 	_check(mon.prey() == null and mon.quiet(), "deniz isi surerken karismiyorlar")
 	game.sea.fishing.active = false
-	game.air.rescue.pending = true
+	game.air.rescue.active = true
 	await _frames(2)
-	_check(mon.prey() == null, "hava ambulansi cagrisinda karismiyorlar")
-	game.air.rescue.pending = false
+	_check(mon.prey() == null, "yarali tasirken karismiyorlar")
+	game.air.rescue.active = false
 	await _foot(Vector3(City.COAST_X + 6.0, 0.2, 200.0))
 	_check(mon.prey() == null, "Mercan kiyisindaki oyuncuya ilismezler")
 	await _foot(Vector3(500.0, 0.3, 500.0))
@@ -521,6 +521,8 @@ func _dragon_fight() -> void:
 	await _frames(3)
 	_check(d.health < hp and h.health < car, "carpisma ikisini de yaraliyor (ejderha %.0f, helikopter %.0f)" % [hp - d.health, car - h.health])
 
+	await _dragon_call()
+
 	# silahla düşürme
 	var w := await _foot(_on(0, -45.0, 14.0), 12.0)
 	await _frames(10)
@@ -586,6 +588,52 @@ func _dragon_fight() -> void:
 		mon.on_dragon_killed()
 	_check(game.economy.money == money + Monsters.DRAGON_PAY, "sonraki odul +%d" % (game.economy.money - money))
 	mon.enabled = false
+
+
+## Uçarken kendiliğinden gelen ambulans çağrısı açıkken de ejderha görür, düşünce sandığı açılır.
+func _dragon_call() -> void:
+	mon.reset()
+	mon.set_state({})
+	_hour(12.0)
+	var h := await _heli(mon.nest + Vector3(-30.0, 22.0, -10.0))
+	_check(game.air.rescue.call_out(Vector3(-80, 0, 500)) and game.air.rescue.pending, "ucarken telsizden cagri geldi")
+	_check(await _until(5.0, func() -> bool:
+		h.linear_velocity = Vector3(2, 0, 0)
+		return mon.dragon != null and mon.dragon.state == Dragon.AV), "cagri acikken de helikopteri goruyor")
+	await _frames(30)
+	_check(mon.dragon != null and mon.dragon.state == Dragon.AV, "pesini birakmiyor")
+	if mon.dragon and mon.dragon.damage(99999.0):
+		mon.on_dragon_killed()
+	var w := await _foot(_by_box(2))
+	game.air.rescue.pending = true  # yükleme çağrıyı kapatır
+	await _frames(3)
+	_check(is_instance_valid(w) and mon.prompt.contains("Hazineyi aç"), "ejderha dusunce sandik aciliyor: '%s'" % mon.prompt)
+	var money := game.economy.money
+	await _tap("talk")
+	_check(game.economy.money == money + Treasure.PAY[2], "sandiktan +%d" % (game.economy.money - money))
+	game.air.rescue.pending = false
+	# başka bir iş sürerken de anahtarlı sandık açılır, mühürlü olan nedenini söyler
+	mon.treasure.set_state({})
+	game.air.rescue.set_physics_process(false)  # kendisi kapatmasın
+	game.air.rescue.active = true
+	await _frames(3)
+	_check(mon.prompt.contains("Hazineyi aç"), "is surerken de aciliyor: '%s'" % mon.prompt)
+	await _foot(_by_box(0))
+	game.air.rescue.active = true
+	await _frames(3)
+	_check(mon.prompt.contains("elindeki işi"), "muhurlu sandik nedenini soyluyor: '%s'" % mon.prompt)
+	game.air.rescue.active = false
+	game.air.rescue.set_physics_process(true)
+	var bad := 0
+	for k in 40:
+		var p := game.air.rescue.pick_place()
+		if p != Vector3.INF and (Monsters._on_isle(Monsters.VOLCANO, p) or Monsters._on_isle(RUINS, p)):
+			bad += 1
+	_check(bad == 0, "yarali canavar adalarina dusmuyor (%d)" % bad)
+	mon.reset()
+	mon.set_state({})
+	game.stats["ejderha"] = 0
+	game.stats["hazine"] = 0
 
 
 # ---------------------------------------------------------------- kayıt, harita, menü
