@@ -78,7 +78,7 @@ func _chest(k: int) -> void:
 	var face: Vector3 = CaveSite.data[k].bak
 	var n: Node3D = ModelSet.scene("res://assets/models/canavar/sandik.glb").instantiate()
 	n.position = p
-	n.rotation.y = atan2(face.x, face.z)
+	n.rotation.y = atan2(-face.x, -face.z)   # modelin önü -Z
 	add_child(n)
 	(n.find_child("hazine", true, false) as Node3D).visible = false
 	_chests.append(n)

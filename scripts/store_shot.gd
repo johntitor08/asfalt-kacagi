@@ -88,6 +88,11 @@ func _run() -> void:
 	game.wanted.process_mode = Node.PROCESS_MODE_DISABLED
 	game.hud.visible = false
 	game.daynight.rate = 0.0
+	if OS.get_cmdline_user_args().has("--magara"):  # yalnızca mağaralar ve yol arkadaşı
+		await _caves()
+		await _buddy_ride()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("--kayak"):  # yalnızca Karçam Kayak Merkezi
 		await _ski()
 		get_tree().quit()
@@ -538,3 +543,116 @@ func _ski() -> void:
 	ski.lift.s0 += 150.0
 	await _wait(0.8)
 	await _ski_shots("telesiyej", w, Vector3(2.6, 1.0, -3.6), Vector3(-0.8, 0.0, 5.0), 64.0, 0.5, 3, func(_t: float) -> void: pass, 0.6)
+
+
+# ---------------------------------------------------------------- mağaralar, yol arkadaşı
+
+## Mağaranın merkez çizgisinde i. halkadan ilerideki noktaya bakan oyuncu.
+func _cave_at(k: int, i: int, ahead := 4) -> OnFoot:
+	var line: Array = CaveSite.data[k].yol
+	var w := _stand((line[i][0] as Vector3) + Vector3.UP * 0.25)
+	var d: Vector3 = line[mini(i + ahead, line.size() - 1)][0] - line[i][0]
+	game.camera.yaw = atan2(-d.x, -d.z)
+	w._visual.rotation.y = game.camera.yaw
+	return w
+
+
+## Yürürken çeker; from/at oyuncuya göredir (x sağ, y yukarı, z ileri).
+func _cave_shots(name: String, w: OnFoot, from: Vector3, at: Vector3, fov: float, first: float, count: int, walk := true) -> void:
+	var f := Vector3.FORWARD.rotated(Vector3.UP, game.camera.yaw)
+	var r := f.cross(Vector3.UP)
+	var n := 0
+	for i in int(first * 60.0) + count * 14:
+		w.auto_input = Vector2(0, -1) if walk else Vector2.ZERO
+		var c := w.global_position
+		_look(c + r * from.x + Vector3.UP * from.y + f * from.z, c + r * at.x + Vector3.UP * at.y + f * at.z, fov)
+		await get_tree().physics_frame
+		if i >= int(first * 60.0) and (i - int(first * 60.0)) % 14 == 0:
+			await _save("magara_%s_%d" % [name, n])
+			n += 1
+	w.auto_input = Vector2.ZERO
+
+
+func _caves() -> void:
+	game._exit_car(true)
+	game.daynight.hours = 11.0
+	var c := game.poyraz.caves
+	var w: OnFoot
+	await _wait(0.4)
+	# Kristal Mağarası: önde büyük kristal, arkada yürüyen oyuncu
+	for i in [3, 4, 6]:
+		var g: Vector3 = CaveSite.data[2].kristal[i]
+		var line: Array = CaveSite.data[2].yol
+		var near := 0
+		for q in line.size():
+			if (line[q][0] as Vector3).distance_to(g) < (line[near][0] as Vector3).distance_to(g):
+				near = q
+		w = _cave_at(2, maxi(near - 1, 2))
+		var mid: Vector3 = line[near][0]
+		var side := ((g - mid) * Vector3(1, 0, 1)).normalized()
+		var fwd: Vector3 = line[near][1]
+		_look(g - side * 0.5 + fwd * 3.6 + Vector3.UP * 0.8, g.lerp(mid, 0.42) - fwd * 0.6 + Vector3.UP * 1.25, 66.0)
+		await _wait(1.6)
+		await _save("magara_kristal_%d" % i)
+	# Buz Mağarası: büyük oda
+	for i: int in [17, 25, 58]:
+		w = _cave_at(1, i)
+		await _cave_shots("buz_%d" % i, w, Vector3(1.5, 1.5, -4.6), Vector3(-0.6, 2.1, 5.0), 68.0, 1.4, 2)
+	# yarasalar: ağza koşan oyuncunun üstünden
+	for k: int in [0, 2]:
+		c._roost(k)
+		w = _cave_at(k, c._roost_ring(k) - 6, -4)
+		await _wait(1.2)
+		c._roost(k)
+		c.scare(k)
+		await _cave_shots("yarasa_%d" % k, w, Vector3(0.9, 0.7, 3.4), Vector3(-0.2, 2.5, -4.0), 78.0, 0.75, 8)
+	# sandık
+	var box: Vector3 = CaveSite.data[1].sandik
+	var bak: Vector3 = CaveSite.data[1].bak
+	w = _stand(box + bak * 1.7 + bak.cross(Vector3.UP) * 0.5 + Vector3.UP * 0.25)
+	w._visual.rotation.y = atan2(bak.x, bak.z)
+	game.camera.yaw = w._visual.rotation.y
+	_look(box + bak * 3.3 + bak.cross(Vector3.UP) * -1.9 + Vector3.UP * 1.8, box + bak * 0.5 + Vector3.UP * 0.75, 55.0)
+	await _wait(1.4)
+	c.open_chest(1)
+	await _wait(1.3)
+	await _save("magara_sandik")
+	# ağız: Buz Mağarası'na giren araba
+	game.walker.queue_free()
+	game.walker = null
+	var m := CaveSite.mouth(1)
+	var d := CaveSite.dir(1)
+	var p := m - d * 26.0
+	game._spawn_player_car(Transform3D(Basis.looking_at(d, Vector3.UP), Vector3(p.x, Lands.hill_y(p.x, p.z) + 0.8, p.z)), Color(0.8, 0.12, 0.1))
+	await _wait(1.0)
+	var r := CaveSite.right(1)
+	for i in 5:
+		game.player.linear_velocity = d * 7.0
+		_look(m - d * 24.0 + r * 5.5 + Vector3.UP * 3.0, m - d * 3.0 + Vector3.UP * 2.6, 52.0)
+		await _wait(0.35)
+		await _save("magara_agiz_%d" % i)
+
+
+## Motosikletin arkasında oturan yol arkadaşı, akşamüstü caddede.
+func _buddy_ride() -> void:
+	game.daynight.hours = 18.2
+	game.player.queue_free()
+	var xf := Transform3D(Basis.looking_at(Vector3.RIGHT, Vector3.UP), game.city.lane_point(Vector2i(6, 7), Vector2i(7, 7), 12.0) + Vector3.UP * 0.9)
+	game._spawn_player_car(xf, Color(0.75, 0.1, 0.1), 100.0, false, null, "moto")
+	var bike := game.player
+	await _wait(2.5)
+	var h := _ped(bike.global_position + bike.global_basis.x * 3.0 - Vector3.UP * 0.4, false, Vector3.LEFT)
+	h.set_meta("kafadar_tip", "gaz")
+	print("[magaza] davet: ", game.buddy.invite(h))
+	for i in 600:
+		await get_tree().physics_frame
+		if game.buddy.state == "icinde":
+			break
+	print("[magaza] yolcu: ", game.buddy.state)
+	for i in 100:
+		bike.linear_velocity = Vector3(minf(i * 0.2, 14.0), bike.linear_velocity.y, 0.0)
+		var c := bike.global_position
+		_look(c + Vector3(3.6, 0.7, 2.6), c + Vector3(-0.3, 0.75, 0.0), 45.0)
+		await get_tree().physics_frame
+		if i >= 60 and i % 12 == 0:
+			await _save("magara_motor_%d" % (i / 12))

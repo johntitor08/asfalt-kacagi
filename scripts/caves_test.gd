@@ -246,6 +246,8 @@ func _rules() -> void:
 	# sandık
 	w = await _stand(CaveSite.data[0].sandik + CaveSite.data[0].bak * 1.7 + Vector3.UP * 0.4)
 	_check(c.prompt.contains("sandığı"), "sandık ipucu: %s" % c.prompt)
+	for k in 3:   # modelin önü -Z: kilit gelene bakar, kapak arkaya açılır
+		_check((-c._chests[k].global_basis.z).dot(CaveSite.data[k].bak) > 0.95, "%d. sandığın yüzü gelene dönük" % (k + 1))
 	money = game.economy.money
 	await _tap()
 	await _wait(0.2)

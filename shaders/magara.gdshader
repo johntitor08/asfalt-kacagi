@@ -28,10 +28,11 @@ void fragment() {
 	vec3 c = pow(COLOR.rgb, vec3(2.2));
 	c *= 0.86 + 0.28 * hash(floor(wpos * 2.3));   // iri taş lekeleri
 	float tas = hash(floor(wpos * 21.0));
+	float damla = hash(floor(wpos * 46.0) + 7.0);
 	c *= 0.93 + 0.14 * tas;
 	ALBEDO = kodla(c, OUTPUT_IS_SRGB);
 	ROUGHNESS = 1.0;
-	float parla = step(0.988, tas) * COLOR.a * exp(-length(VERTEX) / 7.0);   // ıslak yüzeydeki damlalar
+	float parla = step(0.992, damla) * COLOR.a * exp(-length(VERTEX) / 4.0) * 0.6;   // ıslak yüzeydeki damlalar
 	EMISSION = kodla(c * isik + isik * parla * 0.5, OUTPUT_IS_SRGB);
 }
 
