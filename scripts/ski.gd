@@ -155,7 +155,7 @@ func _make_fx() -> void:
 	_trail = MeshInstance3D.new()
 	_trail.mesh = _trail_mesh
 	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.66, 0.75, 0.9)
+	m.albedo_color = Color(0.5, 0.58, 0.72) if WebPort.compat() else Color(0.66, 0.75, 0.9)
 	m.roughness = 1.0
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_trail.material_override = m

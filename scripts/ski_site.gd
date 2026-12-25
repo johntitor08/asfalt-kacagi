@@ -132,6 +132,7 @@ static func snow_mat() -> ShaderMaterial:
 	if _mat == null:
 		_mat = ShaderMaterial.new()
 		_mat.shader = preload("res://shaders/kar.gdshader")
+		_mat.set_shader_parameter("web", WebPort.compat())
 	return _mat
 
 
