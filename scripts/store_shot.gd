@@ -88,6 +88,10 @@ func _run() -> void:
 	game.wanted.process_mode = Node.PROCESS_MODE_DISABLED
 	game.hud.visible = false
 	game.daynight.rate = 0.0
+	if OS.get_cmdline_user_args().has("--kayak"):  # yalnızca Karçam Kayak Merkezi
+		await _ski()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("--dalis"):  # yalnızca Derin Mavi
 		await _dive()
 		get_tree().quit()
@@ -441,3 +445,96 @@ func _dive() -> void:
 	w = await _dive_to(Vector3(-9, -17.0, -20), Vector3(2, -20.0, 0), 23.0)
 	await _dive_shots("gece", w, Vector3(-2.6, 1.2, -3.2), Vector3(1.6, -0.7, 3.0), 62.0, 1.1, 3)
 	Input.action_release("accelerate")
+
+
+# ---------------------------------------------------------------- Karçam Kayak Merkezi
+
+## Pistin t noktasına, yana side kayık, v hızıyla inen kayakçı (kind 1: snowboard).
+func _ski_to(t: float, side: float, v: float, kind: int, hour := 11.0) -> OnFoot:
+	var ski := game.poyraz.ski
+	game.apply_state({"aracta": false, "para": 9000, "saat": hour, "yaya_konum": SkiSite.at(t, side) + Vector3.UP * 0.1,
+		"poyraz": {"kayak": {"takim": [true, true], "tanitim": true}}})
+	await _wait(0.6)
+	game.hud.visible = false
+	for m: WorldMarker in ski.marks:
+		m.label = ""
+	ski.put_on(kind)
+	var w := game.walker
+	var d := SkiSite.down_dir(w.global_position.z)
+	w.ski_face(atan2(-d.x, -d.z))
+	w.velocity = d * v
+	return w
+
+
+## Pistin ortasından side kadar yanda, d metre ilerideki noktaya döner.
+func _ski_steer(w: OnFoot, d: float, side: float, push := 0.0) -> void:
+	var to := SkiSite.at(SkiSite.t_of(w.global_position.z - d), side) - w.global_position
+	var err := wrapf(atan2(-to.x, -to.z) - w.ski_heading(), -PI, PI)
+	w.auto_input = Vector2(clampf(-err * 3.2, -1.0, 1.0), push)
+
+
+## Kamera kayakçıyla gider; from/at iniş yönüne göredir (x sağ, y yukarı, z ileri).
+func _ski_shots(name: String, w: OnFoot, from: Vector3, at: Vector3, fov: float, first: float, count: int, each: Callable, gap := 0.2) -> void:
+	var t := 0.0
+	var next := first
+	var n := 0
+	while n < count:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+		each.call(t)
+		var f := SkiSite.down_dir(w.global_position.z)
+		var r := f.cross(Vector3.UP)
+		var c := w.global_position + Vector3.UP
+		var cam := c + r * from.x + Vector3.UP * from.y + f * from.z
+		cam.y = maxf(cam.y, Lands.hill_y(cam.x, cam.z) + 0.5)
+		_look(cam, c + r * at.x + Vector3.UP * at.y + f * at.z, fov)
+		if t >= next:
+			next += gap
+			await _save("kayak_%s_%d" % [name, n])
+			n += 1
+
+
+func _ski() -> void:
+	var ski := game.poyraz.ski
+	var w: OnFoot
+	# çığ: önde kaçan kayakçı, arkasında kar duvarı
+	for k in 2:
+		w = await _ski_to(0.34, 0.0, 19.0, k)
+		ski.mode = "cig"
+		ski.slide.start()
+		ski.slide.front = SkiSite.TOP_Z - w.global_position.z - 21.0
+		ski.slide.speed = 19.0
+		await _ski_shots("cig_%s" % ["a", "b"][k], w, [Vector3(1.6, 0.2, 5.2), Vector3(-3.4, 0.5, 4.6)][k], [Vector3(-0.6, 1.5, -6.0), Vector3(1.2, 1.3, -6.0)][k], 62.0, 1.2, 5,
+			func(t: float) -> void: _ski_steer(w, 16.0, 5.0 * sin(t * 2.0), -0.5))
+		ski.mode = ""
+		ski.slide.clear()
+	# rampadan atlayış: aşağıda kasaba
+	for k in 3:
+		var no := [4, 4, 2][k] as int
+		w = await _ski_to(0.6, 0.0, 0.0, [1, 0, 1][k])
+		var xf := SkiSite.kicker_xf(no)
+		var foot := xf * Vector3(0, 0, 11.0)
+		w.global_position = Vector3(foot.x, Lands.hill_y(foot.x, foot.z) + 0.03, foot.z)
+		w.velocity = -xf.basis.z * 20.0
+		w._ski_n = xf.basis.y
+		w.ski_face(atan2(xf.basis.z.x, xf.basis.z.z))
+		w.reset_physics_interpolation()
+		await _ski_shots("atla_%s" % ["a", "b", "c"][k], w, [Vector3(2.4, -0.9, -3.6), Vector3(-3.0, -0.8, -3.0), Vector3(3.6, -1.2, 2.6)][k], [Vector3(-0.8, 0.5, 6.0), Vector3(1.2, 0.5, 6.0), Vector3(-0.6, 0.6, -1.0)][k], 66.0, 0.95, 6,
+			func(_t: float) -> void:
+				w.auto_input = Vector2(1.0 if k != 1 else 0.0, 1.0 if k == 1 else 0.0) if w.ski_air and w._ski_air_t < 0.75 else Vector2.ZERO
+				w.ski_auto = {"grab": w.ski_air}, 0.14)
+		w.ski_auto = {}
+	# slalom: kapıya yatan kayakçı
+	for k in 2:
+		w = await _ski_to(0.30, 0.0, 15.0, k)
+		await _ski_shots("slalom_%s" % ["a", "b"][k], w, [Vector3(-2.6, 0.0, 4.0), Vector3(2.4, 0.9, -4.4)][k], [Vector3(0.6, 0.3, -2.0), Vector3(-0.4, 0.2, 5.0)][k], 60.0, 0.5, 8,
+			func(t: float) -> void: w.auto_input = Vector2(0.95 * signf(sin(t * 3.4)), 0.0), 0.25)
+	# telesiyej
+	w = await _ski_to(0.99, 0.0, 0.0, 0)
+	ski.take_off()
+	w.global_position = ski.lift.board_at()
+	await _wait(0.2)
+	ski.lift.board()
+	ski.lift.s0 += 150.0
+	await _wait(0.8)
+	await _ski_shots("telesiyej", w, Vector3(2.6, 1.0, -3.6), Vector3(-0.8, 0.0, 5.0), 64.0, 0.5, 3, func(_t: float) -> void: pass, 0.6)
