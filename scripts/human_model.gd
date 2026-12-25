@@ -27,7 +27,7 @@ const PANTS := [Color(0.15, 0.15, 0.2), Color(0.25, 0.3, 0.45), Color(0.4, 0.35,
 const SHOES := [Color(0.08, 0.08, 0.08), Color(0.35, 0.22, 0.12), Color(0.9, 0.9, 0.9), Color(0.6, 0.15, 0.12)]
 ## Hazır karakterin hareketleri; kodla çizilen modelde aynı adlar emote_pose ile canlandırılır.
 const EMOTES := {"sit": "sit", "yes": "emote-yes", "no": "emote-no", "give": "interact-right", "play": "holding-both",
-	"pick": "pick-up", "kick": "attack-kick-right"}
+	"pick": "pick-up", "kick": "attack-kick-right", "spit": "emote-no", "pee": "idle"}
 ## Kendi modelimizin kemikleri (tools/blender/insanlar.py). Üst kemik kendinden önce gelir.
 const BONES := ["kalca", "gogus", "bas", "bacak_sol", "baldir_sol", "ayak_sol", "bacak_sag", "baldir_sag", "ayak_sag",
 	"kol_sol", "onkol_sol", "el_sol", "kol_sag", "onkol_sag", "el_sag"]
@@ -420,6 +420,8 @@ func flinch() -> void:
 	_fl_side = -_fl_side
 
 
+var _em_was := ""
+var _em_at := 0.0        # hareketin başladığı an
 var _want_cl := ""      # araca tutunma: "" / top / back
 var _cl := ""
 var _cl_k := 0.0
@@ -470,6 +472,9 @@ func _pose_rig(dt: float) -> void:
 	if em != "" and em != _em:
 		_em = em
 		_em_k = 0.0
+	if em != _em_was:
+		_em_was = em
+		_em_at = _clock
 	var ek := 1.0 if now else 1.0 - exp(-dt * 9.0)
 	_sp = lerpf(_sp, _want_speed, ek)
 	_aim_k = lerpf(_aim_k, 1.0 if _want_aim else 0.0, 1.0 if now else 1.0 - exp(-dt * 16.0))
@@ -610,6 +615,23 @@ func _pose_rig(dt: float) -> void:
 				leg_rq.x = lerpf(leg_rq.x, 0.35 + 0.6 * sin(t * 4.5), k)
 				kr = lerpf(kr, -0.35, k)
 				chest.x += 0.08 * k
+			"spit":  # başını geriye alır, sonra öne savurur (Taunt: 0,34. saniyede)
+				var u := t - _em_at
+				var back := smoothstep(0.0, 0.26, u) * (1.0 - smoothstep(0.27, 0.35, u))
+				var out := smoothstep(0.27, 0.36, u) * (1.0 - smoothstep(0.5, 0.75, u))
+				hd.x += 0.38 * back - 0.42 * out
+				chest.x += 0.16 * back - 0.34 * out
+				hd.y = lerpf(hd.y, 0.0, k)
+			"pee":  # ayaklar açık, eller önde; ara sıra başını kaldırır
+				leg_lq = leg_lq.lerp(Vector3(-0.04, 0.0, -0.17), k)
+				leg_rq = leg_rq.lerp(Vector3(-0.04, 0.0, 0.17), k)
+				hips.x = lerpf(hips.x, 0.1, k)
+				chest.x = lerpf(chest.x, 0.05 + br * 0.01, k)
+				al = al.lerp(Vector3(0.12, -0.55, 0.06), k)
+				ar = ar.lerp(Vector3(0.12, 0.55, -0.06), k)
+				el = lerpf(el, 0.5, k)
+				er = lerpf(er, 0.5, k)
+				hd.x = lerpf(hd.x, -0.3 + 0.45 * smoothstep(0.55, 0.9, sin(t * 0.9)), k)
 
 	_fight_k = lerpf(_fight_k, 1.0 if _want_fight else 0.0, ek)
 	_guard_k = lerpf(_guard_k, 1.0 if _want_guard else 0.0, 1.0 if now else 1.0 - exp(-dt * 18.0))
@@ -1102,6 +1124,11 @@ func emote_pose(t: float) -> void:
 			elbow_r.rotation.x = 1.2 + sin(t * 9.0) * 0.2
 		"kick":
 			leg_r.rotation.x = 0.9
+		"spit":
+			head.rotation.x = 0.3 * sin(minf(t, 0.75) / 0.75 * TAU)
+		"pee":
+			arm_l.rotation = Vector3(0.5, 0.0, 0.35)
+			arm_r.rotation = Vector3(0.5, 0.0, -0.35)
 
 
 ## Oturma pozuna k oranında (0..1) yaklaştırır. Mevcut pozun üstüne uygulanır.

@@ -70,11 +70,11 @@ func _physics_process(delta: float) -> void:
 
 	if carrying:
 		_update_ride(delta)
-	elif taxi and playing and not game.missions.active and not game.race.active and not (game.story and game.story.active):
+	elif taxi and playing and not game.buddy.busy() and not game.missions.active and not game.race.active and not (game.story and game.story.active):
 		_update_waiting()
 	else:
 		_drop_waiting()
-	active = carrying or (taxi and not game.missions.active and not game.race.active and not (game.story and game.story.active) and playing)
+	active = carrying or (taxi and not game.buddy.busy() and not game.missions.active and not game.race.active and not (game.story and game.story.active) and playing)
 	has_target = carrying or is_instance_valid(passenger)
 	if not carrying and is_instance_valid(passenger):
 		target_pos = passenger.global_position
@@ -318,15 +318,20 @@ func _end_ride(reason: String, loud: bool) -> void:
 	_finish(false)
 
 
+## Araçtan biri iner ve yürüyüp gider: kaldırım tarafından; orası doluysa öbür yandan.
+func let_out(car: Vehicle, look: int) -> Pedestrian:
+	var out := _door_point(car, 1.0)
+	var q := PhysicsRayQueryParameters3D.create(car.global_position, out + Vector3.UP * 0.8, 1 | 2, [car.get_rid()])
+	if not car.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		out = _door_point(car, -1.0)
+	Sfx.play("door", car.global_position, -4.0, randf_range(0.95, 1.05), 4.0)
+	return game.peds.spawn_walking(out, look)
+
+
 func _finish(_ok: bool) -> void:
 	if is_instance_valid(_car):
 		_car.set_rider(null)
-		var out := _door_point(_car, 1.0)  # kaldırım tarafından iner; orası doluysa öbür yandan
-		var q := PhysicsRayQueryParameters3D.create(_car.global_position, out + Vector3.UP * 0.8, 1 | 2, [_car.get_rid()])
-		if not _car.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
-			out = _door_point(_car, -1.0)
-		game.peds.spawn_walking(out, _look_seed)
-		Sfx.play("door", _car.global_position, -4.0, randf_range(0.95, 1.05), 4.0)
+		let_out(_car, _look_seed)
 	carrying = false
 	_car = null
 	has_target = false

@@ -463,6 +463,19 @@ func _street_sounds(r: RandomNumberGenerator) -> void:
 	for i in slide.size():
 		slide[i] *= sin(PI * float(i) / slide.size())
 	_add("cup", slide, 0.35)
+	var spit := Synth.noise(r, 0.3, 0.9)   # "h-tü": önce boğaz, sonra kısa patlama
+	for i in spit.size():
+		var t := float(i) / Synth.SR
+		spit[i] *= 0.28 * sin(PI * clampf(t / 0.17, 0.0, 1.0)) * (0.6 + 0.4 * sin(t * 260.0)) + exp(-maxf(t - 0.19, 0.0) * 34.0) * float(t > 0.19)
+	Synth.lowpass(spit, 4200.0)
+	_add("spit", spit, 0.5)
+	var pee := Synth.noise(r, 2.9, 0.9)    # ince, dalgalı akış; sonunda kesik kesik
+	for i in pee.size():
+		var t := float(i) / Synth.SR
+		var tail := 1.0 if t < 2.35 else maxf(sin((t - 2.35) * 17.0), 0.0) * (2.9 - t) / 0.55
+		pee[i] *= smoothstep(0.0, 0.15, t) * tail * (0.62 + 0.2 * sin(t * 21.0) + 0.18 * sin(t * 57.0 + 1.0))
+	Synth.lowpass(pee, 2600.0)
+	_add("pee", pee, 0.3)
 
 
 ## Dalış: kabarcık, solunum aygıtı, zıpkın, köpekbalığının uyarısı ve ısırığı.

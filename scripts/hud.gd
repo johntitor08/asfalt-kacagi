@@ -392,6 +392,8 @@ func _process(delta: float) -> void:
 				job = game.air.job()
 			elif game.taxi.active:
 				job = game.taxi
+			elif game.buddy.active:
+				job = game.buddy
 			elif game.monsters.job() != null:
 				job = game.monsters.job()
 		_objective.visible = job.active
@@ -419,6 +421,8 @@ func _process(delta: float) -> void:
 			blips.append([g.global_position, StreetRace.COLOR, 7.0, true])
 	if game and game.taxi.has_target and not missions.active:
 		blips.append([game.taxi.target_pos, TaxiJob.COLOR, 9.0, true])
+	if game and game.buddy.has_target and not missions.active:
+		blips.append([game.buddy.target_pos, Buddy.COLOR, 9.0, true])
 	if game:
 		for m in game.garage.markers:
 			blips.append([m.global_position, Garage.COLOR, 6.0, false])
@@ -777,6 +781,9 @@ func _update_route(delta: float) -> void:
 	elif game and game.taxi.has_target:
 		dest = game.taxi.target_pos
 		route_color = TaxiJob.COLOR
+	elif game and game.buddy.has_target:
+		dest = game.buddy.target_pos
+		route_color = Buddy.COLOR
 	elif game and game.has_waypoint:
 		dest = game.waypoint
 		route_color = WAYPOINT_COL

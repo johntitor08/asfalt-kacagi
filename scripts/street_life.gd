@@ -520,7 +520,7 @@ func _physics_process(delta: float) -> void:
 		_leave_cup()
 	elif cup_site:
 		_update_cup()
-	elif act != "" and _cd <= 0.0 and Input.is_action_just_pressed("talk"):
+	elif act != "" and _cd <= 0.0 and not game.taunt.ready_now() and Input.is_action_just_pressed("talk"):
 		use()
 
 

@@ -231,6 +231,7 @@ func knock_out(h: Humanoid, from: Vector3) -> void:
 		(h as Gangster).beaten = true
 	if game.club.owns(h):
 		return
+	Taunt.mark(h)
 	game.stats["nakavt"] = int(game.stats.get("nakavt", 0)) + 1
 	if game.life.started:
 		game.life.learn("fitness", 4.0)
