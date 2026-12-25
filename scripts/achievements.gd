@@ -49,6 +49,8 @@ const LIST := [
 	["kulup", "Ringin kralı", "Dövüş kulübünün beş rakibini de yen", "@kulup", 5],
 	["hurda_krali", "Hurda kralı", "Hurda Arenası'nın dört ligini de kazan", "@derbi", 4],
 	["magara", "Mağaracı", "Üç mağaranın da dibindeki sandığı aç", "magara_sandik", 3],
+	["firtina", "Fırtına avcısı", "Bir hortum avında altın madalya al", "firtina_altin", 1],
+	["hortum", "Göğün ortasında", "Hortumla havalan ve sağ in", "hortum_ucus", 1],
 	["kafadar", "Yol arkadaşı", "Arabana aldığın 5 kişiyi memnun et", "kafadar", 5],
 	["sorf", "Araba sörfçüsü", "Giden bir arabanın üstünde tek seferde 500 m git", "araba_sorf_rekor", 500],
 ]

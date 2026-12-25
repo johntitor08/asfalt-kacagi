@@ -99,7 +99,8 @@ func _process(delta: float) -> void:
 		_show_t -= delta
 		_frame.visible = _show_t > 0.0
 		_frame.modulate.a = clampf(_show_t / 0.4, 0.0, 1.0)
-	var playing := game.game_state == "play" and is_instance_valid(game.walker) and not get_tree().paused
+	var storm := game.poyraz.storm if game.poyraz else null
+	var playing := game.game_state == "play" and (is_instance_valid(game.walker) or (storm != null and storm.in_sight())) and not get_tree().paused
 	if not playing:
 		_hint.visible = false
 		in_view = -1
@@ -184,9 +185,10 @@ func shoot() -> void:
 	_frame.modulate.a = 1.0
 	last_spot = i
 	game.stats["foto_cekim"] = int(game.stats.get("foto_cekim", 0)) + (1 if i >= 0 else 0)
+	var funnel := game.poyraz.storm.snap(cam) if i < 0 and game.poyraz else ""
 	if i < 0:
-		last_result = "bos"
-		_caption.text = "Şehirden bir kare"
+		last_result = "bos" if funnel == "" else "hortum"
+		_caption.text = "Şehirden bir kare" if funnel == "" else funnel
 	elif done.has(i):
 		last_result = "tekrar"
 		_caption.text = "%s  ·  albümde var" % spots[i][1]

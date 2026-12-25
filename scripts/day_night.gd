@@ -121,6 +121,7 @@ func _apply() -> void:
 			env.ambient_light_energy *= lerpf(1.5, 1.0, day)
 		Dive.tint(env, sun, night)
 		Caves.tint(env, sun)
+	Storm.tint(env, sun, sky_mat)
 
 
 func _place_lamp_lights() -> void:

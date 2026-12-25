@@ -390,6 +390,8 @@ func _process(delta: float) -> void:
 				job = game.sea.job()
 			elif game.air.job() != null:
 				job = game.air.job()
+			elif game.poyraz.storm.active:
+				job = game.poyraz.storm
 			elif game.taxi.active:
 				job = game.taxi
 			elif game.buddy.active:

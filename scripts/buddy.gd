@@ -105,7 +105,7 @@ func fits(car: Vehicle) -> bool:
 
 ## Başka işin yolcusu ya da kuralı var: kimse alınmaz, içerideki iner.
 func _other_job() -> bool:
-	return game.story.active or game.heist.active or game.derby.active or game.fire.active or game.club.active or game.taxi.carrying
+	return game.story.active or game.heist.active or game.derby.active or game.fire.active or game.club.active or game.poyraz.storm.active or game.taxi.carrying
 
 
 func _look_around(delta: float) -> void:

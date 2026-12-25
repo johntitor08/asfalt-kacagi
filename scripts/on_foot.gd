@@ -5,6 +5,8 @@ extends Humanoid
 const WALK := 4.0
 const RUN := 7.5
 
+var wind := Vector3.ZERO       # hortumun yürüyeni sürükleyen rüzgârı (Storm yazar)
+var fall_floor := 0.0          # düşüş canı bunun altına indirmez (Storm yazar)
 var camera: ChaseCamera
 var controls_enabled := true
 var run_k := 1.0  # koşu hızı çarpanı (Life: fitness ve yorgunluk)
@@ -265,7 +267,7 @@ func _physics_process(delta: float) -> void:
 	var spd := RUN * run_k if Input.is_action_pressed("sprint") else WALK
 	if strafe:
 		spd = 2.6
-	var hv := Vector3(velocity.x, 0.0, velocity.z).lerp(dir * spd, 1.0 - exp(-delta * 10.0))
+	var hv := Vector3(velocity.x, 0.0, velocity.z).lerp(dir * spd + wind, 1.0 - exp(-delta * 10.0))
 	if _lunge_t > 0.0:
 		_lunge_t -= delta
 		hv = _lunge
@@ -901,7 +903,7 @@ func _touch(down: float) -> void:
 	velocity *= 0.3
 	Sfx.play("step", global_position, 0.0, 0.7, 6.0)
 	if down > SAFE_FALL and not is_destroyed:
-		health -= (down - SAFE_FALL) * 5.5
+		health = maxf(health - (down - SAFE_FALL) * 5.5, minf(fall_floor, health))
 		hurt.emit((down - SAFE_FALL) * 5.5)
 		is_down = true
 		_down_t = 1.6

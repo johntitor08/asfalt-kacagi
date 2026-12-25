@@ -22,6 +22,7 @@ extends Node3D
 ##   --moto-test / --moto-shot : motosiklet (sürüş, yatma, tek teker, makas, düşme, park yerleri) testi / ekran görüntüleri
 ##   --sea-test / --sea-shot : deniz (tekneler, yüzme, deniz turu, balık, kurtarma, sahil polisi) testi / ekran görüntüleri
 ##   --kayak-test / --kayak-shot [--sahne=pist,cig] : Karçam Kayak Merkezi testi / ekran görüntüleri
+##   --firtina-test / --firtina-shot [--av=1..5] [--hiz] : hortum ve fırtına avı testi / ekran görüntüleri
 ##   --dalis-test / --dalis-shot [--sahne=batik,gece] : Derin Mavi (dalış, takım, inci, amfora, köpekbalığı) testi / ekran görüntüleri
 ##   --fly-test / --fly-shot : helikopter (uçuş, lisans, paraşüt, hava turu, hava ambulansı) testi / ekran görüntüleri
 ##   --plane-test / --plane-shot : deniz uçağı (kalkış, iniş, tutunma kaybı, posta uçuşu) testi / ekran görüntüleri
@@ -476,7 +477,7 @@ func _ready() -> void:
 	else:
 		enter_menu()
 	if WebPort.on():
-		WebPort.warm_lights(camera)
+		_warm_web()
 	for a in args:
 		if a.begins_with("--mission="):  # 0 kurye, 1 hırsızlık, 2 soygun, 3 yarış
 			missions.start.call_deferred(clampi(a.substr(10).to_int(), 0, 3))
@@ -589,6 +590,11 @@ func _ready() -> void:
 		kft.set("game", self)
 		kft.set("shot_mode", args.has("--kafadar-shot"))
 		add_child(kft)
+	if args.has("--firtina-test") or args.has("--firtina-shot"):
+		var frt: Node = load("res://scripts/storm_test.gd").new()
+		frt.set("game", self)
+		frt.set("shot_mode", args.has("--firtina-shot"))
+		add_child(frt)
 	if args.has("--magara-test") or args.has("--magara-shot"):
 		var mgt: Node = load("res://scripts/caves_test.gd").new()
 		mgt.set("game", self)
@@ -864,6 +870,11 @@ func _start_transform() -> Transform3D:
 	var pos := city.lane_point(START_FROM, START_TO, 20.0)
 	var dir := (city.node_pos(START_TO) - city.node_pos(START_FROM)).normalized()
 	return Transform3D(Basis.looking_at(dir, Vector3.UP), pos + Vector3.UP * 0.9)
+
+
+func _warm_web() -> void:
+	await WebPort.warm_lights(camera)
+	await poyraz.storm.funnel.warm(camera)
 
 
 ## Oyuncunun aracını doğurur. Parametresiz: başlangıç noktasında yeni kırmızı araç.
@@ -1272,7 +1283,7 @@ func _enter_prompt() -> String:
 func _on_player_crashed(other: Node, impact: float) -> void:
 	audio.crash(impact)
 	camera.add_shake(clampf(impact / 15.0, 0.0, 1.0))
-	if derby.active:  # arenada çarpışmak suç değil
+	if derby.active or poyraz.storm.tossed(player) or poyraz.storm.tossed(other as Vehicle):  # arenada ya da hortumda çarpışmak suç değil
 		return
 	var v := other as Vehicle
 	if v == null or v.remote:
@@ -1347,6 +1358,7 @@ func _on_busted() -> void:
 	smuggling.fail("")
 	sea.fail_jobs()
 	air.fail_jobs()
+	poyraz.storm.cancel("")
 	story.fail("")
 	Sfx.play("busted")
 	hud.show_big("YAKALANDIN!", Color(0.35, 0.55, 1.0))
@@ -1370,6 +1382,7 @@ func _on_player_destroyed() -> void:
 	smuggling.fail("")
 	sea.fail_jobs()
 	air.fail_jobs()
+	poyraz.storm.cancel("")
 	story.fail("")
 	Sfx.play("wasted")
 	hud.show_big("ARAÇ HURDAYA DÖNDÜ", Color(1.0, 0.35, 0.2))
@@ -1395,6 +1408,7 @@ func _on_walker_died() -> void:
 	smuggling.fail("")
 	sea.fail_jobs()
 	air.fail_jobs()
+	poyraz.storm.cancel("")
 	story.fail("")
 	Sfx.play("wasted")
 	hud.show_big("AĞIR YARALANDIN", Color(1.0, 0.35, 0.2))
@@ -1411,7 +1425,7 @@ func _default_stats() -> Dictionary:
 		"yakalanma": 0, "yaralanma": 0, "hurda": 0, "km": 0.0, "araclar": [], "taksi": 0, "taksi_kazanc": 0,
 		"yaris": 0, "yaris_birinci": 0, "yaris_kazanc": 0, "isletme_kazanc": 0, "ihracat": 0, "ihracat_kazanc": 0,
 		"modifiye_harcama": 0, "nakil_soygun": 0, "nakil_kazanc": 0, "kanunsuz_seviye": 0, "kanunsuz_kazanc": 0,
-		"drift_rekor": 0, "drift_kazanc": 0, "araba_sorf": 0.0, "araba_sorf_rekor": 0, "nakavt": 0, "hakaret": 0, "kristal": 0, "magara_sandik": 0, "magara_kazanc": 0, "kafadar": 0, "kafadar_kazanc": 0, "kulup_galibiyet": 0, "kulup_kazanc": 0, "derbi": 0, "derbi_galibiyet": 0, "derbi_hurda": 0, "derbi_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
+		"drift_rekor": 0, "drift_kazanc": 0, "araba_sorf": 0.0, "araba_sorf_rekor": 0, "nakavt": 0, "hakaret": 0, "kristal": 0, "firtina_av": 0, "firtina_altin": 0, "firtina_kazanc": 0, "hortum": 0, "hortum_ucus": 0, "hortum_foto": 0, "magara_sandik": 0, "magara_kazanc": 0, "kafadar": 0, "kafadar_kazanc": 0, "kulup_galibiyet": 0, "kulup_kazanc": 0, "derbi": 0, "derbi_galibiyet": 0, "derbi_hurda": 0, "derbi_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
 		"drift_puan": 0, "rampa_atlayis": 0, "kamera_gecis": 0, "kamera_rekor": 0, "kacis": 0, "odul_avi": 0, "odul_kazanc": 0,
 		"buyuk_soygun": 0, "buyuk_soygun_kazanc": 0, "buyuk_soygun_rekor": 0, "temiz_soygun": 0, "kule_soygun": 0, "bayiltilan": 0,
 		"hayvan_sev": 0, "bardak_kazanc": 0, "sokak_alis": 0,

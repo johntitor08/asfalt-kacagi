@@ -384,6 +384,7 @@ func _build() -> void:
 	_plane_sound()
 	_dive_sounds(r)
 	_ski_sounds(r)
+	_storm_sounds()
 
 
 ## Helikopter döngüsü (4 sn): pervane vuruşları, türbin vınlaması ve hava uğultusu.
@@ -559,6 +560,37 @@ func _ski_sounds(r: RandomNumberGenerator) -> void:
 	for k in 4:
 		Synth.mix(fall, Synth.sine(r.randf_range(70.0, 120.0), 0.16, 20.0, -0.5), int((0.05 + k * 0.17) * Synth.SR), 1.0 - k * 0.2, false)
 	_add("ski_fall", fall, 0.8)
+
+
+## Hortum: uğultu, yük treni gümbürtüsü ve ıslık (döngü); istasyonun sireni.
+func _storm_sounds() -> void:
+	var r := RandomNumberGenerator.new()  # ayrı üreteç: öteki sesler değişmesin
+	r.seed = 1907
+	var low := Synth.noise(r, 4.4, 0.9)
+	Synth.lowpass(low, 150.0)
+	Synth.lowpass(low, 260.0)
+	Synth.normalize(low, 1.0)
+	var mid := Synth.noise(r, 4.4, 0.8)
+	Synth.highpass(mid, 260.0)
+	Synth.lowpass(mid, 900.0)
+	Synth.normalize(mid, 0.5)
+	var ph := 0.0
+	for i in low.size():
+		var t := float(i) / Synth.SR
+		var gust := 0.72 + 0.2 * sin(TAU * t * 0.75) + 0.1 * sin(TAU * t * 2.25 + 1.0)
+		ph += (310.0 + 46.0 * sin(TAU * t * 0.5) + 20.0 * sin(TAU * t * 1.25)) / Synth.SR
+		var train := 0.78 + 0.22 * absf(sin(PI * t * 5.5))
+		low[i] = low[i] * train + mid[i] * gust + sin(TAU * ph) * 0.07 * gust
+	_add("tornado", Synth.make_loopable(low, 0.4), 0.9, true)
+	var s := Synth.make(4.6)
+	var p := 0.0
+	for i in s.size():
+		var t := float(i) / Synth.SR
+		var u := smoothstep(0.0, 1.5, t) * (1.0 - smoothstep(2.9, 4.6, t))
+		p += (190.0 + 330.0 * u) / Synth.SR
+		s[i] = (sin(TAU * p) + 0.4 * sin(TAU * p * 2.0) + 0.22 * sin(TAU * p * 3.0)) * u
+	Synth.lowpass(s, 2200.0)
+	_add("storm_siren", _slap(s, [[0.28, 0.3], [0.61, 0.16]]), 0.6)
 
 
 ## Deniz: suya düşme, kulaç, makara ve balığın vurması.

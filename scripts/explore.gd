@@ -36,6 +36,7 @@ func _ready() -> void:
 	places.append([SkiSite.LODGE + Vector3(-30, 0, 0), "Kayak Merkezi", 60.0])
 	for k in CaveSite.LIST.size():
 		places.append([CaveSite.mouth(k), CaveSite.LIST[k].ad, 14.0])
+	places.append([Storm.STATION, "Fırtına İstasyonu", 22.0])
 	spots = _spots()
 	for k in spots.size():
 		_nodes.append(_relic(spots[k]))

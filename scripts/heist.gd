@@ -148,7 +148,7 @@ func block() -> String:
 		return "Online oynarken soygun yapılamaz."
 	if game.wanted.stars > 0:
 		return "Aranırken Zula'ya girilmez. Önce polisi atlat."
-	if game.story.active or game.missions.active or game.race.active or game.taxi.carrying or game.bounty.active or game.smuggling.active or game.vigilante.active or game.fire.active or game.snatch.active or game.sea.job() != null or game.air.job() != null or (game.metro and game.metro.busy()):
+	if game.story.active or game.missions.active or game.race.active or game.taxi.carrying or game.bounty.active or game.smuggling.active or game.vigilante.active or game.fire.active or game.snatch.active or game.sea.job() != null or game.air.job() != null or game.poyraz.storm.active or (game.metro and game.metro.busy()):
 		return "Önce elindeki işi bitir."
 	return ""
 
