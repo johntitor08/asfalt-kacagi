@@ -17,9 +17,10 @@ const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
 ## 21: havaray, 22-24: canavarlar ve hazine, 25: itfaiye, 26: hikâye, 27: online,
 ## 28: kapak görseli, yalnızca --kare ile; 29-31: büyük soygun: baskın, kasa, kaçış;
 ## 32: karakter tasarımı, 33: dövüş kulübü, 34: araca tutunma;
-## 35: deniz uçağı kalkışı, 36: posta uçuşu; 37-38: Hurda Arenası: yandan vuruş, Buldozer).
+## 35: deniz uçağı kalkışı, 36: posta uçuşu; 37-38: Hurda Arenası: yandan vuruş, Buldozer;
+## 39-40: Derin Mavi: batığa dalış, köpekbalığı).
 const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2,
-	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2, CBAR * 2, CBAR * 2]
+	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2]
 
 var game: Game
 var shot := 1
@@ -1676,3 +1677,91 @@ func _shot_38() -> void:
 		game.derby.site().cheer(1.0)
 		var u := _ease(t / 2.4)
 		_look(c + Vector3(lerpf(8.2, 5.4, u), lerpf(0.9, 1.2, u), lerpf(-4.8, 1.4, u)), c + Vector3(-0.6, 2.2, lerpf(7.0, 9.5, u)), 56.0)
+
+
+# ---------------------------------------------------------------- Derin Mavi
+
+## Takımlı dalgıcı p'ye koyar, to'ya doğru yüzdürür (konumlar DiveSite.C'ye göre).
+func _diver(p: Vector3, to: Vector3, hour: float) -> OnFoot:
+	_fog = 1.0  # su altının sisi Dive'ındır
+	game.apply_state({"aracta": false, "para": 9000, "saat": hour, "yaya_konum": DiveSite.C + Vector3(20, -0.9, -40),
+		"deniz": {"dalis": {"takim": 1, "tanitim": true}}})
+	await _wait(0.5)
+	game.hud.visible = false
+	_time(hour)
+	var w := game.walker
+	var d := game.sea.dive
+	d.begin(w)
+	d.calm = 9999.0
+	w._dive_t = 0.8
+	w.global_position = DiveSite.C + p
+	w.velocity = (to - p).normalized() * 3.5
+	_steer(to - p)
+	w._visual.rotation.y = game.camera.yaw
+	w.reset_physics_interpolation()
+	Input.action_press("accelerate")
+	cam.make_current()
+	return w
+
+
+## Dalgıcın yüzdüğü ve zıpkını doğrulttuğu yön: oyunun (çizmeyen) kamerasıdır.
+func _steer(dir: Vector3) -> void:
+	var d := dir.normalized()
+	game.camera.yaw = atan2(-d.x, -d.z)
+	game.camera._pitch = clampf(asin(d.y) / 1.2 - 0.22, -1.1, 1.0)
+
+
+## Batığa dalış: arkadan süzülür, yana geçince gemi ve balıklar açılır.
+func _shot_39() -> void:
+	var from := Vector3(0, -11.0, -33)
+	var to := Vector3(4.5, -16.2, 0)
+	var w: OnFoot = await _diver(from, to, 12.0)
+	var dir := (to - from).normalized()
+	var right := dir.cross(Vector3.UP).normalized()
+	_tick = func(t: float) -> void:
+		_steer(to - from)
+		var u := _ease(t / 4.8)
+		var c := w.global_position + Vector3.UP * 0.9
+		_look(c - dir * lerpf(4.4, 1.2, u) + right * lerpf(0.6, 4.0, u) + Vector3.UP * lerpf(1.3, 0.9, u),
+			c + dir * lerpf(4.0, 2.6, u) - right * lerpf(0.2, 1.8, u) - Vector3.UP * lerpf(0.8, 0.9, u), lerpf(58.0, 66.0, u))
+	await _lead_in(1.0)
+	_title("DERİN MAVİ'YE DAL", 0.3)
+
+
+## Köpekbalığı üstüne gelir; zıpkın ağır çekimde değer, hayvan döner kaçar.
+func _shot_40() -> void:
+	var w: OnFoot = await _diver(Vector3(-22, -11.5, -14), Vector3(-14, -12.0, 4), 12.0)
+	Input.action_release("accelerate")
+	var d := game.sea.dive
+	var s := d.sharks[0]
+	var go := Vector3(8, -0.5, 18).normalized()
+	var side := go.cross(Vector3.UP).normalized()
+	d.sharks[1].position = w.global_position + go * 27.0 - side * 9.0 + Vector3.UP * 3.0
+	s.position = w.global_position + go * 14.5 + side * 2.2 + Vector3.UP * 2.4
+	s.vel = -go * 8.0
+	s.state = Shark.SALDIR
+	s._left = 9.0
+	d.hunter = s
+	var shot_at := [-1.0, -1.0]
+	_title("DİPTE YALNIZ DEĞİLSİN", 0.15)
+	_tick = func(t: float) -> void:
+		var me := w.global_position + Vector3.UP * 0.9
+		if shot_at[1] < 0.0:
+			_steer(s.global_position - me)
+		if shot_at[0] < 0.0 and s.global_position.distance_to(me) < 5.4:
+			shot_at[0] = t
+			var gun: Vector3 = d._gun.global_position
+			d.fire_at(gun, s.global_position + s.vel * (gun.distance_to(s.global_position) / Dive.BOLT_SPEED))
+			print("[fragman] vurus atis %.2f" % t)
+		if shot_at[1] < 0.0 and s.state == Shark.KAC:
+			shot_at[1] = 0.0
+			print("[fragman] vurus degdi %.2f" % t)
+		if shot_at[0] >= 0.0:
+			if shot_at[1] >= 0.0:
+				shot_at[1] += 1.0 / FPS  # gerçek süre: ağır çekimden bağımsız
+			Engine.time_scale = lerpf(0.4, 1.0, smoothstep(0.5, 1.1, shot_at[1]))
+		var u := _ease(t / 2.4)
+		var back := _ease((shot_at[1] - 0.1) / 1.6)  # vurunca kamera açılır, kaçanı izler
+		var c := me + go * lerpf(0.4, 1.8, u) - side * lerpf(4.2, 5.0, u) - Vector3.UP * lerpf(0.5, 0.2, u)
+		var at := me + go * lerpf(4.0, 2.6, u) + side * 1.0 + Vector3.UP * lerpf(1.0, 0.6, u)
+		_look(c - side * 2.6 * back - go * 1.2 * back, at.lerp(s.global_position, back * 0.3), lerpf(58.0, 62.0, u))
