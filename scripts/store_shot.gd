@@ -88,6 +88,10 @@ func _run() -> void:
 	game.wanted.process_mode = Node.PROCESS_MODE_DISABLED
 	game.hud.visible = false
 	game.daynight.rate = 0.0
+	if OS.get_cmdline_user_args().has("--dalis"):  # yalnızca Derin Mavi
+		await _dive()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("--arena"):  # yalnızca Hurda Arenası
 		await _derby()
 		get_tree().quit()
@@ -355,3 +359,85 @@ func _derby() -> void:
 		await _wait(0.3 if n == 0 else 0.12)
 		d.site().cheer(1.0)
 		await _save("arena_gece_%d" % n)
+
+
+# ---------------------------------------------------------------- Derin Mavi
+
+## Takımlı dalgıcı C'ye göre p noktasına koyar; yön: gideceği yer (C'ye göre). Oyunun kamerası yönü, _look kareyi belirler.
+func _dive_to(p: Vector3, to: Vector3, hour: float) -> OnFoot:
+	for a in ["accelerate", "sprint"]:
+		Input.action_release(a)
+	var d := game.sea.dive
+	game.apply_state({"aracta": false, "para": 9000, "saat": hour, "yaya_konum": DiveSite.C + Vector3(20, -0.9, -40),
+		"deniz": {"dalis": {"takim": 1, "tanitim": true}}})
+	await _wait(0.5)
+	game.hud.visible = false
+	var w := game.walker
+	d.begin(w)
+	d.calm = 9999.0
+	w._dive_t = 0.8
+	w.global_position = DiveSite.C + p
+	var dir := (to - p).normalized()
+	game.camera.yaw = atan2(-dir.x, -dir.z)
+	game.camera._pitch = clampf(asin(dir.y) / 1.2 - 0.22, -1.1, 1.0)
+	w._visual.rotation.y = game.camera.yaw
+	w.velocity = dir * 3.5
+	w.reset_physics_interpolation()
+	Input.action_press("accelerate")
+	return w
+
+
+## Kamera dalgıçla birlikte gider; from/at dalgıcın ortasına göredir.
+func _dive_shots(name: String, w: OnFoot, from: Vector3, at: Vector3, fov: float, first: float, count: int, each := Callable()) -> void:
+	var t := 0.0
+	var next := first
+	var n := 0
+	while n < count:
+		var c := w.global_position + Vector3.UP * 0.9
+		_look(c + from, c + at, fov)
+		await get_tree().process_frame
+		t += 1.0 / 60.0
+		if each.is_valid():
+			each.call(t)
+		if t >= next:
+			next += 0.3
+			await _save("dalis_%s_%d" % [name, n])
+			n += 1
+
+
+func _dive() -> void:
+	var d := game.sea.dive
+	# batığa doğru: dalgıç önde, gemi arkada
+	var w: OnFoot = await _dive_to(Vector3(-13, -14.0, -13), Vector3(4, -19.0, 4), 12.0)
+	await _dive_shots("batik_a", w, Vector3(-3.0, 1.1, -3.4), Vector3(1.6, -0.6, 2.6), 62.0, 1.1, 4)
+	w = await _dive_to(Vector3(-7, -17.0, -16), Vector3(-1, -18.5, 20), 12.0)
+	await _dive_shots("batik_b", w, Vector3(-3.6, 0.5, -1.2), Vector3(2.6, -0.2, 2.6), 64.0, 1.1, 4)
+	# köpekbalığı: dalgıcın omzundan, üstüne gelirken
+	for k in 2:
+		w = await _dive_to(Vector3(-22, -11.5, -14), Vector3(-14, -12.0, 4), 12.0)
+		var s := d.sharks[0]
+		var o := d.sharks[1]
+		var go := Vector3(8, -0.5, 18).normalized()
+		var side := go.cross(Vector3.UP)
+		await _wait(0.5)
+		Input.action_release("accelerate")
+		s.position = w.global_position + go * 15.0 + side * 3.0 + Vector3.UP * 2.6
+		s.vel = -go * 8.0
+		s.state = Shark.SALDIR
+		s._left = 9.0
+		d.hunter = s
+		o.position = w.global_position + go * 24.0 - side * 9.0 + Vector3.UP * 3.0
+		if k == 0:
+			await _dive_shots("kopek_a", w, -go * 2.6 - side * 1.7 + Vector3.UP * 0.5, go * 8.0 + side * 0.9 + Vector3.UP * 1.0, 60.0, 0.35, 5)
+		else:
+			await _dive_shots("kopek_b", w, go * 1.2 - side * 4.6 + Vector3.UP * -0.3, go * 2.4 + side * 1.0 + Vector3.UP * 0.7, 66.0, 0.6, 5)
+	# tapınak ve balıklar
+	w = await _dive_to(Vector3(-37, -14.6, 6), Vector3(-40, -15.4, 26), 12.0)
+	await _dive_shots("tapinak", w, Vector3(3.2, 0.9, -3.4), Vector3(-1.6, 0.0, 3.6), 64.0, 1.1, 4)
+	# yosun ormanı
+	w = await _dive_to(Vector3(38, -11.0, -8), Vector3(60, -11.0, 2), 12.0)
+	await _dive_shots("yosun", w, Vector3(3.8, 0.4, 2.2), Vector3(-1.4, 0.2, -1.8), 60.0, 1.1, 3)
+	# gece, fener ışığında batık
+	w = await _dive_to(Vector3(-9, -17.0, -20), Vector3(2, -20.0, 0), 23.0)
+	await _dive_shots("gece", w, Vector3(-2.6, 1.2, -3.2), Vector3(1.6, -0.7, 3.0), 62.0, 1.1, 3)
+	Input.action_release("accelerate")
