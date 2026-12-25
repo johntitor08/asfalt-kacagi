@@ -68,6 +68,11 @@ void fragment() {
 	if (etek <= 0.0) {  // arka yüz öndekinin üstüne çizilip tırtık yapmasın; içerideyken yalnızca o görünür
 		alfa *= max(smoothstep(-0.05, 0.05, dot(disari, VIEW)), icinde);
 	}
-	ALBEDO = c * isik;
+	if (etek > 0.0) {  // kamera eteğin içindeyken aracı örtmesin
+		alfa *= mix(0.22, 1.0, smoothstep(5.0, 24.0, length(VERTEX)));
+	}
+	c *= isik;
+	c *= min(1.0, 0.62 / max(max(c.r, c.g), max(c.b, 0.001)));  // öğle güneşinde ve şimşekte beyaza patlamasın
+	ALBEDO = c;
 	ALPHA = clamp(alfa, 0.0, 1.0);
 }

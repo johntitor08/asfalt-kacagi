@@ -63,10 +63,10 @@ func start(where: String, n: int, secs: float, from := INF) -> void:
 	var sea := place == "deniz"
 	for m in _look:
 		m.set_shader_parameter("cekirdek", core)
-		m.set_shader_parameter("toz", Color(0.72, 0.8, 0.84) if sea else Color(0.33, 0.29, 0.235))
-		m.set_shader_parameter("acik", Color(0.66, 0.72, 0.75) if sea else Color(0.52, 0.54, 0.53))
+		m.set_shader_parameter("toz", Color(0.5, 0.6, 0.66) if sea else Color(0.33, 0.29, 0.235))
+		m.set_shader_parameter("acik", Color(0.56, 0.63, 0.67) if sea else Color(0.52, 0.54, 0.53))
 	_bits.set_shader_parameter("cekirdek", core)
-	_spray.color = Color(0.85, 0.92, 0.95, 0.3) if sea else Color(0.4, 0.36, 0.3, 0.3)
+	_spray.color = Color(0.7, 0.8, 0.85, 0.2) if sea else Color(0.4, 0.36, 0.3, 0.3)
 	_apply()
 
 
