@@ -18,9 +18,10 @@ const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
 ## 28: kapak görseli, yalnızca --kare ile; 29-31: büyük soygun: baskın, kasa, kaçış;
 ## 32: karakter tasarımı, 33: dövüş kulübü, 34: araca tutunma;
 ## 35: deniz uçağı kalkışı, 36: posta uçuşu; 37-38: Hurda Arenası: yandan vuruş, Buldozer;
-## 39-40: Derin Mavi: batığa dalış, köpekbalığı).
+## 39-40: Derin Mavi: batığa dalış, köpekbalığı; 41-42: kayak: rampadan atlayış, çığ;
+## 43-44: mağaralar: arabayla Buz Mağarası, yarasalar).
 const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2,
-	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2]
+	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2]
 
 var game: Game
 var shot := 1
@@ -1765,3 +1766,156 @@ func _shot_40() -> void:
 		var c := me + go * lerpf(0.4, 1.8, u) - side * lerpf(4.2, 5.0, u) - Vector3.UP * lerpf(0.5, 0.2, u)
 		var at := me + go * lerpf(4.0, 2.6, u) + side * 1.0 + Vector3.UP * lerpf(1.0, 0.6, u)
 		_look(c - side * 2.6 * back - go * 1.2 * back, at.lerp(s.global_position, back * 0.3), lerpf(58.0, 62.0, u))
+
+
+# ---------------------------------------------------------------- Karçam Kayak Merkezi
+
+## Takımlı kayakçıyı pistin t oranına koyar; iniş oyunun kendi fiziğidir.
+func _skier(t: float, side: float, speed: float, kind: int, hour: float) -> OnFoot:
+	var ski := game.poyraz.ski
+	game.apply_state({"aracta": false, "para": 9000, "saat": hour, "yaya_konum": SkiSite.at(t, side) + Vector3.UP * 0.1,
+		"poyraz": {"kayak": {"takim": [true, true], "tanitim": true}}})
+	await _wait(0.6)
+	game.hud.visible = false
+	_time(hour)
+	for m: WorldMarker in ski.marks:
+		m.visible = false
+	ski.put_on(kind)
+	var w := game.walker
+	var d := SkiSite.down_dir(w.global_position.z)
+	w.ski_face(atan2(-d.x, -d.z))
+	w.velocity = d * speed
+	cam.make_current()
+	return w
+
+
+## Kamera inişe göre konur (x sağ, y yukarı, z ileri) ve kara gömülmez.
+func _ski_look(w: OnFoot, from: Vector3, at: Vector3, fov: float) -> void:
+	var f := SkiSite.down_dir(w.global_position.z)
+	var side := f.cross(Vector3.UP)
+	var o := w.global_position + Vector3.UP
+	var c := o + side * from.x + Vector3.UP * from.y + f * from.z
+	c.y = maxf(c.y, Lands.hill_y(c.x, c.z) + 0.5)
+	_look(c, o + side * at.x + Vector3.UP * at.y + f * at.z, fov)
+
+
+## Rampadan atlayış: havada döner ve tutar, aşağıda kasaba açılır.
+func _shot_41() -> void:
+	_fog = 0.5
+	var w: OnFoot = await _skier(0.6, 0.0, 0.0, 1, 11.0)
+	var xf := SkiSite.kicker_xf(4)
+	var foot := xf * Vector3(0, 0, 24.0)
+	w.global_position = Vector3(foot.x, Lands.hill_y(foot.x, foot.z) + 0.03, foot.z)
+	w.velocity = -xf.basis.z * 19.0
+	w._ski_n = xf.basis.y
+	w.ski_face(atan2(xf.basis.z.x, xf.basis.z.z))
+	w.reset_physics_interpolation()
+	var air := [-1.0]
+	_tick = func(t: float) -> void:
+		if w.ski_air and air[0] < 0.0:
+			air[0] = t
+			print("[fragman] ucus %.2f" % t)
+		var a: float = t - air[0] if air[0] >= 0.0 else -1.0
+		w.auto_input = Vector2(1.0, 0.0) if w.ski_air and w._ski_air_t < 0.75 else Vector2.ZERO
+		w.ski_auto = {"grab": w.ski_air}
+		Engine.time_scale = lerpf(1.0, 0.55, smoothstep(0.1, 0.3, a) - smoothstep(1.3, 1.6, a))
+		var u := _ease((a + 0.4) / 1.6) if air[0] >= 0.0 else _ease(0.0)
+		_ski_look(w, Vector3(lerpf(1.6, 3.0, u), lerpf(0.5, -0.9, u), lerpf(-5.2, -3.4, u)), Vector3(lerpf(-0.4, -0.8, u), lerpf(0.1, 0.5, u), 6.0), lerpf(58.0, 68.0, u))
+	_title("KARÇAM'DA UÇ", 0.3)
+
+
+## Çığ: kayakçı kameraya doğru kaçar, kar duvarı arkasından yetişir.
+func _shot_42() -> void:
+	_fog = 0.6
+	var ski := game.poyraz.ski
+	var w: OnFoot = await _skier(0.34, 0.0, 19.0, 0, 11.0)
+	ski.mode = "cig"
+	ski.slide.start()
+	ski.slide.front = SkiSite.TOP_Z - w.global_position.z - 24.0
+	ski.slide.speed = 19.0
+	_tick = func(t: float) -> void:
+		var side := 2.4 * sin(t * 2.2)  # kapı direklerine değmesin
+		var to := SkiSite.at(SkiSite.t_of(w.global_position.z - 16.0), side) - w.global_position
+		var err := wrapf(atan2(-to.x, -to.z) - w.ski_heading(), -PI, PI)
+		w.auto_input = Vector2(clampf(-err * 3.2, -1.0, 1.0), -0.5)
+		var u := _ease(t / 3.4)
+		ski.slide.front = SkiSite.TOP_Z - w.global_position.z - lerpf(24.0, 7.5, clampf(t / 3.6, 0.0, 1.0))  # adım adım yetişir
+		_ski_look(w, Vector3(lerpf(2.0, 1.0, u), lerpf(0.7, -0.1, u), lerpf(6.6, 4.4, u)), Vector3(-0.6, lerpf(1.7, 1.5, u), -6.0), lerpf(56.0, 66.0, u))
+	await _lead_in(0.8)
+	_title("ÇIĞ GELİYOR", 0.2)
+
+
+# ---------------------------------------------------------------- mağaralar
+
+## Arabayla Buz Mağarası'na: karlı yarmadan kemere, oradan büyük odaya tek çekim.
+func _shot_43() -> void:
+	_time(11.0)
+	_fog = 0.5
+	var m := CaveSite.mouth(1)
+	var d := CaveSite.dir(1)
+	var path := Curve3D.new()
+	for k in 14:
+		var p := m - d * (54.0 - k * 4.0)
+		path.add_point(Vector3(p.x, Lands.hill_y(p.x, p.z), p.z))
+	for i in range(1, 40, 3):
+		path.add_point(CaveSite.data[1].yol[i][0])
+	for i in range(1, path.point_count - 1):
+		var tan := (path.get_point_position(i + 1) - path.get_point_position(i - 1)) / 6.0
+		path.set_point_in(i, -tan)
+		path.set_point_out(i, tan)
+	var car := _stage(m - d * 30.0)
+	await _wait(2.0)
+	_script(car)
+	var fn := func(t: float) -> Vector3: return path.sample_baked(20.0 + 15.5 * t, true)
+	_tick = func(t: float) -> void:
+		_drive(car, fn, t)
+		var u := _ease(t / 3.0)
+		var back: Vector3 = path.sample_baked(20.0 + 15.5 * t - lerpf(10.5, 7.6, u), true)
+		var ahead: Vector3 = path.sample_baked(20.0 + 15.5 * t + 7.0, true)
+		_look(back + d.cross(Vector3.UP) * lerpf(1.6, 0.2, u) + Vector3.UP * lerpf(3.0, 2.1, u), ahead + Vector3.UP * lerpf(1.6, 1.4, u), lerpf(52.0, 66.0, u))
+	await _lead_in(0.6)
+	_title("DAĞLARIN İÇİNE GİR", 0.3)
+
+
+## Yarasalar: dar tünelde ağza koşan oyuncuya yetişir, üstünden ve kameranın yanından geçerler.
+func _shot_44() -> void:
+	_time(11.0)
+	var c := game.poyraz.caves
+	var line: Array = CaveSite.data[0].yol
+	var from := 24
+	game.poyraz.snow.layers = 0  # ağza yakın yerde kar taneleri görünmesin
+	game.apply_state({"aracta": false, "saat": 11.0, "yaya_konum": (line[from][0] as Vector3) + Vector3.UP * 0.2})
+	await _wait(0.4)
+	game.hud.visible = false
+	game.arsenal.select(-1)
+	var w := game.walker
+	var along := func(p: Vector3, ahead: float) -> Vector3:  # merkez çizgisinde ağza doğru ahead metre
+		var u := CaveSite.local(0, p.x, p.z).x - ahead
+		for i in range(1, line.size()):
+			var a := CaveSite.local(0, line[i - 1][0].x, line[i - 1][0].z).x
+			var b := CaveSite.local(0, line[i][0].x, line[i][0].z).x
+			if b >= u:
+				return (line[i - 1][0] as Vector3).lerp(line[i][0], clampf((u - a) / maxf(b - a, 0.01), 0.0, 1.0))
+		return line[-1][0]
+	var turn := func() -> void:
+		var to: Vector3 = along.call(w.global_position, 5.0) - w.global_position
+		game.camera.yaw = atan2(-to.x, -to.z)
+	turn.call()
+	w._visual.rotation.y = game.camera.yaw
+	cam.make_current()
+	_look(line[from - 4][0] + Vector3.UP * 1.6, w.global_position + Vector3.UP * 1.6, 66.0)
+	await _wait(1.0)
+	c._roost(0)
+	c.scare(0)
+	await _wait(2.6)  # sürü yoldadır: koşu başlayınca yetişir
+	Input.action_press("sprint")
+	_tick = func(t: float) -> void:
+		turn.call()
+		w.auto_input = Vector2(0, -1)
+		var u := _ease(t / 3.4)
+		var p := w.global_position
+		var front: Vector3 = along.call(p, lerpf(4.2, 3.4, u))
+		var back: Vector3 = along.call(p, -6.0)
+		var side := (back - front).cross(Vector3.UP).normalized()
+		_look(front + side * lerpf(0.9, -0.5, u) + Vector3.UP * lerpf(1.0, 0.7, u), back + Vector3.UP * 2.7, lerpf(70.0, 78.0, u))
+	_title("YARASALARI UYANDIRDIN", 0.15)
