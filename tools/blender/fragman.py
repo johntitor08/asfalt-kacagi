@@ -19,7 +19,7 @@ CBAR = 4 * 60 / 140
 TAIL = 2.0
 # [sahne, süre, sahne sesinin düzeyi] (müziğin altında kalır; kovalamaca ve rampa öne çıkar)
 ORDER = [(1, BAR * 2, 0.25), (32, BAR * 2, 0.5), (2, BAR * 2, 0.7), (21, BAR * 2, 0.6), (5, BAR * 2, 0.7),
-         (6, CBAR * 2, 0.75), (7, CBAR * 2, 0.75), (14, CBAR * 2, 0.8), (18, CBAR * 2, 0.7), (8, CBAR * 2, 0.9), (33, CBAR * 2, 1.0),
+         (6, CBAR * 2, 0.75), (7, CBAR * 2, 0.75), (14, CBAR * 2, 0.8), (18, CBAR * 2, 0.7), (8, CBAR * 2, 0.9), (33, CBAR * 2, 1.0), (37, CBAR * 2, 1.0), (38, CBAR * 2, 1.0),
          (34, CBAR * 2, 0.7), (9, CBAR * 2, 1.0),
          (10, BAR * 2, 0.9), (11, BAR, 0.8), (25, BAR * 2, 0.8), (26, BAR * 2, 0.4), (15, BAR, 0.6), (17, BAR, 0.6), (35, BAR, 0.8), (36, BAR * 2, 0.7),
          (22, CBAR * 3, 0.9), (24, CBAR * 2, 0.8), (23, CBAR * 3, 1.0), (29, CBAR * 2, 0.8), (30, CBAR * 2, 0.8), (31, CBAR * 2, 0.9),
@@ -77,7 +77,7 @@ for i, (n, dur, vol) in enumerate(ORDER):
 end = frame(t)
 
 # müzik: [parça, ölçü, kaçıncı ölçüden, kaç ölçü]; canavarlar ve soygun bölümlerinde kovalamaca müziği geri gelir
-M = [("synthwave", BAR, 0, 10, 0.85), ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 8, 0.95), ("synthwave", BAR, 2, 12, 0.9),
+M = [("synthwave", BAR, 0, 10, 0.85), ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 4, 0.95), ("synthwave", BAR, 2, 12, 0.9),
      ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 6, 0.95), ("synthwave", BAR, 12, 4, 0.9)]
 parts, t3 = [], 0.0
 for name, bar, skip, n, vol in M:

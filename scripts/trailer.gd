@@ -17,9 +17,9 @@ const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
 ## 21: havaray, 22-24: canavarlar ve hazine, 25: itfaiye, 26: hikâye, 27: online,
 ## 28: kapak görseli, yalnızca --kare ile; 29-31: büyük soygun: baskın, kasa, kaçış;
 ## 32: karakter tasarımı, 33: dövüş kulübü, 34: araca tutunma;
-## 35: deniz uçağı kalkışı, 36: posta uçuşu).
+## 35: deniz uçağı kalkışı, 36: posta uçuşu; 37-38: Hurda Arenası: yandan vuruş, Buldozer).
 const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2,
-	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2]
+	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2, CBAR * 2, CBAR * 2]
 
 var game: Game
 var shot := 1
@@ -1557,3 +1557,122 @@ func _shot_36() -> void:
 		var c2 := q - dir * 11.0 + right * 5.0 + Vector3.UP * 6.0
 		_look(c1.lerp(c2, u), l1.lerp(q + Vector3.UP * 0.5, u), 60.0)
 	_title("ADALARA POSTA AT", 0.3)
+
+
+# ---------------------------------------------------------------- Hurda Arenası
+
+## Son ligin maçını kurar; rakipler sahne bırakana kadar bekler. Dönen: [Buldozer, ötekiler...]
+func _derby(hour: float) -> Array[Vehicle]:
+	_time(hour)
+	_no_traffic()
+	var d := game.derby
+	_stage(ArenaSite.MARKER)
+	await _wait(1.0)
+	d.level = 3
+	d.enter_now(3, 0)
+	d._count = 0.05
+	d._pick_t = 99.0  # nitro ve tamir ışığı kadraja düşmesin
+	await _wait(0.3)
+	var out: Array[Vehicle] = [null]
+	for x: Dictionary in d.rivals:
+		(x.ai as DerbyAI).held = true
+		if x.name == "BULDOZER":
+			out[0] = x.car
+		else:
+			out.append(x.car as Vehicle)
+	_time(hour)
+	return out
+
+
+func _throw(v: Vehicle, at: Vector3, dir: Vector3, spd: float) -> void:
+	var d := dir.normalized()
+	v.place(Transform3D(Basis.looking_at(d), ArenaSite.CENTER + at + Vector3.UP * 0.45))
+	v.linear_velocity = d * spd
+	v.angular_velocity = Vector3.ZERO
+	_actors.append(v)
+
+
+func _release() -> void:
+	for x: Dictionary in game.derby.rivals:
+		(x.ai as DerbyAI).held = false
+
+
+## Hızı korur: sürücüsüz araç vuruşa kadar yavaşlamasın.
+static func _push(v: Vehicle, dir: Vector3, spd: float) -> void:
+	var d := dir.normalized() * spd
+	v.linear_velocity = Vector3(d.x, v.linear_velocity.y, d.z)
+
+
+## Yandan vuruş: rakip yan yatar, çarpma anı ağır çekim; skor panosu bir eksilir.
+func _shot_37() -> void:
+	var r: Array[Vehicle] = await _derby(14.0)
+	var c := ArenaSite.CENTER
+	var me := game.derby.car
+	var run := Vector3(1, 0, 0.03).normalized()
+	_throw(me, Vector3(-20, 0, 5.4), run, 21.0)
+	_throw(r[1], Vector3(2.5, 0, 6), Vector3(0.1, 0, 1), 0.5)
+	_throw(r[0], Vector3(20, 0, 14), Vector3(-1, 0, -0.1), 7.0)
+	_throw(r[2], Vector3(-14, 0, 15), Vector3(1, 0, 0.05), 9.0)
+	_throw(r[3], Vector3(14, 0, 19), Vector3(-1, 0, 0), 6.0)
+	_throw(r[4], Vector3(-3, 0, 19), Vector3(1, 0, 0.1), 6.0)
+	r[1].health = 12.0
+	var hit := [-1.0, 0.0]
+	r[1].crashed.connect(func(o: Node, _dv: float) -> void:
+		if hit[0] < 0.0 and o == me:
+			hit[0] = 0.0
+			print("[fragman] vurus"))
+	_title("SON ARAÇ SEN KAL", 0.15)
+	_tick = func(t: float) -> void:
+		if hit[0] < 0.0:
+			_push(me, run, 21.0)
+		else:
+			hit[0] += 1.0 / FPS  # gerçek süre: ağır çekimden bağımsız
+			Engine.time_scale = lerpf(0.28, 1.0, smoothstep(0.9, 1.4, hit[0]))
+			if hit[0] > 1.0 and hit[1] == 0.0:
+				hit[1] = 1.0
+				_release()
+		game.derby.site().cheer(1.0)
+		var u := _ease(t / 2.2)
+		_look(c + Vector3(lerpf(-4.5, 5.5, u), lerpf(0.8, 1.35, u), lerpf(-1.0, -2.4, u)), c + Vector3(lerpf(-1.5, 5.2, u), 1.5, 6), lerpf(62.0, 56.0, u))
+
+
+## Gece, ışıklar altında: nitroyla Buldozer'in böğrüne dalış. Kamyonun savrulması sahneye göre güçlendirilir.
+func _shot_38() -> void:
+	var r: Array[Vehicle] = await _derby(21.0)
+	var c := ArenaSite.CENTER
+	var me := game.derby.car
+	var boss := r[0]
+	var run := Vector3(0.04, 0, 1).normalized()
+	_throw(me, Vector3(-1.0, 0, -20), run, 25.0)
+	_throw(boss, Vector3(4.6, 0, 6.5), Vector3(-1, 0, 0), 6.0)
+	_throw(r[1], Vector3(-15, 0, 15), Vector3(1, 0, 0.1), 8.0)
+	_throw(r[2], Vector3(17, 0, 17), Vector3(-1, 0, 0), 8.0)
+	_throw(r[3], Vector3(-20, 0, 4), Vector3(1, 0, 0.5), 7.0)
+	_throw(r[4], Vector3(22, 0, 9), Vector3(-1, 0, 0.4), 6.0)
+	var hit := [-1.0, 0.0]
+	me.crashed.connect(func(o: Node, _dv: float) -> void:
+		if hit[0] < 0.0 and o == boss:
+			hit[0] = 0.0
+			print("[fragman] vurus"))
+	_title("BULDOZER'İ DEVİR", 0.15)
+	_tick = func(t: float) -> void:
+		if hit[0] < 0.0:
+			me.nitro = 1.0
+			me.nitro_on = true
+			me.throttle = 1.0
+			_push(me, run, 25.0)
+			_push(boss, Vector3(-1, 0, 0), 6.0)
+		else:
+			if hit[0] == 0.0:
+				boss.linear_velocity = Vector3(-3.0, 3.6, 6.5)
+				boss.angular_velocity = Vector3(2.3, 0.2, 0.0)
+			hit[0] += 1.0 / FPS
+			me.nitro_on = false
+			me.throttle = 0.0
+			Engine.time_scale = lerpf(0.35, 1.0, smoothstep(0.8, 1.4, hit[0]))
+			if hit[0] > 1.2 and hit[1] == 0.0:
+				hit[1] = 1.0
+				_release()
+		game.derby.site().cheer(1.0)
+		var u := _ease(t / 2.4)
+		_look(c + Vector3(lerpf(8.2, 5.4, u), lerpf(0.9, 1.2, u), lerpf(-4.8, 1.4, u)), c + Vector3(-0.6, 2.2, lerpf(7.0, 9.5, u)), 56.0)
