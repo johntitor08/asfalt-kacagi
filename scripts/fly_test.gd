@@ -523,12 +523,12 @@ func _rescue() -> void:
 	await _aloft(Vector3(City.SEA_X + 300, 80, 500))
 	var found := 0
 	var highs := 0
-	for k in 12:
+	for k in 40:
 		var p := r.pick_place()
 		if p != Vector3.INF:
 			found += 1
 			highs += 1 if p.y > 3.0 else 0
-	_check(found >= 11 and highs > 0, "cagri yeri bulunuyor (%d/12, %d'i yamacta)" % [found, highs])
+	_check(found >= 37 and highs > 0, "cagri yeri bulunuyor (%d/40, %d'i yamacta)" % [found, highs])
 
 	var v: Vehicle = await _start()
 	var m := game.economy.money
