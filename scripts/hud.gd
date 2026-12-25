@@ -900,7 +900,7 @@ func _update_weapon() -> void:
 		elif game and game.poyraz.busy():
 			t = "%s   (kılıfta)" % w.name
 		elif not a.can_fire_here():
-			t = "%s   (%s kullanılamaz)" % [w.name, "suda" if is_instance_valid(game.walker) and game.walker.swimming else "araçtan"]
+			t = "%s   (%s kullanılamaz)" % [w.name, "suda" if is_instance_valid(game.walker) and game.walker.swimming else ("kayarken" if OnFoot.on_skis(game.walker) else "araçtan")]
 		_weapon.text = t
 		_weapon.tint = Color(1.0, 0.5, 0.4) if a.total_ammo(a.current) == 0 else Ui.BOYA
 	else:

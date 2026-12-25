@@ -76,6 +76,7 @@ var sea_lamps := PackedVector3Array()       # iskele lambaları (Marina)
 var sea_rects: Array = []      # denizdeki yapıların harita izi [Rect2, renk] (parmak izine girmez)
 var arena: ArenaSite            # Hurda Arenası (sınırın güneyinde)
 var dive_site: DiveSite
+var ski_site: SkiSite
 var sea_circles: Array = []    # [merkez (Vector2), yarıçap, renk]: ada, kayalık
 var lamp_positions := PackedVector3Array()  # lamba başlarının konumu (gece ışıkları için)
 var lamp_mat: StandardMaterial3D

@@ -33,6 +33,7 @@ func _ready() -> void:
 	for lm: Array in game.city.landmarks:
 		places.append([lm[0], lm[1], 45.0])
 	places.append([DiveSite.DECK, "Derin Mavi", 40.0])
+	places.append([SkiSite.LODGE + Vector3(-30, 0, 0), "Kayak Merkezi", 60.0])
 	spots = _spots()
 	for k in spots.size():
 		_nodes.append(_relic(spots[k]))

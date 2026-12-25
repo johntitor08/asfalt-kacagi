@@ -60,7 +60,7 @@ func armed() -> bool:
 
 
 func can_fire_here() -> bool:
-	return armed() and not (game.derby and game.derby.active) and not game.poyraz.busy() and not game.fire.has_cannon() and (not game.in_car() or W[current].car) and not (is_instance_valid(game.walker) and game.walker.swimming)
+	return armed() and not (game.derby and game.derby.active) and not game.poyraz.busy() and not game.fire.has_cannon() and (not game.in_car() or W[current].car) and not (is_instance_valid(game.walker) and (game.walker.swimming or game.walker.skiing))
 
 
 func total_ammo(i: int) -> int:
@@ -104,7 +104,7 @@ func _physics_process(delta: float) -> void:
 	var aim := playing and is_instance_valid(walker) and armed() and (force_aim or Input.is_action_pressed("aim"))
 	game.camera.aim_mode = aim
 	if is_instance_valid(walker):
-		walker.aiming = (aim or _face_t > 0.0) and armed() and not walker.swimming
+		walker.aiming = (aim or _face_t > 0.0) and armed() and not walker.swimming and not walker.skiing
 		walker.strafe = walker.aiming
 		if walker.aiming:
 			walker._visual.aim_at = _camera_point()
@@ -289,7 +289,7 @@ func _update_gun_visual(walker: OnFoot) -> void:
 	if not is_instance_valid(walker):
 		_gun_walker = null
 		return
-	var show := current if armed() and not walker.swimming else -1
+	var show := current if armed() and not walker.swimming and not walker.skiing else -1
 	if walker != _gun_walker or show != _gun_shown:
 		_gun_walker = walker
 		_gun_shown = show

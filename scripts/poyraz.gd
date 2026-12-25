@@ -12,6 +12,7 @@ var wheel: FerrisWheel
 var spa: Spa
 var smith: Gunsmith
 var explore: Explore
+var ski: Ski
 var prompt := ""
 var held: OnFoot                 # oturtulan (dolap, kaplıca) oyuncu
 var snow: GPUParticles3D
@@ -26,7 +27,8 @@ func _ready() -> void:
 	spa = Spa.new()
 	smith = Gunsmith.new()
 	explore = Explore.new()
-	for s: Node in [ferry, wheel, spa, smith, explore]:
+	ski = Ski.new()
+	for s: Node in [ferry, wheel, spa, smith, explore, ski]:
 		s.set("game", game)
 		s.set("poyraz", self)
 		add_child(s)
@@ -120,7 +122,7 @@ func _lava(delta: float) -> void:
 
 func _physics_process(delta: float) -> void:
 	_lava(delta)
-	var out: Array = [ferry.prompt, wheel.prompt, spa.prompt, smith.prompt].filter(func(s: String) -> bool: return s != "")
+	var out: Array = [ferry.prompt, wheel.prompt, spa.prompt, smith.prompt, ski.prompt].filter(func(s: String) -> bool: return s != "")
 	prompt = "   ·   ".join(out)
 
 
@@ -155,7 +157,7 @@ func _make_snow() -> void:
 
 func blips() -> Array:
 	return ferry.blips() + [[wheel.marker.global_position, FerrisWheel.COLOR, 6.0, false], [spa.marker.global_position, Spa.COLOR, 6.0, false],
-		[smith.marker.global_position, Gunsmith.COLOR, 6.0, false]] + explore.blips()
+		[smith.marker.global_position, Gunsmith.COLOR, 6.0, false]] + explore.blips() + ski.blips()
 
 
 func reset() -> void:
@@ -167,10 +169,11 @@ func reset() -> void:
 	held = null
 	smith.reset()
 	explore.reset()
+	ski.reset()
 
 
 func get_state() -> Dictionary:
-	return {"silah": smith.levels.duplicate(), "dinc": spa.fresh, "yer": explore.found.duplicate(), "eser": explore.relics.duplicate()}
+	return {"silah": smith.levels.duplicate(), "dinc": spa.fresh, "yer": explore.found.duplicate(), "eser": explore.relics.duplicate(), "kayak": ski.get_state()}
 
 
 func set_state(d: Dictionary) -> void:
@@ -179,3 +182,4 @@ func set_state(d: Dictionary) -> void:
 		smith.levels[i] = clampi(int(lv[i]), 0, Gunsmith.MAX)
 	spa.fresh = maxf(float(d.get("dinc", 0.0)), 0.0)
 	explore.set_state(d.get("yer", []), d.get("eser", []))
+	ski.set_state(d.get("kayak", {}))

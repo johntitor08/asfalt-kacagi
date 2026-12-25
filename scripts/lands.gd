@@ -58,8 +58,13 @@ static func _out(x: float, z: float, r: Rect2) -> float:
 	return sqrt(dx * dx + dz * dz)
 
 
-## Dağların yüksekliği (şehirlerin ve yolun çevresi düz: 0).
+## Dağların yüksekliği (şehirlerin ve yolun çevresi düz: 0). Kayak merkezinin dağını SkiSite biçimlendirir.
 static func hill_y(x: float, z: float) -> float:
+	var h := _hill(x, z)
+	return SkiSite.shape(x, z, h) if SkiSite.BOX.has_point(Vector2(x, z)) else h
+
+
+static func _hill(x: float, z: float) -> float:
 	var d := _out(x, z, Rect2(City.COAST_X, 3 * B - 28.0, 8 * B + 47.0, 8 * B + 56.0))
 	d = minf(d, _out(x, z, Rect2(38 * B, 6 * B - 24.0, 8 * B, 48.0)))
 	d = minf(d, _out(x, z, Rect2(46 * B - 26.0, 4 * B - 26.0, 5 * B + 52.0, 4 * B + 52.0)))
@@ -117,6 +122,7 @@ static func build(c: City) -> void:
 		for j in range(4, 8):
 			_block(c, Vector2i(i, j))
 	_woods(c, deco)
+	c.ski_site = SkiSite.build(c, body)
 
 	c.pal_wall = City.PASTEL
 	c.pal_roof = City.HOUSE_ROOFS
@@ -263,6 +269,8 @@ static func _terrain(c: City, body: StaticBody3D) -> void:
 		pts.append(row)
 	for i in nx:
 		for j in nz:
+			if SkiSite.covers(i, j):   # pist: ince yüzeyi SkiSite örer
+				continue
 			var q: Array[Vector3] = [pts[i][j], pts[i + 1][j], pts[i + 1][j + 1], pts[i][j + 1]]
 			var top := maxf(maxf(q[0].y, q[1].y), maxf(q[2].y, q[3].y))
 			for t: Array in ([[0, 1, 2], [0, 2, 3]] if (i + j) % 2 == 0 else [[0, 1, 3], [1, 2, 3]]):
@@ -600,6 +608,8 @@ static func _woods(c: City, r: RandomNumberGenerator) -> void:
 			continue
 		var near := _out(p.x, p.z, Rect2(38 * B, 5 * B, 13 * B, 3 * B))
 		if r.randf() < clampf(near / 420.0, 0.0, 0.85):
+			continue
+		if SkiSite.BOX.has_point(Vector2(p.x, p.z)) and SkiSite.off(p.x, p.z) < 75.0:  # pistin ağaçlarını SkiSite diker
 			continue
 		n += 1
 		if p.x < 2560.0:

@@ -21,6 +21,7 @@ extends Node3D
 ##   --heli-test / --heli-shot : polis helikopteri (takip, ışıldak, saklanma, düşürme) testi / ekran görüntüleri
 ##   --moto-test / --moto-shot : motosiklet (sürüş, yatma, tek teker, makas, düşme, park yerleri) testi / ekran görüntüleri
 ##   --sea-test / --sea-shot : deniz (tekneler, yüzme, deniz turu, balık, kurtarma, sahil polisi) testi / ekran görüntüleri
+##   --kayak-test / --kayak-shot [--sahne=pist,cig] : Karçam Kayak Merkezi testi / ekran görüntüleri
 ##   --dalis-test / --dalis-shot [--sahne=batik,gece] : Derin Mavi (dalış, takım, inci, amfora, köpekbalığı) testi / ekran görüntüleri
 ##   --fly-test / --fly-shot : helikopter (uçuş, lisans, paraşüt, hava turu, hava ambulansı) testi / ekran görüntüleri
 ##   --plane-test / --plane-shot : deniz uçağı (kalkış, iniş, tutunma kaybı, posta uçuşu) testi / ekran görüntüleri
@@ -595,6 +596,11 @@ func _ready() -> void:
 		set_.set("game", self)
 		set_.set("shot_mode", args.has("--sea-shot"))
 		add_child(set_)
+	if args.has("--kayak-test") or args.has("--kayak-shot"):
+		var skt: Node = load("res://scripts/ski_test.gd").new()
+		skt.set("game", self)
+		skt.set("shot_mode", args.has("--kayak-shot"))
+		add_child(skt)
 	if args.has("--dalis-test") or args.has("--dalis-shot"):
 		var dst: Node = load("res://scripts/dive_test.gd").new()
 		dst.set("game", self)
@@ -1119,7 +1125,7 @@ func _nearest_enterable() -> Vehicle:
 
 
 func _try_enter() -> bool:
-	if is_instance_valid(walker) and (walker.in_car_anim() or walker.sky or walker.diving):
+	if is_instance_valid(walker) and (walker.in_car_anim() or walker.sky or walker.diving or (walker.skiing and walker.ski_speed() > 3.0)):
 		return false
 	var car := _nearest_enterable()
 	if car == null:
@@ -1223,7 +1229,7 @@ func _finish_enter(car: Vehicle) -> void:
 
 
 func _enter_prompt() -> String:
-	if is_instance_valid(walker) and (walker.in_car_anim() or walker.sky or walker.diving):
+	if is_instance_valid(walker) and (walker.in_car_anim() or walker.sky or walker.diving or (walker.skiing and walker.ski_speed() > 3.0)):
 		return ""
 	var car := _nearest_enterable()
 	if car == null:
@@ -1700,7 +1706,9 @@ func apply_state(d: Dictionary) -> void:
 		player.flat_mask = int(d.get("arac_lastik", 0))
 	else:
 		var pos: Vector3 = d.get("yaya_konum", _start_transform().origin)
-		if not Sea.inside(pos):  # iskelede, adada ya da yüzerken kaydedildiyse olduğu yerde başlar
+		if SkiSite.covers_point(pos):   # kayak pistinde kaydedildiyse yamaçta, telesiyejdeyse altında başlar
+			pos.y = clampf(pos.y, Lands.hill_y(pos.x, pos.z), Lands.hill_y(pos.x, pos.z) + 1.2)
+		elif not Sea.inside(pos):  # iskelede, adada ya da yüzerken kaydedildiyse olduğu yerde başlar
 			pos = city.safe_point(pos, true)
 		_spawn_walker(pos + Vector3.UP * 0.2, _walker_health)
 	game_state = "play"

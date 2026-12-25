@@ -146,7 +146,7 @@ func _me() -> OnFoot:
 ## Atlanabilecek en yakın araç (yoksa null).
 func find() -> Vehicle:
 	var w := _me()
-	if w == null or w.sky or w.swimming or w.is_down or w.is_destroyed or w.in_car_anim():
+	if w == null or w.sky or w.swimming or w.skiing or w.is_down or w.is_destroyed or w.in_car_anim():
 		return null
 	var best: Vehicle = null
 	var bd := INF

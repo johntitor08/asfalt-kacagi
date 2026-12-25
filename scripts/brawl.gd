@@ -36,7 +36,7 @@ func busy() -> bool:
 func can_fight() -> bool:
 	var w := game.walker
 	return game.game_state == "play" and is_instance_valid(w) and w.controls_enabled and not game.arsenal.armed() and not game.fire.has_cannon() \
-		and not w.swimming and not w.sky and not w.is_down and not w.is_destroyed and not w.in_car_anim() and not game.surf.riding() \
+		and not w.swimming and not w.skiing and not w.sky and not w.is_down and not w.is_destroyed and not w.in_car_anim() and not game.surf.riding() \
 		and not game.street.playing() and not game.poyraz.busy()
 
 

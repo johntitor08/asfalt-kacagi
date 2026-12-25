@@ -145,6 +145,23 @@ func _process(delta: float) -> void:
 		global_position = t.origin + Vector3.UP * float(target.get_meta("cam_up"))
 		_cam.fov = lerpf(_cam.fov, 72.0, 1.0 - exp(-delta * 3.0))
 		_arm.spring_length = lerpf(_arm.spring_length, float(target.get_meta("cam_len")), 1.0 - exp(-delta * 4.0))
+	elif OnFoot.on_skis(target):  # kayakçının arkasından; yokuş aşağı bakar, hızlandıkça açılır
+		var w := target as OnFoot
+		_aim_k = 0.0
+		var v := w.velocity
+		var flat := Vector2(v.x, v.z).length()
+		if flat > 2.5 or not w.is_down:
+			var desired := atan2(-v.x, -v.z) if flat > 2.5 else w.ski_heading()
+			if Input.is_action_pressed("look_back"):
+				yaw = desired + PI
+				_pitch = lerpf(_pitch, clampf(SkiSite.fall(t.origin) - 0.16, -0.05, 0.35), 1.0 - exp(-delta * 9.0))   # yamacın yukarısı
+			elif _mouse_idle > 1.0:
+				yaw = lerp_angle(yaw, desired, 1.0 - exp(-delta * (2.0 if w.ski_air else 4.5)))
+				_pitch = lerpf(_pitch, clampf(-SkiSite.fall(t.origin) - 0.2, -0.8, -0.1), 1.0 - exp(-delta * 2.5))
+		var k := clampf(flat / 28.0, 0.0, 1.0)
+		global_position = t.origin + Vector3.UP * 1.5
+		_cam.fov = lerpf(_cam.fov, lerpf(68.0, 88.0, k), 1.0 - exp(-delta * 3.0))
+		_arm.spring_length = lerpf(_arm.spring_length, lerpf(4.8, 6.4, k) + (1.2 if w.ski_air else 0.0), 1.0 - exp(-delta * 3.0))
 	elif target is OnFoot and (target as OnFoot).diving:
 		_aim_k = 0.0
 		global_position = Vector3(t.origin.x, minf(t.origin.y + 1.75, -0.55), t.origin.z)  # dalgıç nişangâhın altında kalsın

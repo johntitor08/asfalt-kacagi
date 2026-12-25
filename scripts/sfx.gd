@@ -383,6 +383,7 @@ func _build() -> void:
 	_monster_sounds(r)
 	_plane_sound()
 	_dive_sounds(r)
+	_ski_sounds(r)
 
 
 ## Helikopter döngüsü (4 sn): pervane vuruşları, türbin vınlaması ve hava uğultusu.
@@ -493,6 +494,38 @@ func _dive_sounds(r: RandomNumberGenerator) -> void:
 	Synth.mix(c, Synth.sine(75.0, 0.3, 12.0, -0.4), 0, 1.2, false)
 	Synth.mix(c, Synth.noise(r, 0.06, 0.2, 50.0), int(0.07 * Synth.SR), 0.8, false)
 	_add("chomp", c, 0.85)
+
+
+## Kayak: rüzgâr ve karda kayma döngüleri, bağın kapanması, iniş, düşme, çığın uğultusu.
+func _ski_sounds(r: RandomNumberGenerator) -> void:
+	for a: Array in [["ski_wind", 3.0, 130.0, 900.0, 0.55], ["ski_slide", 2.0, 1100.0, 5200.0, 0.5], ["avalanche", 4.0, 24.0, 210.0, 0.95]]:
+		var fade := 0.3
+		var b := Synth.noise(r, float(a[1]) + fade, 0.9)
+		Synth.highpass(b, a[2])
+		Synth.lowpass(b, a[3])
+		var n := int(float(a[1]) * Synth.SR)
+		var out := Synth.make(a[1])
+		var edge := b.size() - n
+		for i in n:                        # sonu başına karışır: döngüde tık sesi olmaz
+			var v := b[i]
+			if i < edge:
+				var u := float(i) / edge
+				v = b[i] * sqrt(u) + b[n + i] * sqrt(1.0 - u)
+			var t := float(i) / n
+			out[i] = v * (1.0 + 0.3 * sin(TAU * t * 2.0) + 0.18 * sin(TAU * t * 5.0 + 1.0))
+		_add(a[0], out, a[4], true)
+	var clip := _metal(0.25, [1450.0, 2300.0], 34.0, 0.5)
+	Synth.mix(clip, _metal(0.2, [980.0, 1900.0], 40.0, 0.6), int(0.09 * Synth.SR), 0.9, false)
+	_add("ski_clip", clip, 0.5)
+	var land := Synth.noise(r, 0.35, 0.6, 13.0)
+	Synth.lowpass(land, 1900.0)
+	Synth.mix(land, Synth.sine(85.0, 0.2, 18.0, -0.5), 0, 0.9, false)
+	_add("ski_land", land, 0.7)
+	var fall := Synth.noise(r, 1.0, 0.7, 4.0)
+	Synth.lowpass(fall, 1500.0)
+	for k in 4:
+		Synth.mix(fall, Synth.sine(r.randf_range(70.0, 120.0), 0.16, 20.0, -0.5), int((0.05 + k * 0.17) * Synth.SR), 1.0 - k * 0.2, false)
+	_add("ski_fall", fall, 0.8)
 
 
 ## Deniz: suya düşme, kulaç, makara ve balığın vurması.

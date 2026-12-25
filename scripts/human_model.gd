@@ -427,6 +427,11 @@ var _cl_acc := Vector2.ZERO
 var _cl_speed := 0.0
 var _cl_low := 0.0
 var _kick := 0.0
+var ski_low := 0.0       # kayak: yaylanma (inişte, zıplamadan önce)
+var ski_grab := 0.0      # havada kayağı ya da tahtayı tutma
+var ski_push := 0.0      # batonla itme
+var _ski_g := 0.0
+var _ski_p := 0.0
 
 
 ## Giden aracın üstündeki duruş (CarSurf). Kendi modelimiz dışındakilerde dik durur.
@@ -699,6 +704,50 @@ func _pose_rig(dt: float) -> void:
 			ar = ar.lerp(Vector3(2.35, 0.0, 0.12) if _cl_low > 0.5 else Vector3(-0.18 - 0.1 * sin(_clock * 0.9), 0.0, 0.3 + 0.3 * (1.0 - s)), k)
 			er = lerpf(er, 0.25, k)
 			curl_r = lerpf(curl_r, 1.3 * _cl_low, k)
+		elif _cl == "ski" or _cl == "board":  # lean.x: dönüşe yatma (sol +), lean.y: 1 fren, -1 çömelme
+			var tuck := clampf(-lean.y, 0.0, 1.0)
+			var stop := clampf(lean.y, 0.0, 1.0)
+			_ski_g = lerpf(_ski_g, ski_grab, 1.0 - exp(-dt * 10.0))
+			_ski_p = lerpf(_ski_p, ski_push, 1.0 - exp(-dt * 8.0))
+			var low := clampf(0.3 + 0.55 * tuck + 0.55 * ski_low + 0.7 * _ski_g + sin(_clock * 3.1) * 0.03, 0.0, 1.0)
+			var hp := lerpf(0.42, 1.45, low)
+			var kn := lerpf(-0.72, -2.05, low)
+			var bend := clampf(lean.x * 0.55, -0.4, 0.4)   # içteki bacak daha çok kırılır
+			var hl := hp + maxf(bend, 0.0)
+			var hr := hp + maxf(-bend, 0.0)
+			var kll := kn - maxf(bend, 0.0) * 1.5
+			var krr := kn - maxf(-bend, 0.0) * 1.5
+			var stand := minf(-a * cos(hl) - b * cos(hl + kll), -a * cos(hr) - b * cos(hr + krr))
+			hip_y = lerpf(hip_y, stand + a + b, k)
+			kl = lerpf(kl, kll, k)
+			kr = lerpf(kr, krr, k)
+			fl = lerpf(fl, -(hl + kll), k)
+			fr = lerpf(fr, -(hr + krr), k)
+			if _cl == "ski":
+				var pole := sin(_clock * 5.0) * 0.5 + 0.5
+				leg_lq = leg_lq.lerp(Vector3(hl, 0.0, -0.03 - 0.12 * stop), k)
+				leg_rq = leg_rq.lerp(Vector3(hr, 0.0, 0.03 + 0.12 * stop), k)
+				hips = hips.lerp(Vector3(0.0, 0.0, 0.0), k)
+				chest = chest.lerp(Vector3(-0.35 - 0.75 * tuck - 0.3 * ski_low - 0.35 * _ski_g - 0.35 * pole * _ski_p, 0.0, -lean.x * 0.45), k)
+				hd = hd.lerp(Vector3(0.2 + 0.62 * tuck + 0.2 * _ski_g, lean.x * 0.35, 0.0), k)
+				var ax := lerpf(lerpf(0.62, 1.25, tuck), lerpf(1.35, 0.1, pole), _ski_p)
+				var az := lerpf(0.42, 0.08, tuck)
+				al = al.lerp(Vector3(ax, 0.0, -az - maxf(-lean.x, 0.0) * 0.4), k)
+				ar = ar.lerp(Vector3(ax, 0.0, az + maxf(lean.x, 0.0) * 0.4).lerp(Vector3(0.35, 0.0, 0.25), _ski_g), k)
+				el = lerpf(el, lerpf(1.05, 1.5, tuck), k)
+				er = lerpf(er, lerpf(lerpf(1.05, 1.5, tuck), 0.05, _ski_g), k)
+			else:                                          # tahtada gövde yandır, baş gidilen yöne bakar
+				leg_lq = leg_lq.lerp(Vector3(hl, 0.0, -0.3), k)
+				leg_rq = leg_rq.lerp(Vector3(hr, 0.0, 0.3), k)
+				hips = hips.lerp(Vector3(0.0, -1.42, 0.0), k)
+				chest = chest.lerp(Vector3(-0.25 - 0.3 * tuck - 0.35 * ski_low - 0.4 * _ski_g, 0.38, sin(_clock * 1.9) * 0.04), k)
+				hd = hd.lerp(Vector3(0.1 + 0.2 * tuck, 0.95, 0.0), k)
+				al = al.lerp(Vector3(0.3, 0.0, -1.0 - lean.x * 0.3 + 0.5 * tuck).lerp(Vector3(0.2, 0.0, -1.9), _ski_g), k)
+				ar = ar.lerp(Vector3(0.25, 0.0, 1.0 - lean.x * 0.3 - 0.5 * tuck).lerp(Vector3(0.75, 0.0, 0.2), _ski_g), k)
+				el = lerpf(el, 0.45, k)
+				er = lerpf(er, lerpf(0.45, 0.05, _ski_g), k)
+			curl_l = lerpf(curl_l, 1.4, k)
+			curl_r = lerpf(curl_r, 1.4, k)
 		else:
 			var c := smoothstep(2.0, 14.0, _cl_speed) * k * (1.0 - amp * 0.6)
 			var sway := sin(_clock * 2.3) * 0.05

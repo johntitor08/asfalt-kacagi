@@ -54,6 +54,35 @@ var dive_fast := false
 var _dive_t := 0.0
 var _gear: Array[Node3D] = []
 
+## Kayak ve snowboard (Ski): A/D döner, W çömelip hızlanır, S frenler, Boşluk zıplar. Havada A/D gövdeyi
+## çevirir, W/S takla attırır, Shift tahtayı tutar; yan ya da ters inen düşer.
+signal ski_landed(info: Dictionary)
+signal ski_fell(speed: float)
+const SKI_G := 13.0
+const SKI_POLE := 3.2          # batonla itilen en yüksek hız
+const SKI_OK := 0.95           # inişte hoş görülen açı (radyan)
+const SPIN := 5.4
+const FLIP := 4.7
+var skiing := false
+var ski_kind := 0              # 0 kayak, 1 snowboard
+var ski_air := false
+var ski_lock := false          # çıkışta geri sayım: yerinde durur
+var ski_edge := 0.0            # kenara basma (-1 sağ, 1 sol): iz ve kar serpintisi
+var ski_tuck := 0.0
+var ski_brake := 0.0
+var _ski_wait := false           # çömelirken havalandı: W/S bırakılana dek takla sayılmaz
+var ski_auto := {}             # testler ve gösteri: {"jump": bool, "grab": bool}
+var _ski_n := Vector3.UP
+var _ski_air_t := 0.0
+var _ski_spin := 0.0           # havada dönülen toplam açı
+var _ski_flip := 0.0
+var _ski_grab := 0.0
+var _ski_off := 0.0            # inişten sonra gövdenin gidiş yönüne göre kalan açısı
+var _ski_lean := 0.0
+var _ski_low := 0.0
+var _ski_load := 0.0           # Boşluk basılı: yaylanır
+var _planks: Array[Node3D] = []
+
 var _climb := {}
 var _stroke := 0.0
 
@@ -203,7 +232,12 @@ func _physics_process(delta: float) -> void:
 		is_down = false  # suya düşen yerde yatamaz
 		_set_pose(false)
 	if update_down(delta):
+		if skiing:
+			_visual.cling_pose("", Vector2.ZERO, 0.0)
 		animate(delta, 0.0)
+		return
+	if skiing:
+		_ski_step(delta)
 		return
 
 	var inp := auto_input
@@ -501,6 +535,301 @@ func drop_dive_gear() -> void:
 		if is_instance_valid(n):
 			n.queue_free()
 	_gear.clear()
+
+
+# ---------------------------------------------------------------- kayak
+
+static func on_skis(n: Variant) -> bool:
+	return is_instance_valid(n) and n is OnFoot and (n as OnFoot).skiing
+
+
+func start_ski(kind: int) -> void:
+	skiing = true
+	ski_kind = kind
+	ski_air = false
+	ski_lock = false
+	_ski_n = Vector3.UP
+	_ski_spin = 0.0
+	_ski_flip = 0.0
+	_ski_off = 0.0
+	_ski_lean = 0.0
+	_heading = _visual.rotation.y
+	velocity = Vector3(velocity.x, 0.0, velocity.z)
+	_wear_planks()
+
+
+func end_ski() -> void:
+	skiing = false
+	ski_air = false
+	ski_lock = false
+	ski_edge = 0.0
+	_drop_planks()
+	_visual.cling_pose("", Vector2.ZERO, 0.0)
+	if not is_down:
+		_visual.position = Vector3.ZERO
+		_visual.rotation = Vector3(0.0, _heading, 0.0)
+	velocity = velocity.limit_length(RUN)
+
+
+func ski_speed() -> float:
+	return Vector2(velocity.x, velocity.z).length()
+
+
+func ski_heading() -> float:
+	return _heading
+
+
+func ski_face(yaw: float) -> void:
+	_heading = yaw
+
+
+func _wear_planks() -> void:
+	_drop_planks()
+	for s: float in ([0.0] if ski_kind == 1 else [-1.0, 1.0]):
+		var n := SkiSite.spawn("snowboard" if ski_kind == 1 else "kayak")
+		n.position.x = s * 0.115
+		_visual.add_child(n)
+		_planks.append(n)
+	if ski_kind == 0 and _visual.is_rigged():
+		for k: int in [11, 14]:
+			var pole := SkiSite.spawn("baton")
+			_visual.joint(k).add_child(pole)
+			pole.position = Vector3(0, -0.06, -0.02)
+			_planks.append(pole)
+
+
+func _drop_planks() -> void:
+	for n in _planks:
+		if is_instance_valid(n):
+			n.queue_free()
+	_planks.clear()
+
+
+func _ski_ray(from: Vector3, to: Vector3) -> Dictionary:
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to, 1))
+
+
+func _ski_step(delta: float) -> void:
+	if _pose_tween and _pose_tween.is_running():
+		_pose_tween.kill()
+	var stick := auto_input
+	if controls_enabled and stick == Vector2.ZERO:
+		stick = Vector2(
+			Input.get_action_strength("steer_right") - Input.get_action_strength("steer_left"),
+			Input.get_action_strength("brake") - Input.get_action_strength("accelerate"))
+	if not controls_enabled or ski_lock:
+		stick = Vector2.ZERO
+	stick = stick.clamp(-Vector2.ONE, Vector2.ONE)
+	if ski_air:
+		_ski_fly(delta, stick)
+	else:
+		_ski_slide(delta, stick)
+	if skiing and not is_down:
+		_ski_look(delta, stick)
+
+
+## Karın üstünde: yer çekimi yamaç boyunca hızlandırır, kenarlar yana kaymayı keser.
+func _ski_slide(delta: float, stick: Vector2) -> void:
+	var jump: bool = controls_enabled and not ski_lock and Input.is_action_pressed("handbrake") or bool(ski_auto.get("jump", false))
+	var snow := SkiSite.snowy(global_position)
+	var packed := SkiSite.groomed(global_position)
+	var n := _ski_n
+	var speed := velocity.length()
+	ski_tuck = move_toward(ski_tuck, maxf(-stick.y, 0.0), delta * 4.0)
+	ski_brake = move_toward(ski_brake, maxf(stick.y, 0.0), delta * 5.0)
+	var rate := lerpf(2.5, 1.35, smoothstep(4.0, 26.0, speed)) * (1.0 - 0.45 * ski_tuck) * (1.12 if ski_kind == 1 else 1.0)
+	_heading -= stick.x * rate * delta
+	ski_edge = lerpf(ski_edge, -stick.x * smoothstep(2.0, 9.0, speed), 1.0 - exp(-delta * 7.0))
+	var f := Vector3.FORWARD.rotated(Vector3.UP, _heading)
+	f = (f - n * f.dot(n)).normalized()
+	var r := f.cross(n)
+	var pull := Vector3.DOWN * SKI_G
+	pull -= n * pull.dot(n)
+	var vf := velocity.dot(f)
+	var vr := velocity.dot(r)
+	var push := pull.dot(f)
+	vf += push * delta
+	vr += pull.dot(r) * 0.3 * delta
+	var before := vr
+	vr *= exp(-delta * lerpf(6.0, 9.0, ski_brake))
+	vf = signf(vf) * sqrt(vf * vf + 0.82 * (before * before - vr * vr))
+	# sürtünme: çömelince az, ezilmemiş karda çok, kar yoksa kaymaz
+	var cd := lerpf(0.0086, 0.0046, ski_tuck) * (0.96 if ski_kind == 0 else 1.06)
+	var mu := 0.35
+	if not packed:
+		cd *= 1.5 if ski_kind == 0 else 1.15
+		mu += 1.0 if ski_kind == 0 else 0.55
+	if not snow:
+		mu = 9.0
+	mu += 9.5 * ski_brake + absf(ski_edge) * 0.7
+	vf -= clampf(vf * absf(vf) * cd * delta + signf(vf) * mu * delta, -absf(vf), absf(vf))
+	if stick.y < -0.2 and vf < SKI_POLE:   # batonla (ya da tek ayakla) itiş
+		vf += (5.0 + maxf(-push, 0.0)) * delta
+	elif speed < 0.7 and push < 1.3:       # düzlükte ve yana dönükken durur
+		vf = 0.0
+		vr = 0.0
+	if ski_lock:
+		vf = 0.0
+		vr = 0.0
+	velocity = f * maxf(vf, -1.5) + r * vr
+	if _ski_hit(delta):
+		return
+	var p := global_position + velocity * delta
+	var was := _ski_load
+	_ski_load = move_toward(_ski_load, 1.0 if jump else 0.0, delta * (2.6 if jump else 60.0))
+	var hit := _ski_ray(p + Vector3.UP * 1.2, p + Vector3.DOWN * 3.0)
+	var gap := 9.0 if hit.is_empty() else p.y - (hit.position as Vector3).y
+	speed = velocity.length()
+	if was > 0.0 and not jump:             # bırakınca zıplar; bastıkça güçlenir
+		velocity += Vector3.UP * lerpf(2.6, 5.2, was)
+		_ski_leave(p + Vector3.UP * 0.05)
+	elif gap > 0.03 + speed * delta * 0.24:
+		_ski_leave(p)
+	else:
+		p.y -= gap
+		global_position = p
+		var hn: Vector3 = hit.normal
+		if hn.y > 0.4:
+			_ski_n = _ski_n.lerp(hn, 1.0 - exp(-delta * 22.0)).normalized()
+			velocity = (velocity - hn * velocity.dot(hn)).normalized() * speed if speed > 0.01 else Vector3.ZERO
+
+
+func _ski_leave(p: Vector3) -> void:
+	_ski_wait = maxf(ski_tuck, ski_brake) > 0.3
+	global_position = p
+	ski_air = true
+	_ski_air_t = 0.0
+	_ski_spin = 0.0
+	_ski_flip = 0.0
+	_ski_grab = 0.0
+	_ski_load = 0.0
+	ski_edge = 0.0
+
+
+func _ski_fly(delta: float, stick: Vector2) -> void:
+	_ski_air_t += delta
+	var grab: bool = controls_enabled and Input.is_action_pressed("sprint") or bool(ski_auto.get("grab", false))
+	if grab and _ski_air_t > 0.12:
+		_ski_grab += delta
+	velocity.y -= SKI_G * delta
+	velocity *= 1.0 - 0.02 * delta
+	if absf(stick.y) <= 0.2:
+		_ski_wait = false
+	if _ski_air_t > 0.08:
+		if absf(stick.x) > 0.2:
+			_ski_spin -= stick.x * SPIN * delta
+		else:                               # tuş bırakılınca gövde yakın yöne toparlanır
+			_ski_spin = move_toward(_ski_spin, roundf(_ski_spin / PI) * PI, 1.7 * delta)
+		if absf(stick.y) > 0.2 and not _ski_wait:
+			_ski_flip += stick.y * FLIP * delta
+		else:
+			_ski_flip = move_toward(_ski_flip, roundf(_ski_flip / TAU) * TAU, 1.5 * delta)
+	if _ski_hit(delta):
+		return
+	var p := global_position + velocity * delta
+	var hit := _ski_ray(Vector3(p.x, maxf(global_position.y, p.y) + 1.0, p.z), p)
+	if hit.is_empty():
+		global_position = p
+		_ski_n = _ski_n.lerp(Vector3.UP, 1.0 - exp(-delta * 0.8)).normalized()
+		if p.y < -8.0:
+			end_ski()
+		return
+	_ski_land(hit)
+
+
+func _ski_land(hit: Dictionary) -> void:
+	var n: Vector3 = hit.normal
+	global_position = hit.position
+	ski_air = false
+	var slam := -velocity.dot(n)
+	velocity -= n * velocity.dot(n)
+	var flat := Vector2(velocity.x, velocity.z)
+	var track := atan2(-velocity.x, -velocity.z) if flat.length() > 2.0 else _heading
+	var body := _heading + _ski_spin
+	var err := wrapf(body - track, -PI, PI)
+	var switch := absf(err) > PI * 0.5     # geri geri iniş de geçerli
+	var skew := PI - absf(err) if switch else absf(err)
+	var tilt := absf(wrapf(_ski_flip, -PI, PI))
+	if skew > SKI_OK or tilt > SKI_OK or slam > 13.5:
+		_ski_n = n
+		_ski_crash(velocity.length())
+		return
+	_heading = track
+	_ski_off = wrapf(body - track, -PI, PI)
+	_ski_n = _ski_n.lerp(n, 0.6).normalized()
+	_ski_low = clampf(slam / 7.0, 0.15, 1.0)
+	velocity *= 1.0 - clampf(skew * 0.12 + tilt * 0.12, 0.0, 0.2)
+	ski_landed.emit({"time": _ski_air_t, "spin": _ski_spin, "flip": _ski_flip, "grab": _ski_grab, "slam": slam, "clean": skew < 0.3 and tilt < 0.35, "switch": switch})
+	_ski_flip = 0.0
+
+
+## Ağaç, direk ya da duvar: yavaşsa durur, hızlıysa düşer.
+func _ski_hit(delta: float) -> bool:
+	var speed := velocity.length()
+	if speed < 0.5:
+		return false
+	var d := velocity / speed
+	var side := d.cross(Vector3.UP).normalized() * 0.28
+	for s: float in [-1.0, 1.0]:
+		var a := global_position + Vector3.UP * 0.95 + side * s
+		var hit := _ski_ray(a, a + d * (speed * delta + 0.4))
+		if hit.is_empty() or (hit.normal as Vector3).dot(_ski_n) > 0.55:
+			continue
+		if speed < 7.0:
+			var n := ((hit.normal as Vector3) * Vector3(1, 0, 1)).normalized()
+			velocity -= n * minf(velocity.dot(n), 0.0)
+			velocity *= 0.5
+			global_position += n * 0.05
+			return false
+		velocity = velocity.bounce(((hit.normal as Vector3) * Vector3(1, 0, 1)).normalized()) * 0.35
+		_ski_crash(speed)
+		return true
+	return false
+
+
+func _ski_crash(speed: float) -> void:
+	ski_air = false
+	ski_edge = 0.0
+	_ski_off = 0.0
+	_ski_flip = 0.0
+	_ski_spin = 0.0
+	_ski_lean = 0.0
+	_visual.position = Vector3.ZERO
+	_visual.rotation = Vector3(0.0, _heading, 0.0)
+	var v := velocity
+	tumble(null, v * 0.75 + _ski_n * 2.5, clampf((speed - 6.0) * 0.8, 2.0, 16.0))
+	_down_t = 1.7
+	ski_fell.emit(speed)
+
+
+func _ski_look(delta: float, stick: Vector2) -> void:
+	var speed := velocity.length()
+	_ski_off = lerp_angle(_ski_off, 0.0, 1.0 - exp(-delta * 7.0))
+	_ski_low = move_toward(_ski_low, 0.0, delta * 2.2)
+	var lean := 0.0 if ski_air else ski_edge * clampf(speed / 24.0, 0.15, 0.85)
+	_ski_lean = lerpf(_ski_lean, lean, 1.0 - exp(-delta * 9.0))
+	var turn := _heading + (_ski_spin if ski_air else _ski_off)
+	var b := Basis(Quaternion(Vector3.UP, _ski_n)) * Basis(Vector3.UP, turn) * Basis(Vector3.BACK, _ski_lean) * Basis(Vector3.RIGHT, _ski_flip)
+	_visual.basis = b
+	var pivot := HEART * smoothstep(0.0, 0.2, _ski_air_t) if ski_air else Vector3.ZERO
+	_visual.position = pivot - b * pivot
+	var grab := 1.0 if ski_air and (_ski_grab > 0.0 and (Input.is_action_pressed("sprint") or ski_auto.get("grab", false))) else 0.0
+	var low := maxf(maxf(_ski_low, _ski_load), 0.75 if ski_air and absf(stick.y) > 0.2 and not _ski_wait else 0.0)
+	_visual.ski_low = low
+	_visual.ski_grab = grab
+	_visual.ski_push = 1.0 if not ski_air and stick.y < -0.2 and speed < SKI_POLE + 0.4 else 0.0
+	_visual.cling_pose("board" if ski_kind == 1 else "ski", Vector2(_ski_lean, ski_brake - ski_tuck), speed)
+	if ski_kind == 0 and _planks.size() >= 2:  # frende kar sapanı
+		for k in 2:
+			var s := -1.0 if k == 0 else 1.0
+			_planks[k].rotation.y = lerpf(_planks[k].rotation.y, s * 0.3 * ski_brake, 1.0 - exp(-delta * 10.0))
+			_planks[k].position.x = s * (0.115 + 0.12 * ski_brake)
+	elif ski_kind == 1 and not _planks.is_empty():
+		_planks[0].rotation.y = lerpf(_planks[0].rotation.y, 0.9 * ski_brake, 1.0 - exp(-delta * 10.0))
+	animate(delta, 0.0)
+	for k in range(2, _planks.size()):         # batonlar elden aşağı ve geriye uzanır
+		var up := (_planks[k].get_parent() as Node3D).global_basis.orthonormalized()
+		_planks[k].basis = up.inverse() * _visual.global_basis.orthonormalized() * Basis(Vector3.RIGHT, -0.5 - 0.85 * ski_tuck)
 
 
 # ---------------------------------------------------------------- serbest düşüş, paraşüt

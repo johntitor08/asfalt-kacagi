@@ -299,6 +299,7 @@ class MapView extends Control:
 			[FireDept.COLOR, "İtfaiye / yangın"],
 			[Heist.COLOR, "Zula: büyük soygun"],
 			[Derby.COLOR, "Hurda Arenası"],
+			[Ski.COLOR, "Kayak merkezi"],
 			[Havaray.COLOR, "Havaray istasyonu / makinist"],
 			[Snatch.COLOR, "Kapkaç: hırsız / çanta"],
 			[StuntJumps.COLOR, "Atlama rampası"],
