@@ -580,6 +580,29 @@ func _sur() -> void:
 	_check(pr.site.dark > 40.0, "salter indi")
 	_check(await _walk(pr.site.center(PrisonSite.ROPE), 0.5), "idareden sura yurudu")
 	await _tap("talk")
+	# tırmanırken eller ipte, ayaklar duvarda olmalı
+	var m := game.walker._visual
+	var ip := pr.site.center(PrisonSite.ROPE) + Vector3(0, 0, PrisonSite.C * 0.5)
+	var el := 0.0
+	var ayak := 0.0
+	var diz := INF
+	var n := 0
+	var y0 := game.walker.global_position.y
+	for k in 260:
+		await _frames(1)
+		var y := game.walker.global_position.y - y0
+		if y > 3.6:
+			break
+		if y < 1.0:
+			continue
+		n += 1
+		for j: int in [11, 14]:
+			var d := m.joint(j).global_position - ip
+			el = maxf(el, Vector2(d.x, d.z).length())
+		for j: int in [5, 8]:
+			ayak = maxf(ayak, absf(ip.z - m.joint(j).global_position.z))
+			diz = minf(diz, m.joint(j - 1).global_position.z - (m.joint(j - 2).global_position.z + m.joint(j).global_position.z) * 0.5)
+	_check(n > 30 and el < 0.2 and ayak < 0.25 and diz > 0.0, "tirmanirken eller ipte, ayaklar duvarda (el %.2f, ayak %.2f, diz %.2f m, %d kare)" % [el, ayak, diz, n])
 	_check(await _until(func() -> bool: return pr.state == "kacis", 8.0) and pr.route == "sur", "surdan asti")
 	await _frames(40)
 	var w := game.walker

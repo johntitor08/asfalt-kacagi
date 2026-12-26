@@ -422,13 +422,14 @@ func flinch() -> void:
 
 var _em_was := ""
 var _em_at := 0.0        # hareketin başladığı an
-var _want_cl := ""      # araca tutunma: "" / top / back
+var _want_cl := ""      # tutunma: "" / top / back (araç), dive, ski, board, rope (ip)
 var _cl := ""
 var _cl_k := 0.0
 var _cl_acc := Vector2.ZERO
 var _cl_speed := 0.0
 var _cl_low := 0.0
 var _kick := 0.0
+const ROPE_STEP := 0.9   # ipte iki el değişiminde çıkılan yol (m)
 var ski_low := 0.0       # kayak: yaylanma (inişte, zıplamadan önce)
 var ski_grab := 0.0      # havada kayağı ya da tahtayı tutma
 var ski_push := 0.0      # batonla itme
@@ -442,6 +443,59 @@ func cling_pose(kind: String, acc: Vector2, speed: float, low := 0.6) -> void:
 	_want_cl = kind
 	_cl_acc = acc.limit_length(12.0)
 	_cl_speed = speed
+
+
+## İple duvara tırmanış: climbed ayağın yerden yüksekliği, top ipin tepesi (ikisi de m), ahead ipin göğse uzaklığı.
+func rope_pose(climbed: float, top: float, ahead: float) -> void:
+	_cl_low = ahead
+	_want_cl = "rope"
+	_cl_acc = Vector2(0.0, top)
+	_cl_speed = climbed
+
+
+## İki parçalı uzvu (kol ya da bacak) hedefe uzatır: root eklemin yeri, a ve b parça boyları, pole kırılan eklemin
+## baktığı yön, bend kırılma yönü (dirsek 1, diz -1). Üst parçanın dönüşü ve kırılma açısı döner.
+static func _reach(root: Vector3, target: Vector3, a: float, b: float, pole: Vector3, bend: float) -> Array:
+	var to := target - root
+	var d := clampf(to.length(), absf(a - b) + 0.02, a + b - 0.004)
+	var y := to.normalized()
+	var ang := PI - acos(clampf((a * a + b * b - d * d) / (2.0 * a * b), -1.0, 1.0))
+	var ly := Vector3(0.0, -a - b * cos(ang), -b * sin(ang) * bend).normalized()
+	var local := Basis(Vector3.RIGHT, ly, Vector3.RIGHT.cross(ly))
+	var z := (pole - y * pole.dot(y)).normalized() * -bend
+	return [(Basis(y.cross(z), y, z) * local.transposed()).get_rotation_quaternion(), ang * bend]
+
+
+## İp tırmanışında kol ve bacakların dönüşleri (eklem numarası -> dönüş). Tutan el ve basan ayak ipte ve duvarda
+## yerinde kalır, gövde yükselir; öteki el ile ayak o sırada yukarı uzanır. Tepede eller duvarın kenarına basar.
+func _rope_limbs(hips: Vector3, chest: Vector3) -> Dictionary:
+	var out := {}
+	var s := _rig.scale
+	var pelvis := Transform3D(Basis.from_euler(hips), _skel.get_bone_rest(_bone[0]).origin)
+	var ribs := pelvis * Transform3D(Basis.from_euler(chest), _pv[1].position)
+	for i in 2:
+		var side := -1.0 if i == 0 else 1.0
+		var p := fposmod(_cl_speed / ROPE_STEP + i * 0.5, 1.0)
+		var h := Vector2(1.73 - p * ROPE_STEP, 0.0)          # el: yükseklik, ipten açılma
+		var f := Vector2(0.16 + (0.5 - p) * ROPE_STEP, 0.0)  # çapraz ayak
+		if p > 0.5:
+			var u := (p - 0.5) * 2.0
+			h = Vector2(1.73 - 0.5 * ROPE_STEP * (1.0 - smoothstep(0.0, 1.0, u)), sin(u * PI) * 0.09)
+			f = Vector2(0.16 + 0.5 * ROPE_STEP * smoothstep(0.0, 1.0, u), sin(u * PI) * 0.1)
+		var arm := 9 + i * 3
+		var leg := 6 - i * 3
+		var hand := Vector3(side * (0.03 + h.y), minf(h.x, _cl_acc.y - _cl_speed), -_cl_low + h.y * 0.6) / s
+		var foot := Vector3(-side * 0.13, f.x, -_cl_low + 0.1 + f.y) / s
+		var r := _reach(_pv[arm].position, ribs.affine_inverse() * hand, _pv[arm + 1].position.length(), _pv[arm + 2].position.length(), Vector3(side * 0.7, -1.0, 0.3), 1.0)
+		out[arm] = r[0]
+		out[arm + 1] = Quaternion(Vector3.RIGHT, r[1])
+		r = _reach(_pv[leg].position, pelvis.affine_inverse() * foot, _pv[leg + 1].position.length(), _pv[leg + 2].position.length(), Vector3(-side * 0.9, 0.5, -0.7), -1.0)
+		out[leg] = r[0]
+		out[leg + 1] = Quaternion(Vector3.RIGHT, r[1])
+		# taban duvara bakar: parmak ucu yukarı
+		var shin := pelvis.basis.get_rotation_quaternion() * (out[leg] as Quaternion) * (out[leg + 1] as Quaternion)
+		out[leg + 2] = shin.inverse() * Quaternion(Vector3.RIGHT, 1.15)
+	return out
 
 
 ## Yürüyen insanın bir metrede ilerleyen adım evresi (radyan): adım boyu hızla uzar, ayak yerde kaymaz.
@@ -698,6 +752,7 @@ func _pose_rig(dt: float) -> void:
 		ar = Vector3(2.75, 0.0, 0.25 + sin(_clock * 9.0) * 0.28)
 		er = 0.2
 
+	var limbs := {}  # hesaplanan uzuv dönüşleri (ip)
 	if _cl_k > 0.01:  # giden aracın üstünde: hız arttıkça çömelir, ivmeye karşı yatar
 		var k := _cl_k
 		var lean := _cl_acc
@@ -737,6 +792,15 @@ func _pose_rig(dt: float) -> void:
 			ar = ar.lerp(Vector3(2.35, 0.0, 0.12) if _cl_low > 0.5 else Vector3(-0.18 - 0.1 * sin(_clock * 0.9), 0.0, 0.3 + 0.3 * (1.0 - s)), k)
 			er = lerpf(er, 0.25, k)
 			curl_r = lerpf(curl_r, 1.3 * _cl_low, k)
+		elif _cl == "rope":  # ipte: gövde duvardan geriye yaslı, baş yukarıda
+			var pull := sin(_cl_speed / ROPE_STEP * TAU)
+			hip_y = lerpf(hip_y, 0.0, k)
+			hips = hips.lerp(Vector3(0.1, 0.0, pull * 0.05), k)
+			chest = chest.lerp(Vector3(-0.08, pull * 0.12, -pull * 0.05), k)
+			hd = hd.lerp(Vector3(0.38, -pull * 0.1, 0.0), k)
+			curl_l = lerpf(curl_l, 2.1, k)
+			curl_r = lerpf(curl_r, 2.1, k)
+			limbs = _rope_limbs(hips, chest)
 		elif _cl == "ski" or _cl == "board":  # lean.x: dönüşe yatma (sol +), lean.y: 1 fren, -1 çömelme
 			var tuck := clampf(-lean.y, 0.0, 1.0)
 			var stop := clampf(lean.y, 0.0, 1.0)
@@ -839,6 +903,8 @@ func _pose_rig(dt: float) -> void:
 		al, Vector3(el, 0.0, 0.0), Vector3(0.0, 0.0, curl_l), ar, Vector3(er, 0.0, 0.0), Vector3(0.0, 0.0, -curl_r)]
 	for i in e.size():
 		var q := Quaternion.from_euler(e[i])
+		if limbs.has(i):
+			q = q.slerp(limbs[i], _cl_k)
 		_pv[i].quaternion = q
 		_skel.set_bone_pose_rotation(_bone[i], q)
 	var at := _skel.get_bone_rest(_bone[0]).origin + Vector3(0.0, hip_y, 0.0)

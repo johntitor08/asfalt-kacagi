@@ -987,9 +987,13 @@ func _prison() -> void:
 	Input.action_press("talk")
 	await _wait(0.05)
 	Input.action_release("talk")
-	for n in 6:
-		await _wait(0.33)
+	for n in 16:
+		await _wait(0.2)
 		game.hud.visible = false
-		_look(_cell(17, 22, 1.6), _cell(20, 24, 3.7), 66.0)
+		var c := game.walker.global_position
+		if n % 2 == 0:
+			_look(c + Vector3(-2.5, 0.4, -1.6), c + Vector3(0, 1.1, 0.3), 58.0)
+		else:
+			_look(c + Vector3(1.9, 1.5, -2.2), c + Vector3(0, 1.1, 0.3), 58.0)
 		await _wait(0.02)
 		await _save("firar_tirman_%d" % n)

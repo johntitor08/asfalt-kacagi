@@ -33,6 +33,7 @@ const WAY_NAMES := {"tunel": "tünel", "kapi": "ana kapı", "sur": "sur", "tel":
 const CUT_TIME := 8.0
 const CUT_NOISE := 7.0
 const ASK_TIME := 20.0                 # seçmeyen cezaevine gider
+const ROPE_GAP := 0.42       # tırmanırken göğüsle ip arası
 const FITIL_PAY := 150
 const FITIL_WAIT := 60.0
 const FIGHT := 18.0                    # Fitil bu kadar bağırır
@@ -1009,15 +1010,25 @@ func _climb(w: OnFoot) -> void:
 	w.velocity = Vector3.ZERO
 	w.set_physics_process(false)
 	w._visual.rotation.y = PI
-	var foot := site.center(PrisonSite.ROPE) + Vector3(0, 0, 0.35)
+	var rope_z := PrisonSite.C * 0.5 - 0.02
+	var foot := site.center(PrisonSite.ROPE) + Vector3(0, 0, rope_z - ROPE_GAP)
 	var top := foot + Vector3(0, PrisonSite.WALL_H + 0.4, 0)
 	var over := top + Vector3(0, 0, 2.4)
 	var down := Vector3(over.x, 0, over.z + 1.6)
 	down.y = PrisonSite.land_y(down.x, down.z) + 0.1
 	var tw := create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tw.tween_property(w, "global_position", foot, 0.25)
-	tw.tween_property(w, "global_position", top, 1.9)
+	tw.tween_property(w, "global_position", top, 3.0)
+	tw.parallel().tween_method(func(h: float) -> void:
+		if is_instance_valid(w):
+			w._visual.rope_pose(h, PrisonSite.WALL_H, ROPE_GAP), 0.0, top.y - foot.y, 3.0)
+	tw.tween_callback(func() -> void:
+		if is_instance_valid(w):
+			w._visual.cling_pose("", Vector2.ZERO, 0.0))
 	tw.tween_property(w, "global_position", over, 0.5)
+	tw.parallel().tween_method(func(_t: float) -> void:
+		if is_instance_valid(w):
+			w.animate(1.0 / 60.0, 3.5), 0.0, 1.0, 0.5)
 	tw.tween_property(w, "global_position", down, 0.75).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tw.parallel().tween_method(func(t: float) -> void:
 		if is_instance_valid(w):
