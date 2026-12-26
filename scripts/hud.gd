@@ -372,6 +372,8 @@ func _process(delta: float) -> void:
 				job = game.club
 			elif game.derby.active:
 				job = game.derby
+			elif game.haul.active:
+				job = game.haul
 			elif game.race.active:
 				job = game.race
 			elif game.vigilante.active:
@@ -445,6 +447,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.rage.blips())
 		blips.append_array(game.club.blips())
 		blips.append_array(game.derby.blips())
+		blips.append_array(game.haul.blips())
 		blips.append_array(game.smuggling.blips())
 		blips.append_array(game.roadblocks.blips())
 		blips.append_array(game.heli.blips())
@@ -777,6 +780,9 @@ func _update_route(delta: float) -> void:
 	elif game and game.fire.target() != Vector3.INF:
 		dest = game.fire.target()
 		route_color = FireDept.COLOR
+	elif game and game.haul.target() != Vector3.INF:
+		dest = game.haul.target()
+		route_color = Haul.COLOR
 	elif game and game.race.has_target:
 		dest = game.race.target_pos
 		route_color = StreetRace.COLOR
@@ -869,7 +875,8 @@ func _update_district() -> void:
 			d = City.MERCAN
 		else:
 			d = City.DENIZ
-	_map.district_text = "Hurda Arenası" if ArenaSite.inside(p) else city.district_name(d)
+	var yard := HaulYard.at(p)
+	_map.district_text = "Hurda Arenası" if ArenaSite.inside(p) else (HaulYard.LIST[yard].ad if yard >= 0 else city.district_name(d))
 	if d == district:
 		return
 	var first := district < 0

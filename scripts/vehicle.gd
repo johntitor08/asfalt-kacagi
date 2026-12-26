@@ -27,6 +27,8 @@ const TYPES := {
 	"truck": {"name": "Kamyon", "upper": "KAMYON", "mass": 5200.0, "engine": 27000.0, "max": 31.0, "len": 7.6, "wid": 2.45, "wr": 0.5, "wx": 1.02, "wz": 0.0, "steer": 0.44, "grip": 1.32, "dur": 0.4, "pitch": 0.58, "ai": 0.75, "col": Vector4(2.45, 2.9, 7.6, 1.15)},
 	# itfaiye (FireDept): TYPE_ORDER'da yok, ağda kamyon gibi görünür
 	"itfaiye": {"name": "İtfaiye aracı", "upper": "İTFAİYE ARACI", "mass": 5600.0, "engine": 29000.0, "max": 36.0, "len": 7.4, "wid": 2.45, "wr": 0.48, "wx": 1.0, "wz": 0.0, "steer": 0.46, "grip": 1.4, "dur": 0.45, "pitch": 0.62, "ai": 0.8, "col": Vector4(2.45, 2.9, 7.4, 1.15)},
+	# tır çekicisi (Haul): dorsesiz ya da arkasında Dorse ile; TYPE_ORDER'da yok, ağda kamyon gibi görünür
+	"tir": {"name": "Tır", "upper": "TIR", "mass": 6200.0, "engine": 18000.0, "max": 31.0, "len": 6.0, "wid": 2.5, "wr": 0.5, "wx": 1.03, "wz": 0.0, "steer": 0.56, "grip": 1.45, "dur": 0.35, "pitch": 0.5, "ai": 0.75, "col": Vector4(2.45, 2.75, 2.5, 0.95)},
 	"moto": {"name": "Motosiklet", "upper": "MOTOSİKLET", "mass": 240.0, "engine": 2700.0, "max": 58.0, "len": 2.05, "wid": 0.78, "wr": 0.31, "wx": 0.2, "wz": 0.7, "steer": 0.5, "grip": 1.65, "dur": 0.75, "pitch": 1.5, "ai": 1.0, "col": Vector4(0.6, 0.9, 2.0, 0.05)},
 	# tekneler (BoatRig): steer = dönüş hızı (rad/sn), grip = yana kaymayı kesme hızı, draft = su çekimi
 	"motorboat": {"name": "Sürat teknesi", "upper": "SÜRAT TEKNESİ", "mass": 1400.0, "engine": 8300.0, "max": 31.0, "len": 6.2, "wid": 2.35, "wr": 0.3, "wx": 0.9, "wz": 2.0, "steer": 1.25, "grip": 1.5, "dur": 0.8, "pitch": 0.92, "ai": 1.0, "col": Vector4(2.2, 1.1, 6.1, -0.25), "draft": 0.4},
@@ -38,7 +40,7 @@ const TYPES := {
 }
 const BOAT_TYPES := ["motorboat", "fisher"]  # TYPE_ORDER'da yoklar: trafik, ihracat ve ağ sırası değişmesin
 const AIR_TYPES := ["heli", "ucak"]          # bunlar da TYPE_ORDER'da yok
-const BIG_TYPES := ["truck", "itfaiye"]      # uzun gövdeli, yüksek kabinli araçlar
+const BIG_TYPES := ["truck", "itfaiye", "tir"]      # uzun gövdeli, yüksek kabinli araçlar
 const TYPE_ORDER := ["sedan", "hatch", "sport", "taxi", "pickup", "van", "truck", "moto"]
 const TAXI_YELLOW := Color(0.98, 0.76, 0.08)
 const FIRE_RED := Color(0.78, 0.1, 0.05)
@@ -83,6 +85,7 @@ var nitro := 1.0           # tüp (0..1)
 var nitro_on := false      # oyuncu basılı tutuyor (PlayerController)
 var nitro_active := false  # bu karede gerçekten yanıyor
 var ai: Node = null
+var trailer: Dorse = null    # tırın çektiği dorse (yoksa null)
 var protected := false  # görev aracı: terk edilince temizlenmesin
 ## Online: başka bir oyuncunun aracı. Fiziği ve hasarı sahibinin bilgisayarındadır; burada kinematik
 ## durur, konumunu RemotePlayer yazar (add_child'dan önce ayarlanır).
@@ -285,6 +288,10 @@ func _ready() -> void:
 		for z in [-2.4, 1.95]:
 			wheel_pos.append(Vector3(-wx, -0.2, z))
 			wheel_pos.append(Vector3(wx, -0.2, z))
+	elif type == "tir":
+		for z in [-1.85, 1.1, 2.25]:
+			wheel_pos.append(Vector3(-wx, -0.2, z))
+			wheel_pos.append(Vector3(wx, -0.2, z))
 	elif type == "truck":
 		for z in [-2.65, 1.55, 2.75]:
 			wheel_pos.append(Vector3(-wx, -0.2, z))
@@ -295,7 +302,7 @@ func _ready() -> void:
 			wheel_pos.append(Vector3(-wx, -0.2, z))
 			wheel_pos.append(Vector3(wx, -0.2, z))
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
-	center_of_mass = Vector3(0, -0.25 if BIG_TYPES.has(type) else -0.4, 0.3 if type == "truck" else (-0.2 if type == "itfaiye" else 0.0))
+	center_of_mass = Vector3(0, -0.25 if BIG_TYPES.has(type) else -0.4, 0.3 if type == "truck" else (-0.2 if type == "itfaiye" else (-0.1 if type == "tir" else 0.0)))
 	angular_damp = 0.8
 	can_sleep = false
 	continuous_cd = true
@@ -353,6 +360,14 @@ func _build() -> void:
 	col.shape = shape
 	col.position = Vector3(0, cs.w, 0)
 	add_child(col)
+	if type == "tir":  # kabin önde; arkada, dorsenin altına giren alçak şasi
+		col.position.z = -1.7
+		var low := CollisionShape3D.new()
+		var ls := BoxShape3D.new()
+		ls.size = Vector3(2.3, 0.6, 3.5)
+		low.shape = ls
+		low.position = Vector3(0, -0.28, 1.2)
+		add_child(low)
 
 	_body_mat = _mat(body_color, 0.35, 0.3)
 	var model: Dictionary
@@ -369,7 +384,7 @@ func _build() -> void:
 		add_child(air)
 		model = air.build(self)
 	else:
-		model = ModelSet.build_car(self) if ModelSet.kenney else CarModel.build(self, _body_mat)
+		model = ModelSet.build_car(self) if ModelSet.kenney or type == "tir" else CarModel.build(self, _body_mat)
 	_model = model
 	_paint = model.get("paint", [])
 	var lights: Dictionary = model["lights"]
@@ -655,7 +670,7 @@ func _physics_process(delta: float) -> void:
 				mu *= FLAT_GRIP
 			var limit := minf(spring, mpw * 9.8 * 2.5) * mu
 			var f_lat := clampf(-lat_v * mpw * GRIP_RATE, -limit, limit)
-			var f_lon := drive * engine_force / nw * power
+			var f_lon := drive * engine_force / nw * power * (1.0 + 0.65 * trailer.mass / mass if trailer else 1.0)
 			var brk := maxf(brake_amt, 1.0 if rear_lock else 0.0)
 			if brk > 0.0:
 				var bf := _brake * brake_mult / nw * brk * (1.0 - 0.3 * Weather.wet)
@@ -1007,6 +1022,8 @@ func reset_upright() -> void:
 
 
 func place(t: Transform3D) -> void:
+	if trailer:
+		trailer.carry_to(t)
 	global_transform = t
 	linear_velocity = Vector3.ZERO
 	angular_velocity = Vector3.ZERO

@@ -145,6 +145,7 @@ func generate(seed_value: int) -> void:
 	Helipads.build(self)
 	Seaplanes.build(self)
 	arena = ArenaSite.build(self)
+	HaulYard.build(self)
 	dive_site = DiveSite.build(self)
 	SkySolids.flush(self)
 	_flush_batches()
@@ -684,13 +685,24 @@ func _make_bounds() -> void:
 	var e := ROAD_W * 0.5 + 1.0
 	var l := s + e * 2.0 + 2.0
 	var body := _body()
-	var w0 := s * 0.5 - l * 0.5                 # güney duvarı Hurda Arenası'nın kapısında açıktır
-	var w1 := ArenaSite.X - ArenaSite.GAP
-	var w2 := ArenaSite.X + ArenaSite.GAP
-	var specs := [[Vector3(s * 0.5, 0.75, -e), Vector3(l, 1.5, 1.0)],
-			[Vector3((w0 + w1) * 0.5, 0.75, s + e), Vector3(w1 - w0, 1.5, 1.0)],
-			[Vector3((w2 + w0 + l) * 0.5, 0.75, s + e), Vector3(w0 + l - w2, 1.5, 1.0)],
-			[Vector3(-e, 0.75, s * 0.5), Vector3(1.0, 1.5, l)]]
+	var w0 := s * 0.5 - l * 0.5
+	var specs := []
+	# güney, kuzey ve batı duvarları Hurda Arenası'nın, tır garının ve depoların kapısında açıktır
+	for side: String in ["guney", "kuzey", "bati"]:
+		var holes: Array = HaulYard.gaps(side).map(func(x: float) -> Vector2: return Vector2(x, HaulYard.GAP))
+		if side == "guney":
+			holes.append(Vector2(ArenaSite.X, ArenaSite.GAP))
+		holes.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
+		holes.append(Vector2(w0 + l, 0.0))
+		var a := w0
+		for h: Vector2 in holes:
+			var m := (a + h.x - h.y) * 0.5
+			var n := h.x - h.y - a
+			if side == "bati":
+				specs.append([Vector3(-e, 0.75, m), Vector3(1.0, 1.5, n)])
+			else:
+				specs.append([Vector3(m, 0.75, s + e if side == "guney" else -e), Vector3(n, 1.5, 1.0)])
+			a = h.x + h.y
 	var from := s * 0.5 - l * 0.5  # doğu duvarı iskelenin ve helipistin girişinde açıktır
 	for to: float in [Helipads.QUAY_Z - 2.2, Marina.Z - 2.2, s * 0.5 + l * 0.5]:
 		specs.append([Vector3(s + e, 0.75, (from + to) * 0.5), Vector3(1.0, 1.5, to - from)])
