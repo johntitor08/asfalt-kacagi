@@ -70,6 +70,14 @@ func _run() -> void:
 			await _balance(int(a.trim_prefix("--denge")) if a != "--denge" else -1)
 			_done()
 			return
+	if OS.get_cmdline_user_args().has("--hiz"):
+		await _speed()
+		_done()
+		return
+	if OS.get_cmdline_user_args().has("--sure"):
+		await _cost()
+		_done()
+		return
 	if OS.get_cmdline_user_args().has("--sut"):
 		await _shot_table()
 		_done()
@@ -383,6 +391,7 @@ func _flow() -> void:
 	_check(await _until(func() -> bool: return f.state == "son", 8.0) and f.last_end == "kazandi", "altin golle kazandi")
 	_check(f.level == 1 and game.economy.money >= cash + int(Football.TEAMS[0][6]) + Football.GOAL_PAY, "odul +%d, sonraki rakip acildi" % (game.economy.money - cash))
 	_check(await _until(func() -> bool: return not f.active, 9.0), "sahadan cikildi")
+	_check(game.camera._cam.far > 1000.0, "kameranin gorusu geri geldi")
 	_check(OnFoot.uniform == "" and game.walker.controls_enabled and not game.camera.focus_on and game.walker.global_position.distance_to(FootballSite.MARKER) < 2.0, "oyuncu kendi kiyafetiyle disarida")
 	_check(f.find_children("*", "FootballPlayer", true, false).filter(func(n: Node) -> bool: return not n.is_queued_for_deletion()).is_empty(), "oyuncular silindi")
 	await _wait(0.5)
@@ -492,6 +501,71 @@ func _balance(part: int) -> void:
 	_check(weak > all[14].score[1] + all[15].score[1], "usta takim acemiyi yener (%d - %d)" % [weak, all[14].score[1] + all[15].score[1]])
 
 
+## Maç görüntüsünün parça parça kare süresi (web'de çalıştırılır).
+func _speed() -> void:
+	game.daynight.hours = 21.5
+	await _walk_to(FootballSite.MARKER + Vector3(0, 0.1, 1.0))
+	await _frame_ms("mactan once, yaya")
+	f.enter_now(3)
+	await _until(func() -> bool: return f.state == "oyun", 12.0)
+	var site := game.city.football
+	await _frame_ms("mac")
+	f.match_.live = false
+	await _frame_ms("oyuncular duruyor")
+	f.ui.set_process(false)
+	f.ui.visible = false
+	await _frame_ms("+ gosterge kapali")
+	for l in site._lights:
+		l.visible = false
+	site.set_process(false)
+	await _frame_ms("+ isiklar kapali")
+	for m in f.match_.men:
+		m.node.visible = false
+	await _frame_ms("+ oyuncular gizli")
+	site._crowd.visible = false
+	await _frame_ms("+ seyirci gizli")
+	for n in site.get_children():
+		if n is Label3D:
+			(n as Label3D).visible = false
+	await _frame_ms("+ yazilar gizli")
+	site.visible = false
+	await _frame_ms("+ saha gizli")
+
+
+func _frame_ms(what: String) -> void:
+	await _wait(0.6)
+	var t := Time.get_ticks_usec()
+	var n := 0
+	while Time.get_ticks_usec() - t < 2200000:
+		await get_tree().process_frame
+		n += 1
+	print("[hiz] %-22s %5.1f ms, cizim %d, ucgen %d, betik %.1f ms, fizik %.1f ms" % [what, 2200.0 / n, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0])
+
+
+## Maç hesabının bir fizik adımındaki süresi (µs).
+func _cost() -> void:
+	await _walk_to(FootballSite.MARKER + Vector3(0, 0.1, 1.0))
+	f.enter_now(3)
+	await _until(func() -> bool: return f.state == "oyun", 9.0)
+	var m := f.match_
+	m.set_physics_process(false)
+	var sum := 0
+	var top := 0
+	var n := 0
+	for i in 1500:
+		await get_tree().physics_frame
+		if not m.live:
+			continue
+		var t := Time.get_ticks_usec()
+		m.tick(1.0 / 60.0)
+		t = Time.get_ticks_usec() - t
+		sum += t
+		top = maxi(top, t)
+		n += 1
+	print("[sure] mac adimi ortalama %d us, en cok %d us (%d adim)" % [sum / maxi(n, 1), top, n])
+	_check(sum / maxi(n, 1) < 500, "mac hesabi hafif")
+
+
 ## Oyuncunun şutlarının gol olma oranı: kaleci becerisi x nişan x güç. Her hücre 24 şut, hepsi aynı anda.
 func _shot_table() -> void:
 	f.ball.visible = false
@@ -567,7 +641,7 @@ func _shots() -> void:
 	await _tap("talk")
 	await _wait(0.4)
 	await _save("04_pano")
-	game.daynight.hours = 21.5
+	game.daynight.hours = 12.0 if OS.get_cmdline_user_args().has("--gunduz") else 21.5
 	f.open = false
 	f.enter_now(3)
 	await _wait(2.6)

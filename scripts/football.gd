@@ -8,6 +8,7 @@ extends Node
 const COLOR := Color(0.36, 0.95, 0.42)
 const HALF := 75.0              # bir devre (sn); saatte 30 dakika görünür
 const RANGE := 2.6
+const SIGHT := 160.0            # maçta kamera bu uzaklıktan ötesini çizmez (şehir arkada kalır, kare hızı artar)
 const NEAR := 130.0             # serbest top bu uzaklıkta işler
 const CHARGE := 0.75            # şutun tam güce ulaşma süresi
 const GOAL_PAY := 100
@@ -49,6 +50,7 @@ var last_end := ""
 var force := {}                 # testler: {"fire": bool, "pass": bool, "move": bool}
 
 var _busy := false
+var _far := 0.0                 # kameranın maçtan önceki görüşü
 var _t := 0.0
 var _kick := 0                  # sıradaki başlama vuruşu
 var _was_fire := false
@@ -290,6 +292,8 @@ func _parade() -> void:
 		match_.put(m, FootballSite.CENTER + Vector3(x, 0, 3.0), FootballSite.CENTER + Vector3(x, 0, -9.0))
 	ball.place(FootballBall.HOME)
 	game.walker.controls_enabled = false
+	_far = game.camera._cam.far
+	game.camera._cam.far = SIGHT
 	game.hud.show_message("%s: %s" % [TEAMS[pick][0], TEAMS[pick][7]])
 	_board()
 	game.camera.focus_on = true
@@ -780,6 +784,9 @@ func _clear() -> void:
 	site().set_match(false)
 	ball.place(FootballBall.HOME)
 	game.camera.focus_on = false
+	if _far > 0.0:
+		game.camera._cam.far = _far
+	_far = 0.0
 	OnFoot.uniform = ""
 	var w: Variant = game.walker
 	if is_instance_valid(w) and not (w as Node).is_queued_for_deletion():
