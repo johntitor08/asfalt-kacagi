@@ -196,6 +196,21 @@ func _derby_sounds() -> void:
 	_add("crowd_cheer", c, 0.7)
 
 
+## Hakem düdüğü: bilyesi titreyen iki yakın ton.
+func _football_sounds() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 1312
+	var w := Synth.make(0.62)
+	var ph := Vector2.ZERO
+	for i in w.size():
+		var t := float(i) / Synth.SR
+		var trill := sin(TAU * 34.0 * t)
+		ph += Vector2(2780.0 + 130.0 * trill, 2960.0 + 90.0 * trill) / Synth.SR
+		var env := minf(t * 60.0, 1.0) * minf((0.62 - t) * 14.0, 1.0)
+		w[i] = (sin(TAU * ph.x) + 0.7 * sin(TAU * ph.y) + 0.16 * r.randf_range(-1.0, 1.0)) * (0.68 + 0.32 * trill) * env
+	_add("whistle", w, 0.4)
+
+
 ## Kalabalık: perdesi yavaşça gezinen çok sayıda ünlü sesi ve nefes gürültüsü.
 func _crowd_noise(r: RandomNumberGenerator, dur: float, voices: int) -> PackedFloat32Array:
 	var b := Synth.noise(r, dur, 0.7)
@@ -407,6 +422,7 @@ func _heli_sound(r: RandomNumberGenerator) -> void:
 		Synth.mix(b, chop, k * beat, 0.85 if k % 2 == 0 else 0.7, false)
 	_heist_sounds()
 	_derby_sounds()
+	_football_sounds()
 	_add("heli", Synth.make_loopable(b, (fade + 0.5) / Synth.SR), 0.8, true)
 
 

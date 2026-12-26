@@ -173,7 +173,7 @@ func _process(delta: float) -> void:
 		_arm.spring_length = lerpf(_arm.spring_length, 4.6, 1.0 - exp(-delta * 5.0))
 	else:
 		_aim_k = move_toward(_aim_k, 1.0 if aim_mode else 0.0, delta * 6.0)
-		global_position = t.origin + Vector3.UP * lerpf(1.6, 1.55, _aim_k)
+		global_position = t.origin + Vector3.UP * (lerpf(1.6, 1.55, _aim_k) + (0.9 * (target as OnFoot).far_view if target is OnFoot else 0.0))
 		_cam.fov = lerpf(_cam.fov, lerpf(70.0, 52.0, _aim_k), 1.0 - exp(-delta * 8.0))
 		_arm.spring_length = lerpf(_arm.spring_length, lerpf(_foot_arm(), 2.3, _aim_k), 1.0 - exp(-delta * 8.0))
 	if _pitch > 0.0 and not showcase:  # yukarı bakarken (helikoptere nişan) kamera yere ve aracın içine girmesin
@@ -209,7 +209,7 @@ func _foot_arm() -> float:
 		return 4.0
 	if w.sky:
 		return 9.0
-	return 6.4 if w.surf and w.surf.riding() else 4.0
+	return 6.4 if w.surf and w.surf.riding() else 4.0 + 3.4 * w.far_view
 
 
 ## Ekranın ortasından (nişangâhtan) çıkan ışın: [başlangıç, yön].

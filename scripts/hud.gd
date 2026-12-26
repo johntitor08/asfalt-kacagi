@@ -256,6 +256,13 @@ func weather_text() -> String:
 	return t
 
 
+## İletinin üstten uzaklığı (maçta skor şeridi üstte durur).
+func move_message(y: float) -> void:
+	var h := _msg.offset_bottom - _msg.offset_top
+	_msg.offset_top = y
+	_msg.offset_bottom = y + h
+
+
 func show_message(text: String) -> void:
 	_msg.text = text
 	var w := Ui.text_w(Ui.METIN, text, 25)
@@ -372,6 +379,8 @@ func _process(delta: float) -> void:
 				job = game.club
 			elif game.derby.active:
 				job = game.derby
+			elif game.football.active:
+				job = game.football
 			elif game.prison.active:
 				job = game.prison
 			elif game.haul.active:
@@ -450,6 +459,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.club.blips())
 		blips.append_array(game.derby.blips())
 		blips.append_array(game.haul.blips())
+		blips.append_array(game.football.blips())
 		blips.append_array(game.prison.blips())
 		blips.append_array(game.smuggling.blips())
 		blips.append_array(game.roadblocks.blips())
@@ -742,12 +752,15 @@ func _update_help(delta: float) -> void:
 	var mode := "yaya"
 	if is_instance_valid(vehicle):
 		mode = "ucak" if vehicle.type == "ucak" else "hava" if vehicle.air else ("tekne" if vehicle.boat else ("moto" if vehicle.moto else "araba"))
+	elif game and game.football.active:
+		mode = "futbol"
 	if mode != _help_mode:
 		_help_mode = mode
 		_help_t = 0.0 if _help_seen.has(mode) else 11.0
 		_help_seen[mode] = true
 		_help.text = {
 			"yaya": "WASD: yürü   ·   Shift: koş   ·   F: araca bin   ·   E: konuş, al, gir   ·   Sağ tık: nişan, gard   ·   Sol tık: ateş, yumruk   ·   Esc: menü",
+			"futbol": "Sol tık (basılı tut): şut   ·   Sağ tık: pas, pas iste   ·   Boşluk: çalım, kayarak müdahale   ·   Shift: koş   ·   Backspace: çekil",
 			"araba": "W S: gaz, fren   ·   A D: direksiyon   ·   Boşluk: el freni   ·   F: in   ·   M: harita   ·   N: radyo   ·   Esc: menü ve bütün tuşlar",
 			"moto": "W S: gaz, fren   ·   Shift: ön tekeri kaldır   ·   Boşluk: el freni   ·   F: in",
 			"tekne": "W S: gaz, geri   ·   A D: dümen   ·   F: in   ·   E: olta, onarım",
@@ -926,12 +939,12 @@ func _update_weapon() -> void:
 		_weapon.text = t
 		_weapon.tint = Color(1.0, 0.5, 0.4) if a.total_ammo(a.current) == 0 else Ui.BOYA
 	else:
-		_weapon.text = "YUMRUK" if is_instance_valid(game.walker) else ""
+		_weapon.text = "YUMRUK" if is_instance_valid(game.walker) and not game.football.active else ""
 		_weapon.tint = Ui.BOYA
 	_cross.visible = playing and (a.can_fire_here() or harpoon) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	_cross.spread = 1.0 if is_instance_valid(vehicle) else (0.35 if Input.is_action_pressed("aim") else 0.7)
-	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.heist.open or game.derby.open or game.prison.open or game.street.playing()))
-	_shop.compact = game != null and (game.heist.open or game.prison.open)  # soygun panosu uzundur
+	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.heist.open or game.derby.open or game.football.open or game.prison.open or game.street.playing()))
+	_shop.compact = game != null and (game.heist.open or game.prison.open or game.football.open)  # soygun panosu uzundur
 	if game and game.street.playing():
 		_shop.text = game.street.panel_text()
 	elif game and game.garage.open >= 0:
@@ -948,6 +961,8 @@ func _update_weapon() -> void:
 		_shop.text = game.prison.panel_text()
 	elif game and game.derby.open:
 		_shop.text = game.derby.panel_text()
+	elif game and game.football.open:
+		_shop.text = game.football.panel_text()
 	elif _shop.visible:
 		var lines := "SİLAHÇI   (paran: %s)\n" % Economy.fmt(economy.money if economy else 0)
 		if wanted and wanted.stars > 0:

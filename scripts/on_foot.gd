@@ -11,7 +11,9 @@ var camera: ChaseCamera
 var controls_enabled := true
 var run_k := 1.0  # koşu hızı çarpanı (Life: fitness ve yorgunluk)
 static var look := PlayerLook.DEFAULT.duplicate()  # oyuncunun tasarladığı görünüm (PlayerLook)
-static var uniform := ""       # "" / mahkum / gardiyan (Prison yazar)
+var far_view := 0.0   # kamera geriden ve biraz yukarıdan bakar (halı saha)
+var no_jump := false  # Boşluk zıplatmaz (halı saha: çalım, kayma)
+static var uniform := ""       # "" / mahkum / gardiyan (Prison yazar) / futbol (Football yazar)
 const UNIFORMS := {"mahkum": {"kiyafet": 10, "ust": 2, "sapka": 0}, "gardiyan": {"kiyafet": 4, "ust": 7, "alt": 1, "sapka": 3, "sapka_renk": 2}}
 var auto_input := Vector2.ZERO  # testler için
 var strafe := false  # nişan alırken: kameranın baktığı yöne dön, yavaş yürü
@@ -109,6 +111,9 @@ static func make_look() -> HumanModel:
 
 
 static func _player_style(m: HumanModel) -> void:
+	if uniform == "futbol":
+		FootballPlayer.dress(m, look, Football.HOME_KIT)
+		return
 	if uniform != "":  # cezaevinde: turuncu tulum ya da gardiyan üniforması
 		PlayerLook.apply(look.merged(UNIFORMS[uniform], true), m)
 		m.pants_color = Color(0.86, 0.4, 0.08) if uniform == "mahkum" else Color(0.1, 0.11, 0.16)
@@ -282,7 +287,7 @@ func _physics_process(delta: float) -> void:
 	if is_on_floor():
 		velocity.y = 0.0
 		step_up(hv, delta)
-		if controls_enabled and Input.is_action_just_pressed("handbrake"):
+		if controls_enabled and not no_jump and Input.is_action_just_pressed("handbrake"):
 			velocity.y = 6.0
 	else:
 		velocity.y -= GRAVITY * delta

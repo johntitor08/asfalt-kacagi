@@ -351,6 +351,9 @@ func _rig_material() -> ShaderMaterial:
 			accent = top.darkened(0.55)
 		elif kenney_id.ends_with("-f"):
 			low = top.darkened(0.12) if int(design.alt) == 0 else low  # takımın altı da aynı kumaş
+	if kenney_id.ends_with("-forma"):  # konç formayla aynı, şerit ve yaka ikinci renk
+		inner = top
+		accent = hat
 	match kenney_id if not own else "":
 		"character-male-f", "character-female-f", "character-female-g", "erkek-palto":
 			if top.s * top.v > 0.3 or top.v > 0.6:
@@ -442,6 +445,29 @@ func cling_pose(kind: String, acc: Vector2, speed: float, low := 0.6) -> void:
 	_want_cl = kind
 	_cl_acc = acc.limit_length(12.0)
 	_cl_speed = speed
+
+
+var _act := ""           # futbol hareketi (ACTS); süresi dolunca söner
+var _act_t := 0.0
+var _act_k := 0.0
+var _act_on := false
+const ACTS := {"sut": 0.45, "pas": 0.34, "kay": 0.75, "uc_sol": 0.95, "uc_sag": 0.95, "kafa": 0.4, "hazir": INF, "tut": INF, "sevin": INF, "uzul": INF}
+
+
+## Futbol hareketi: şut, pas, kayma, kaleci uçuşu... Gövdeyi de eğer (_rig). "" bırakır.
+func act(kind: String) -> void:
+	if kind == "":
+		_act_on = false
+		return
+	if kind == _act and _act_on and float(ACTS[kind]) == INF:
+		return
+	_act = kind
+	_act_t = 0.0
+	_act_on = true
+
+
+func acting() -> String:
+	return _act if _act_on else ""
 
 
 ## Yürüyen insanın bir metrede ilerleyen adım evresi (radyan): adım boyu hızla uzar, ayak yerde kaymaz.
@@ -800,6 +826,113 @@ func _pose_rig(dt: float) -> void:
 					ar = ar.lerp(Vector3(0.35, 0.0, 1.05 + lean.x * 0.06 + sway), w)
 					er = lerpf(er, 0.3, w)
 				el = lerpf(el, 0.3, w)
+
+	if _act_on:
+		_act_t += dt
+		if _act_t > float(ACTS[_act]):
+			_act_on = false
+	_act_k = lerpf(_act_k, 1.0 if _act_on else 0.0, 1.0 if now else 1.0 - exp(-dt * (24.0 if _act_on else 11.0)))
+	if _act_k > 0.01:
+		var k := _act_k
+		var t := _act_t
+		var tilt := Vector3.ZERO
+		var lift := Vector3.ZERO
+		match _act:
+			"sut":  # top ayaktan çıkarken başlar: bacak savrulur, karşı kol açılır
+				var out := smoothstep(0.0, 0.1, t) * (1.0 - smoothstep(0.2, 0.42, t))
+				leg_rq = leg_rq.lerp(Vector3(lerpf(0.35, 1.35, out), 0.0, 0.05), k)
+				kr = lerpf(kr, lerpf(-0.5, -0.1, out), k)
+				fr = lerpf(fr, -0.45, k)
+				chest = chest.lerp(Vector3(-0.22 + 0.2 * out, 0.4 * out, 0.0), k)
+				al = al.lerp(Vector3(0.75 * out, 0.0, -1.1), k)
+				ar = ar.lerp(Vector3(-0.75, 0.0, 0.45), k)
+				el = lerpf(el, 0.3, k)
+				er = lerpf(er, 0.5, k)
+			"pas":  # ayak içiyle: bacak dışa döner
+				var out := smoothstep(0.0, 0.09, t) * (1.0 - smoothstep(0.17, 0.32, t))
+				leg_rq = leg_rq.lerp(Vector3(lerpf(0.0, 0.62, out), -0.75, 0.1), k * out)
+				kr = lerpf(kr, -0.25, k * out)
+				chest.x -= 0.1 * k * out
+				al = al.lerp(Vector3(0.2, 0.0, -0.6), k * out)
+			"kay":  # sağ ayak ileride, sol bacak altta kırık
+				tilt = Vector3(1.15, 0.0, 0.12)
+				lift = Vector3(0.0, -0.2, -0.45)
+				leg_rq = leg_rq.lerp(Vector3(0.36, 0.0, 0.06), k)
+				kr = lerpf(kr, -0.06, k)
+				fr = lerpf(fr, -0.2, k)
+				leg_lq = leg_lq.lerp(Vector3(0.75, 0.0, -0.35), k)
+				kl = lerpf(kl, -1.75, k)
+				hip_y = lerpf(hip_y, 0.0, k)
+				chest = chest.lerp(Vector3(-0.45, 0.0, 0.0), k)
+				hd = hd.lerp(Vector3(-0.45, 0.0, 0.0), k)
+				al = al.lerp(Vector3(-0.5, 0.0, -0.9), k)
+				ar = ar.lerp(Vector3(-0.6, 0.0, 0.8), k)
+				el = lerpf(el, 0.35, k)
+				er = lerpf(er, 0.35, k)
+			"uc_sol", "uc_sag":  # kaleci uçar: gövde yana yatar, kollar topa uzanır
+				var sd := 1.0 if _act == "uc_sol" else -1.0
+				var u := smoothstep(0.0, 0.2, t)
+				tilt = Vector3(0.0, 0.0, sd * 1.32 * u)
+				lift = Vector3(0.0, 0.18 * u + 0.42 * sin(PI * clampf(t / 0.55, 0.0, 1.0)), 0.0)
+				hip_y = lerpf(hip_y, 0.0, k)
+				leg_lq = leg_lq.lerp(Vector3(0.15 if sd > 0.0 else 0.85, 0.0, -0.12), k)
+				leg_rq = leg_rq.lerp(Vector3(0.85 if sd > 0.0 else 0.15, 0.0, 0.12), k)
+				kl = lerpf(kl, -0.15 if sd > 0.0 else -1.2, k)
+				kr = lerpf(kr, -1.2 if sd > 0.0 else -0.15, k)
+				chest = chest.lerp(Vector3(0.05, 0.0, sd * 0.15), k)
+				hd = hd.lerp(Vector3(0.1, 0.0, 0.0), k)
+				al = al.lerp(Vector3(2.95, 0.0, -0.06), k)
+				ar = ar.lerp(Vector3(2.95, 0.0, 0.06), k)
+				el = lerpf(el, 0.1, k)
+				er = lerpf(er, 0.1, k)
+			"kafa":
+				var out := smoothstep(0.0, 0.12, t) * (1.0 - smoothstep(0.16, 0.36, t))
+				lift = Vector3(0.0, 0.42 * sin(PI * clampf(t / 0.38, 0.0, 1.0)), 0.0)
+				chest.x = lerpf(chest.x, 0.22 - 0.6 * out, k)
+				hd.x = lerpf(hd.x, 0.25 - 0.5 * out, k)
+				al = al.lerp(Vector3(0.5, 0.0, -0.8), k)
+				ar = ar.lerp(Vector3(0.5, 0.0, 0.8), k)
+			"hazir":  # kaleci: dizler kırık, eller önde açık
+				var c := k * (1.0 - amp * 0.5)
+				var h1 := 0.62
+				var k1 := -1.05
+				hip_y = lerpf(hip_y, -a * cos(h1) - b * cos(h1 + k1) + a + b, c * idle)
+				leg_lq = leg_lq.lerp(Vector3(h1, 0.0, -0.2), c * idle)
+				leg_rq = leg_rq.lerp(Vector3(h1, 0.0, 0.2), c * idle)
+				kl = lerpf(kl, k1, c * idle)
+				kr = lerpf(kr, k1, c * idle)
+				fl = lerpf(fl, 0.43, c * idle)
+				fr = lerpf(fr, 0.43, c * idle)
+				chest.x = lerpf(chest.x, -0.35 + br * 0.02, c)
+				hd.x = lerpf(hd.x, 0.3, c)
+				al = al.lerp(Vector3(0.75, 0.0, -0.45), c)
+				ar = ar.lerp(Vector3(0.75, 0.0, 0.45), c)
+				el = lerpf(el, 0.75, c)
+				er = lerpf(er, 0.75, c)
+			"tut":  # top göğsünde
+				al = al.lerp(Vector3(0.72, -0.35, 0.0), k)
+				ar = ar.lerp(Vector3(0.72, 0.35, 0.0), k)
+				el = lerpf(el, 1.35, k)
+				er = lerpf(er, 1.35, k)
+			"sevin":  # kollar havada, zıplar
+				var j := absf(sin(t * 6.0))
+				lift = Vector3(0.0, 0.3 * j * idle, 0.0)
+				al = al.lerp(Vector3(2.7 + 0.25 * sin(t * 12.0), 0.0, -0.4), k)
+				ar = ar.lerp(Vector3(2.7 - 0.25 * sin(t * 12.0), 0.0, 0.4), k)
+				el = lerpf(el, 0.25, k)
+				er = lerpf(er, 0.25, k)
+				hd.x = lerpf(hd.x, 0.25, k)
+			"uzul":  # eller başta
+				al = al.lerp(Vector3(2.2, -0.35, -0.5), k)
+				ar = ar.lerp(Vector3(2.2, 0.35, 0.5), k)
+				el = lerpf(el, 2.1, k)
+				er = lerpf(er, 2.1, k)
+				hd.x = lerpf(hd.x, -0.35, k)
+		_rig.rotation = tilt * k
+		_rig.position = lift * k
+	elif _rig.position != Vector3.ZERO or _rig.rotation != Vector3.ZERO:
+		_rig.rotation = Vector3.ZERO
+		_rig.position = Vector3.ZERO
 
 	if seat > 0.0:  # araçta: kalça koltukta, eller direksiyonda; motosiklette gövde öne yatık, bacaklar iki yanda
 		var k := minf(seat, 1.0)

@@ -55,6 +55,9 @@ const LIST := [
 	["firar_yol", "Her yol çıkar", "Tünelden, kapıdan, surdan ve tel çitten kaç", "@firar", 4],
 	["tir", "Uzun yol", "Tırla 10 yük teslim et", "tir_teslim", 10],
 	["tir_usta", "Usta tırcı", "Beş yük türünün hepsini üç yıldızla teslim et", "tir_yildiz", 15],
+	["gol", "Filelere bak", "Halı sahada 10 gol at", "gol", 10],
+	["hat_trick", "Üçledi", "Bir maçta 3 gol at", "gol_mac", 3],
+	["kupa", "Mahallenin gururu", "Mahalle Kupası'nı kazan", "@kupa", 6],
 	["kafadar", "Yol arkadaşı", "Arabana aldığın 5 kişiyi memnun et", "kafadar", 5],
 	["sorf", "Araba sörfçüsü", "Giden bir arabanın üstünde tek seferde 500 m git", "araba_sorf_rekor", 500],
 ]
@@ -82,6 +85,8 @@ func value(key: String) -> float:
 			return float(game.club.level)
 		"@derbi":
 			return float(game.derby.level)
+		"@kupa":
+			return float(game.football.level)
 		"@firar":
 			return float(game.prison.routes_done())
 		"@eser":

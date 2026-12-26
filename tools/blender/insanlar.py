@@ -301,9 +301,9 @@ class Body:
         grow = {"ceket": 1.05, "takim": 1.05, "blazer": 1.04, "kapuson": 1.08, "palto": 1.05, "hirka": 1.04, "kazak": 1.05}.get(kind, 1.0)
         rows = [(y, w * grow, f * grow, b * grow, z) for y, w, f, b, z in self.torso_rows()]
         self.trows = rows
-        hem = {"tisort": 0.945, "elbise": 0.93, "palto": 0.93, "takim": 0.875, "blazer": 0.89, "ceket": 0.93, "polis": 0.985, "tulum": 0.96}.get(kind, 0.93)
+        hem = {"tisort": 0.945, "forma": 0.945, "elbise": 0.93, "palto": 0.93, "takim": 0.875, "blazer": 0.89, "ceket": 0.93, "polis": 0.985, "tulum": 0.96}.get(kind, 0.93)
         ys = [hem, hem + 0.022] + [y for y in (0.99, 1.04, 1.08, 1.12, 1.18, 1.25, 1.31, 1.38, 1.43, 1.47, 1.493) if y > hem + 0.035]
-        flare = 0.012 if kind in ("tisort", "takim", "blazer", "gomlek") else 0.004
+        flare = 0.012 if kind in ("tisort", "forma", "takim", "blazer", "gomlek") else 0.004
         rings = []
         for y in ys:
             w, f, b, z = table(rows, y)
@@ -388,10 +388,16 @@ class Body:
             def col(y, a, x, z, s=s):
                 if kind == "esofman" and (a < 14 or a > 346 if s > 0 else 166 < a < 194):
                     return "serit"
+                if kind == "sort":  # futbol: konç, halkası ve çıplak diz (şort ayrı katman)
+                    return ("ten" if y > 0.43 else ("aksan" if y > 0.375 else "ic"))
                 if kind != "etek" and y < cuff_y + 0.012:
                     return ("alt", 0.42)
                 return leg_col
             self.loft(rs, col, w, 12, (True, False), rot=math.radians(-15))
+            if kind == "sort":
+                top = [(y, s * x, z, rx * k + 0.004 + 0.020 * (1 - sm(0.56, 0.86, y)), rf * k + 0.004 + 0.018 * (1 - sm(0.56, 0.86, y)), rb * k + 0.004 + 0.016 * (1 - sm(0.56, 0.86, y)), 2.15)
+                       for y, x, z, rx, rf, rb in [(0.555, hx + 0.004, 0, 0.069, 0.072, 0.069), (0.585, hx + 0.003, 0, 0.070, 0.073, 0.071), *rings[8:]]]
+                self.loft(top, lambda y, a, x, z, s=s: "aksan" if y < 0.572 or (a < 14 or a > 346 if s > 0 else 166 < a < 194) else "alt", w, 12, (True, False), rot=math.radians(-15))
             self.shoe(s)
         if skirt:
             y0 = 0.52 if kind == "etek" else 0.20
@@ -448,7 +454,7 @@ class Body:
     def arms(self):
         c = self.c
         kind = c["ust"]
-        short = kind in ("tisort", "isci") or c.get("kisa_kol", False)
+        short = kind in ("tisort", "isci", "forma") or c.get("kisa_kol", False)
         sleeve = "ic" if kind == "isci" else "ust"
         k = lerp(1.0, self.bulk, 0.8) * (0.86 if self.fem else 1.0)
         fat = {"ceket": 1.10, "takim": 1.07, "blazer": 1.05, "kapuson": 1.15, "palto": 1.10, "hirka": 1.06, "kazak": 1.09}.get(kind, 1.0)
@@ -472,6 +478,8 @@ class Body:
             cuff = kind in ("kapuson", "ceket", "kazak", "polis", "gomlek", "hirka")
 
             def col(y, a, x, z, s=s):
+                if y < end + 0.022 and kind == "forma":
+                    return "aksan"
                 if y < end + 0.018 and cuff:
                     return (sleeve, 0.38)
                 if kind == "esofman" and (a < 20 or a > 340 if s > 0 else 160 < a < 200):
@@ -800,6 +808,9 @@ class Body:
         both = lambda pts, *a: (p(pts, *a), p(m(pts), *a))
         if kind == "tisort":
             self.collar(("ust", 0.42), 0.012, 1.10, 1.474)
+        elif kind == "forma":
+            self.collar("aksan", 0.016, 1.10, 1.474)
+            p([(-0.040, 1.474), (0.040, 1.474), (0.0, 1.405)], "aksan", 0.0085)
         elif kind == "gomlek":
             self.collar("ust", 0.026, 1.0, 1.478, 14)
             both([(0.004, 1.488), (0.040, 1.488), (0.050, 1.452), (0.026, 1.440)], ("ust", 0.56), 0.010, 0.006)
@@ -914,6 +925,9 @@ PEOPLE = {
     "kadin-kazak": dict(kadin=True, ust="kazak", sac="kisa", ayakkabi="bot"),
     "erkek-esofman": dict(ust="esofman", alt="esofman", sac="kisa", sapka="sapka", kemer=False),
     "erkek-palto": dict(ust="palto", sac="yana", ayakkabi="klasik"),
+    # Halı Saha: forma, şort, konç (renkleri takım verir; yaya olarak görünmezler)
+    "erkek-forma": dict(ust="forma", alt="sort", sac="kisa", kemer=False),
+    "kadin-forma": dict(kadin=True, ust="forma", alt="sort", sac="at_kuyrugu", kemer=False),
     "erkek-tulum": dict(ust="tulum", sac="kisa", sapka="bere", ayakkabi="bot", kemer=False, sakal="kirli"),
 }
 # Oyuncunun tasarlayabildiği parçalar (parca/ altında ayrı dosyalar; aynı iskelete bağlanır). "_s": şapka altındaki hâli.

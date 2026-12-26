@@ -114,6 +114,7 @@ var taunt: Taunt
 var buddy: Buddy
 var club: FightClub
 var derby: Derby
+var football: Football
 var haul: Haul
 var moto_park: MotoPark
 var sea: Sea
@@ -359,6 +360,9 @@ func _ready() -> void:
 	derby = Derby.new()
 	derby.game = self
 	add_child(derby)
+	football = Football.new()
+	football.game = self
+	add_child(football)
 	haul = Haul.new()
 	haul.game = self
 	haul.city = city
@@ -629,6 +633,11 @@ func _ready() -> void:
 		dbt.set("game", self)
 		dbt.set("shot_mode", args.has("--derbi-shot"))
 		add_child(dbt)
+	if args.has("--futbol-test") or args.has("--futbol-shot"):
+		var fbt: Node = load("res://scripts/football_test.gd").new()
+		fbt.set("game", self)
+		fbt.set("shot_mode", args.has("--futbol-shot"))
+		add_child(fbt)
 	if args.has("--surf-test") or args.has("--surf-shot"):
 		var sft: Node = load("res://scripts/surf_test.gd").new()
 		sft.set("game", self)
@@ -1645,6 +1654,7 @@ func capture_state() -> Dictionary:
 		"firar": prison.get_state(),
 		"kulup": club.get_state(),
 		"derbi": derby.get_state(),
+		"futbol": football.get_state(),
 		"tir": haul.get_state(),
 		"gunluk": daily.get_state(),
 		"foto": photos.get_state(),
@@ -1703,6 +1713,7 @@ func apply_state(d: Dictionary) -> void:
 	taunt.reset()
 	buddy.reset()
 	derby.reset()
+	football.reset()
 	haul.reset()
 	smuggling.reset()
 	street.reset()
@@ -1749,6 +1760,7 @@ func apply_state(d: Dictionary) -> void:
 	bounty.set_state(d.get("odul", {}))
 	club.set_state(d.get("kulup", 0))
 	derby.set_state(d.get("derbi", {}))
+	football.set_state(d.get("futbol", {}))
 	haul.set_state(d.get("tir", {}))
 	heist.set_state(d.get("soygun", {}))
 	prison.set_state(d.get("firar", {}))
@@ -1856,7 +1868,7 @@ func _physics_process(delta: float) -> void:
 			Sfx.play("checkpoint", Vector3.INF, -4.0)
 		if is_instance_valid(player):
 			stats["km"] += absf(player.forward_speed) * delta / 1000.0
-		if _enter_cd <= 0.0 and not street.playing() and not poyraz.busy() and Input.is_action_just_pressed("interact"):
+		if _enter_cd <= 0.0 and not street.playing() and not poyraz.busy() and not football.active and Input.is_action_just_pressed("interact"):
 			_enter_cd = 0.6
 			if derby.active:
 				hud.show_message("Maç bitmeden araçtan inilmez (Backspace: çekil).")
@@ -1876,7 +1888,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	var tips: Array = ["" if poyraz.busy() else _enter_prompt(), surf.prompt, club.prompt, derby.prompt, haul.prompt, prison.prompt, taunt.prompt, buddy.prompt, "" if brawl.busy() or taunt.ready_now() or buddy.offering() else street.prompt, home.prompt, sea.prompt, sea.dive.prompt, poyraz.prompt, air.prompt, monsters.prompt, story.prompt, fire.prompt, heist.prompt, metro.prompt].filter(func(s: String) -> bool: return s != "")
+	var tips: Array = ["" if poyraz.busy() or football.active else _enter_prompt(), surf.prompt, club.prompt, derby.prompt, football.prompt, haul.prompt, prison.prompt, taunt.prompt, buddy.prompt, "" if brawl.busy() or taunt.ready_now() or buddy.offering() else street.prompt, home.prompt, sea.prompt, sea.dive.prompt, poyraz.prompt, air.prompt, monsters.prompt, story.prompt, fire.prompt, heist.prompt, metro.prompt].filter(func(s: String) -> bool: return s != "")
 	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)

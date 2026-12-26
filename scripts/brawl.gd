@@ -30,14 +30,14 @@ var _hint := false
 
 ## Kavga sürüyor: selam verme gibi ipuçları gizlenir.
 func busy() -> bool:
-	return _stance > 0.0 or game.club.active
+	return _stance > 0.0 or game.club.active or game.football.active
 
 
 func can_fight() -> bool:
 	var w := game.walker
 	return game.game_state == "play" and is_instance_valid(w) and w.controls_enabled and not game.arsenal.armed() and not game.fire.has_cannon() \
 		and not w.swimming and not w.skiing and not w.sky and not w.is_down and not w.is_destroyed and not w.in_car_anim() and not game.surf.riding() \
-		and not game.street.playing() and not game.poyraz.busy()
+		and not game.street.playing() and not game.poyraz.busy() and not game.football.active
 
 
 func _physics_process(delta: float) -> void:
@@ -127,6 +127,8 @@ func power(kind: int) -> float:
 
 
 func _strike(w: OnFoot) -> void:
+	if game.football.boot(w):  # halı sahadaki topa vurur
+		return
 	var h := _nearest(w, REACH)
 	if h == null:
 		_strike_world(w)
