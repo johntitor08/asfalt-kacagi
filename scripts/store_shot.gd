@@ -92,6 +92,10 @@ func _run() -> void:
 		await _prison()
 		get_tree().quit()
 		return
+	if OS.get_cmdline_user_args().has("--futbol"):  # yalnızca Firar
+		await _football()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("--tir"):  # yalnızca Ağır Yük
 		await _haul()
 		get_tree().quit()
@@ -997,3 +1001,112 @@ func _prison() -> void:
 			_look(c + Vector3(1.9, 1.5, -2.2), c + Vector3(0, 1.1, 0.3), 58.0)
 		await _wait(0.02)
 		await _save("firar_tirman_%d" % n)
+
+
+## Halı saha: şut anı, kaleci uçuşu, oyun kamerasından top sürme, kupa töreni, sahanın gecesi.
+func _football() -> void:
+	var f := game.football
+	game.weather.set_state("acik", true)
+	if game.in_car():
+		game._exit_car(true)
+	await _wait(0.4)
+	game.daynight.hours = 21.0
+	_stand(FootballSite.MARKER + Vector3.UP * 0.1)  # top yalnız sahanın yakınındayken görünür
+	await _wait(0.5)
+	f.enter_now(3)
+	await _wait(0.1)
+	await _state("oyun", 14.0)
+	var m := f.match_
+	game.hud.visible = false
+	f.force = {"fire": false, "pass": false, "move": false}
+	# şut: bir savunmacı üstüne gelir, bir arkadaşı boşa kaçar
+	for take in 4:
+		await _state("oyun", 14.0)
+		game.hud.visible = false
+		var foes := m.mates(1)
+		var pals := m.mates(0)
+		m.put(foes[0], m.at(0, 5.0, 2.0), m.at(0, 9.0, 0.4))
+		m.put(foes[1], m.at(0, 9.9, 2.9), m.at(0, 11.6, 0.4))
+		m.put(foes[2], m.at(0, 12.0, 5.5), m.at(0, 9.0, 0.4))
+		for q in foes:   # şuta kadar beklerler: topu kesmesinler
+			q.stun = 0.5
+		m.put(m.keeper(1), m.at(0, 18.8, 0.2), m.at(0, 0, 0))
+		var k := 0
+		for q in pals:
+			if not q.user:
+				m.put(q, m.at(0, [11.0, 7.5, 5.0][k], [-6.0, 5.6, -3.0][k]), m.at(0, 19, 0))
+				k += 1
+		m.user.lock = 0.0
+		m.user.stun = 0.0
+		m.put(m.user, m.at(0, 9.4, 0.4), m.at(0, 19, 0))
+		m.ball.place(m.at(0, 9.9, 0.4) + Vector3.UP * FootballBall.R)
+		m.take(m.user)
+		game.camera.yaw = -m.dir(0) * PI * 0.5 + (0.12 if take % 2 == 0 else -0.12)
+		game.walker.auto_input = Vector2(0, -1)
+		if take < 2:
+			_look(m.at(0, 14.6, -3.4) + Vector3.UP * 0.7, m.at(0, 11.7, 0.3) + Vector3.UP * 0.95, 44.0)
+		else:
+			_look(m.at(0, 14.5, -5.0) + Vector3.UP * 1.5, m.at(0, 18.2, 0.4) + Vector3.UP * 0.9, 52.0)
+		f.force["fire"] = true
+		await _wait(0.36)
+		f.force["fire"] = false
+		if take < 2:
+			foes[1].stun = 0.0
+			m.start_slide(foes[1], m.at(0, 11.6, 0.4) - foes[1].pos())
+		for n in 10:
+			await _wait(0.03 if take < 2 else 0.05)
+			game.hud.visible = false
+			await _save("futbol_sut%d_%d" % [take, n])
+		game.walker.auto_input = Vector2.ZERO
+		await _wait(1.0)
+	# top sürme: oyunun kendi kamerası, göstergeler açık
+	await _state("oyun", 14.0)
+	for q in m.men:
+		if not q.user and not q.keeper:
+			var fwd: float = [4.5, 6.5, 9.0, 3.0][q.slot] if q.team == 1 else [6.5, 3.0, 5.5, 0.0][q.slot]
+			m.put(q, m.at(0, fwd, [-2.6, 4.2, 0.8, -6.5][q.slot] if q.team == 1 else [-5.0, 6.0, 2.6, 0.0][q.slot]), m.at(0, 0, 0))
+	m.user.lock = 0.0
+	m.user.stun = 0.0
+	m.put(m.user, m.at(0, 0.0, 0.0), m.at(0, 19, 0))
+	m.ball.place(m.at(0, 0.5, 0.0) + Vector3.UP * FootballBall.R)
+	m.take(m.user)
+	game.camera.yaw = -m.dir(0) * PI * 0.5
+	game.camera.take_view()
+	game.hud.visible = true
+	game.walker.auto_input = Vector2(0, -1)
+	for n in 8:
+		await _wait(0.12)
+		await _save("futbol_oyun_%d" % n)
+	game.walker.auto_input = Vector2.ZERO
+	game.hud.visible = false
+	# kupa
+	await _state("oyun", 14.0)
+	f.pick = 5
+	f.level = 5
+	f.half = 2
+	m.score = [3, 1]
+	m.drop()
+	f.clock = Football.HALF + 6.0
+	await _state("son", 4.0)
+	game.camera.take_view()
+	await _wait(3.4)
+	for n in 3:
+		game.hud.visible = false
+		await _wait(0.6)
+		await _save("futbol_kupa_%d" % n)
+	# saha, gece ve akşamüstü
+	await _wait(6.0)
+	var c := FootballSite.CENTER
+	for n in 2:
+		game.daynight.hours = [20.6, 17.6][n]
+		_look(c + Vector3(27, 13, -34), c + Vector3(-1, 0, -2), 52.0)
+		await _wait(1.0)
+		game.hud.visible = false
+		await _save("futbol_saha_%d" % n)
+
+
+func _state(s: String, t: float) -> void:
+	for i in int(t * 60.0):
+		if game.football.state == s:
+			return
+		await get_tree().physics_frame
