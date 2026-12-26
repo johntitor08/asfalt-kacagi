@@ -88,6 +88,10 @@ func _run() -> void:
 	game.wanted.process_mode = Node.PROCESS_MODE_DISABLED
 	game.hud.visible = false
 	game.daynight.rate = 0.0
+	if OS.get_cmdline_user_args().has("--tir"):  # yalnızca Ağır Yük
+		await _haul()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("--firtina"):  # yalnızca Fırtına Avcısı
 		await _storm()
 		get_tree().quit()
@@ -763,3 +767,85 @@ func _storm() -> void:
 	_look(Storm.START + Vector3(-11, 3.2, -5), Storm.STATION + Vector3(2, 4.5, -4), 66.0)
 	await _wait(0.4)
 	await _save("firtina_istasyon")
+
+
+## Garda i. sıradaki dorseyi tırın arkasına bağlar, katarı xf'e (dorsenin yeri) taşır.
+func _haul_rig(i: int, xf: Transform3D, color: Color) -> Vehicle:
+	var t: Dorse = game.haul.parked["0:%d" % i]
+	var b := t.global_basis
+	var v := await _storm_car("tir", t.global_position - b * (Dorse.FIFTH - Dorse.PIN), -b.z, color)
+	await _wait(0.5)
+	if not game.haul.begin(t):
+		print("ERROR: dorse baglanmadi")
+	await get_tree().physics_frame
+	v.trailer.global_transform = xf
+	v.place(Transform3D(xf.basis, xf * (Dorse.PIN - Dorse.FIFTH) + Vector3.UP * 0.05))
+	await _wait(0.9)
+	return v
+
+
+## Katar yolda gazla giderken çeker; from/at tıra göredir (x sağ, y yukarı, z geri).
+func _haul_run(name: String, v: Vehicle, from: Vector3, at: Vector3, fov: float, first: float, count: int, each := Callable()) -> void:
+	Input.action_press("accelerate", 1.0)
+	var n := 0
+	for i in int(first * 60.0) + count * 24:
+		if each.is_valid():
+			each.call()
+		var o := v.get_global_transform_interpolated().origin
+		_look(o + from, o + at, fov)
+		await get_tree().physics_frame
+		if i >= int(first * 60.0) and (i - int(first * 60.0)) % 24 == 0:
+			await _save("tir_%s_%d" % [name, n])
+			n += 1
+	Input.action_release("accelerate")
+	v.linear_velocity = Vector3.ZERO
+
+
+func _haul() -> void:
+	var h := game.haul
+	var red := Color(0.78, 0.09, 0.07)
+	var road := func(z: float) -> Transform3D: return Transform3D(Basis.IDENTITY, Vector3(8.0 * City.BLOCK + 3.5, Dorse.GROUND, z))
+	game.story.process_mode = Node.PROCESS_MODE_DISABLED
+	h.done.assign([1, 1, 1, 1, 1])
+	h._layer.visible = false
+	for i in 5:
+		h.put(0, i, i, 1 + i % 3)
+	# tır garı: çekici ve beş dorse
+	game.daynight.hours = 10.0
+	await _storm_car("tir", HaulYard.spot(0, Vector3(3, 1.1, 25)), Vector3(0.75, 0, -1).normalized(), red)
+	await _wait(1.2)
+	for k: Array in [["gar_0", Vector3(13.5, 2.6, 17), Vector3(-12, 2.0, 38), 60.0], ["gar_1", Vector3(9, 4.6, 12), Vector3(-10, 0.6, 40), 58.0], ["gar_2", Vector3(-37, 2.4, 25), Vector3(-10, 2.4, 40), 58.0]]:
+		_look(HaulYard.spot(0, k[1]), HaulYard.spot(0, k[2]), k[3])
+		await _wait(0.3)
+		await _save("tir_" + str(k[0]))
+	# yolda: akaryakıt tankeri, öğleden sonra
+	game.daynight.hours = 16.6
+	var v := await _haul_rig(3, road.call(800.0), red)
+	await _haul_run("yol", v, Vector3(-7.0, 1.4, -8.5), Vector3(0.6, 1.8, 5.0), 56.0, 5.0, 4)
+	h.fail("")
+	# değerli yük: yol kesenler, akşam
+	game.daynight.hours = 18.1
+	v = await _haul_rig(4, road.call(800.0), red)
+	var foes: Array[Vehicle] = []
+	for k: Array in [["pickup", Vector3(-4.2, 0, 13.0)], ["sedan", Vector3(4.4, 0, 19.0)]]:
+		var c := _car(k[0], v.global_position + (k[1] as Vector3), Color(0.09, 0.08, 0.08))
+		c.rotation.y = 0.0
+		c.reset_physics_interpolation()
+		foes.append(c)
+	var chase := func() -> void:
+		for i in 2:
+			var want: Vector3 = v.global_position + [Vector3(-4.6, 0, 3.0), Vector3(3.6, 0, 17.0)][i]
+			var d := want - foes[i].global_position
+			foes[i].linear_velocity = Vector3(clampf(d.x, -3, 3), foes[i].linear_velocity.y, v.linear_velocity.z + clampf(d.z * 1.2, -7, 7))
+			foes[i].angular_velocity = Vector3.ZERO
+	await _haul_run("kasa", v, Vector3(-7.6, 2.2, -11.0), Vector3(-0.6, 1.4, 5.0), 60.0, 5.0, 4, chase)
+	h.fail("")
+	# perona geri yanaşma: soğuk zincir, Liman Antreposu
+	game.daynight.hours = 11.0
+	v = await _haul_rig(1, HaulYard.xf(2) * Transform3D(Basis(Vector3.UP, 0.2), Vector3(HaulYard.DOCK_X - 1.6, Dorse.GROUND, 30)), red)
+	h.dest = 2
+	await _wait(0.5)
+	for k: Array in [["peron_0", Vector3(-7, 3.4, 16), Vector3(9, 1.8, 36), 60.0], ["peron_1", Vector3(23, 5.0, 14), Vector3(7, 1.6, 36), 58.0], ["peron_2", Vector3(-9, 7.5, 22), Vector3(11, 0.5, 36), 58.0]]:
+		_look(HaulYard.spot(2, k[1]), HaulYard.spot(2, k[2]), k[3])
+		await _wait(0.3)
+		await _save("tir_" + str(k[0]))
