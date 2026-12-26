@@ -88,6 +88,10 @@ func _run() -> void:
 	game.wanted.process_mode = Node.PROCESS_MODE_DISABLED
 	game.hud.visible = false
 	game.daynight.rate = 0.0
+	if OS.get_cmdline_user_args().has("--firtina"):  # yalnızca Fırtına Avcısı
+		await _storm()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("--magara"):  # yalnızca mağaralar ve yol arkadaşı
 		await _caves()
 		await _buddy_ride()
@@ -656,3 +660,106 @@ func _buddy_ride() -> void:
 		await get_tree().physics_frame
 		if i >= 60 and i % 12 == 0:
 			await _save("magara_motor_%d" % (i / 12))
+
+
+# ---------------------------------------------------------------- Fırtına Avcısı
+
+## Oyuncuyu p'de, dir'e bakan bir araca bindirir.
+func _storm_car(type: String, p: Vector3, dir: Vector3, color: Color) -> Vehicle:
+	if is_instance_valid(game.walker):
+		game.walker.queue_free()
+		game.walker = null
+	var old := game.player if is_instance_valid(game.player) else null
+	if old != null:
+		old.collision_layer = 0
+		old.collision_mask = 0
+	game._spawn_player_car(Transform3D(Basis.looking_at(dir, Vector3.UP), p), color, 100.0, false, null, type)
+	if old != null:
+		old.queue_free()
+	await _wait(0.5)
+	game.hud.visible = false
+	return game.player
+
+
+func _funnel(where: String, level: int, at: Vector3) -> Tornado:
+	var t := game.poyraz.storm.funnel
+	t.start(where, level, 90.0)
+	t.pinned = at
+	t.strength = 1.0
+	return t
+
+
+## Aracı v hızıyla sürerken çeker; from/at araca göredir (x sağ, y yukarı, z geri).
+func _storm_run(name: String, c: Vehicle, v: float, from: Vector3, at: Vector3, fov: float, first: float, count: int) -> void:
+	var n := 0
+	for i in int(first * 60.0) + count * 12:
+		var f := -c.global_basis.z
+		c.linear_velocity = Vector3(f.x * v, c.linear_velocity.y, f.z * v)
+		var b := Transform3D(Basis.looking_at(Vector3(f.x, 0, f.z)), c.get_global_transform_interpolated().origin)
+		_look(b * from, b * at, fov)
+		await get_tree().physics_frame
+		if i >= int(first * 60.0) and (i - int(first * 60.0)) % 12 == 0:
+			await _save("firtina_%s_%d" % [name, n])
+			n += 1
+
+
+func _storm() -> void:
+	var s := game.poyraz.storm
+	s.wild = false
+	s._layer.visible = false
+	var z := Tornado.ROAD_Z
+	var red := Color(0.78, 0.09, 0.07)
+	game.daynight.hours = 12.5
+	game.weather.set_state("saganak", true)
+	# kaçış: hortum arkada, ölçüm takımlı araba kameraya doğru gelir
+	var c := await _storm_car("pickup", Vector3(2860, 0.8, z + 3.4), Vector3.LEFT, red)
+	s._equip(c)
+	_funnel("yol", 4, Vector3(2925, 0, z - 9))
+	await _wait(1.0)
+	await _storm_run("kacis", c, 24.0, Vector3(-3.6, 1.1, -8.5), Vector3(1.2, 3.6, 4.0), 66.0, 0.5, 5)
+	# kovalama: arkadan, hortuma doğru
+	c = await _storm_car("pickup", Vector3(2780, 0.8, z + 3.4), Vector3.RIGHT, red)
+	s._equip(c)
+	_funnel("yol", 5, Vector3(2905, 0, z - 4))
+	await _wait(1.0)
+	await _storm_run("kovala", c, 20.0, Vector3(3.2, 2.0, 8.5), Vector3(-1.0, 6.5, -10.0), 70.0, 0.4, 5)
+	s._strip()
+	# uçan araçlar
+	c = await _storm_car("sedan", Vector3(2897, 0.8, z + 3.4), Vector3.RIGHT, red)
+	_car("pickup", Vector3(2901, 0, z - 6.0), Color(0.16, 0.32, 0.6))
+	_car("taxi", Vector3(2899, 0, z + 6.0), Color(0.95, 0.72, 0.1))
+	_funnel("yol", 4, Vector3(2905, 0, z))
+	for i in 16:
+		for k in 12:
+			var p := c.get_global_transform_interpolated().origin
+			_look(Vector3(2872, 3.4, z + 5.0), Vector3(2904, 2, z).lerp(p, 0.4) + Vector3.UP * 5.0, 58.0)
+			await get_tree().physics_frame
+		await _save("firtina_ucus_%d" % i)
+	# su hortumu ve sürat teknesi
+	game.daynight.hours = 13.0
+	c = await _storm_car("motorboat", Vector3(1905, 0.3, 480), Vector3(-1, 0, 0.25).normalized(), red)
+	_funnel("deniz", 4, Vector3(1968, 0, 455))
+	await _wait(1.0)
+	await _storm_run("deniz", c, 17.0, Vector3(-4.2, 1.5, -9.5), Vector3(1.6, 4.2, 4.0), 66.0, 0.6, 5)
+	# gece, şimşek
+	game.daynight.hours = 21.8
+	c = await _storm_car("sport", Vector3(2850, 0.8, z + 3.4), Vector3.RIGHT, red)
+	_funnel("yol", 5, Vector3(2935, 0, z - 5))
+	await _wait(1.0)
+	c.freeze = true
+	for i in 3:
+		game.weather._flash_t = 0.42
+		_look(Vector3(2838 - i * 5, 2.2, z + 7.5), Vector3(2905, 21, z - 1), 66.0)
+		await get_tree().physics_frame
+		await get_tree().process_frame
+		await _save("firtina_gece_%d" % i)
+		await _wait(0.8)
+	# istasyon
+	game.daynight.hours = 12.0
+	c = await _storm_car("pickup", Storm.START + Vector3.UP * 0.8, Vector3.RIGHT, red)
+	s._equip(c)
+	_funnel("yol", 3, Vector3(2800, 0, z - 20))
+	await _wait(1.0)
+	_look(Storm.START + Vector3(-11, 3.2, -5), Storm.STATION + Vector3(2, 4.5, -4), 66.0)
+	await _wait(0.4)
+	await _save("firtina_istasyon")
