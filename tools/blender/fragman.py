@@ -20,7 +20,7 @@ TAIL = 2.0
 # [sahne, süre, sahne sesinin düzeyi] (müziğin altında kalır; kovalamaca ve rampa öne çıkar)
 ORDER = [(1, BAR * 2, 0.25), (32, BAR * 2, 0.5), (2, BAR * 2, 0.7), (21, BAR * 2, 0.6), (5, BAR * 2, 0.7),
          (6, CBAR * 2, 0.75), (7, CBAR * 2, 0.75), (14, CBAR * 2, 0.8), (18, CBAR * 2, 0.7), (8, CBAR * 2, 0.9), (33, CBAR * 2, 1.0), (37, CBAR * 2, 1.0), (38, CBAR * 2, 1.0),
-         (34, CBAR * 2, 0.7), (9, CBAR * 2, 1.0),
+         (34, CBAR * 2, 0.7), (47, CBAR * 2, 0.9), (48, CBAR * 2, 1.0), (9, CBAR * 2, 1.0),
          (10, BAR * 2, 0.9), (11, BAR, 0.8), (25, BAR * 2, 0.8), (26, BAR * 2, 0.4), (15, BAR, 0.6), (17, BAR, 0.6), (35, BAR, 0.8), (36, BAR * 2, 0.7), (41, BAR * 2, 0.8), (43, BAR * 2, 0.8), (39, BAR * 2, 0.8),
          (40, CBAR * 2, 1.0), (45, CBAR * 2, 0.9), (46, CBAR * 2, 1.0), (42, CBAR * 2, 0.9), (44, CBAR * 2, 0.9), (22, CBAR * 3, 0.9), (24, CBAR * 2, 0.8), (23, CBAR * 3, 1.0), (29, CBAR * 2, 0.8), (30, CBAR * 2, 0.8), (31, CBAR * 2, 0.9),
          (27, BAR * 2, 0.6), (13, BAR * 2 + TAIL, 0.15)]
@@ -76,8 +76,8 @@ for i, (n, dur, vol) in enumerate(ORDER):
     t += dur
 end = frame(t)
 
-# müzik: [parça, ölçü, kaçıncı ölçüden, kaç ölçü]; köpekbalığı, hortum, çığ, yarasalar, canavarlar ve soygun bölümlerinde kovalamaca müziği geri gelir
-M = [("synthwave", BAR, 0, 10, 0.85), ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 4, 0.95), ("synthwave", BAR, 2, 14, 0.9),
+# müzik: [parça, ölçü, kaçıncı ölçüden, kaç ölçü]; tır, köpekbalığı, hortum, çığ, yarasalar, canavarlar ve soygun bölümlerinde kovalamaca müziği geri gelir
+M = [("synthwave", BAR, 0, 10, 0.85), ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 8, 0.95), ("synthwave", BAR, 2, 14, 0.9),
      ("synthwave", BAR, 0, 4, 0.9), ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 8, 0.95), ("chase", CBAR, 0, 8, 0.95), ("synthwave", BAR, 12, 4, 0.9)]
 parts, t3 = [], 0.0
 for name, bar, skip, n, vol in M:
