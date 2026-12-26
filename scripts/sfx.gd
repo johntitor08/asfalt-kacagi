@@ -385,6 +385,7 @@ func _build() -> void:
 	_dive_sounds(r)
 	_ski_sounds(r)
 	_storm_sounds()
+	_haul_sounds()
 
 
 ## Helikopter döngüsü (4 sn): pervane vuruşları, türbin vınlaması ve hava uğultusu.
@@ -591,6 +592,28 @@ func _storm_sounds() -> void:
 		s[i] = (sin(TAU * p) + 0.4 * sin(TAU * p * 2.0) + 0.22 * sin(TAU * p * 3.0)) * u
 	Synth.lowpass(s, 2200.0)
 	_add("storm_siren", _slap(s, [[0.28, 0.3], [0.61, 0.16]]), 0.6)
+
+
+## Tır: dorse kilidi, havalı fren ve geri vites uyarısı.
+func _haul_sounds() -> void:
+	var r := RandomNumberGenerator.new()  # ayrı üreteç: öteki sesler değişmesin
+	r.seed = 3410
+	var lock := Synth.make(1.1)
+	Synth.mix(lock, _metal(0.5, [96.0, 171.0, 262.0], 11.0, 0.7), 0, 1.0, false)
+	Synth.mix(lock, Synth.sine(58.0, 0.35, 12.0, -0.4), 0, 1.0, false)
+	Synth.mix(lock, _metal(0.4, [310.0, 545.0, 880.0], 15.0, 0.5), int(0.3 * Synth.SR), 0.7, false)
+	_add("tir_bagla", _slap(lock, [[0.07, 0.25], [0.15, 0.12]]), 0.85)
+	var air := Synth.noise(r, 1.1, 0.25, 3.4)
+	Synth.highpass(air, 1100.0)
+	Synth.lowpass(air, 7200.0)
+	for i in mini(air.size(), 400):
+		air[i] *= i / 400.0
+	Synth.mix(air, Synth.sine(92.0, 0.12, 26.0, -0.3), 0, 0.5, false)
+	_add("tir_hava", air, 0.55)
+	var beep := Synth.square(1180.0, 0.4, 3200.0, 0.0)
+	for i in beep.size():
+		beep[i] *= minf(1.0, minf(i, beep.size() - 1 - i) / 220.0)
+	_add("tir_geri", beep, 0.45)
 
 
 ## Deniz: suya düşme, kulaç, makara ve balığın vurması.

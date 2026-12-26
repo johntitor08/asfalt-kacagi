@@ -115,6 +115,8 @@ func _process(delta: float) -> void:
 	elif target is Vehicle:
 		var car := target as Vehicle
 		var rest := CAR_PITCH if car.air == null else AIR_PITCH
+		if car.trailer:  # dorsenin üstünden; geri giderken daha yukarıdan
+			rest = -0.62 if car.forward_speed < -0.3 else -0.38
 		var fwd := -t.basis.z
 		var desired := atan2(-fwd.x, -fwd.z)
 		if Input.is_action_pressed("look_back"):
@@ -130,6 +132,8 @@ func _process(delta: float) -> void:
 			size_k *= 1.12
 		elif car.air:  # kuyruğu uzun
 			size_k = 1.85 if car.type == "heli" else 2.0
+		elif car.trailer:
+			size_k = 2.6
 		global_position = t.origin + Vector3.UP * (1.4 + maxf(cs.y - 1.1, 0.0) * 0.8)
 		var k := clampf(car.linear_velocity.length() / 45.0, 0.0, 1.0)
 		_cam.fov = lerpf(_cam.fov, lerpf(68.0, 86.0, k), 1.0 - exp(-delta * 3.0))

@@ -51,6 +51,8 @@ const LIST := [
 	["magara", "Mağaracı", "Üç mağaranın da dibindeki sandığı aç", "magara_sandik", 3],
 	["firtina", "Fırtına avcısı", "Bir hortum avında altın madalya al", "firtina_altin", 1],
 	["hortum", "Göğün ortasında", "Hortumla havalan ve sağ in", "hortum_ucus", 1],
+	["tir", "Uzun yol", "Tırla 10 yük teslim et", "tir_teslim", 10],
+	["tir_usta", "Usta tırcı", "Beş yük türünün hepsini üç yıldızla teslim et", "tir_yildiz", 15],
 	["kafadar", "Yol arkadaşı", "Arabana aldığın 5 kişiyi memnun et", "kafadar", 5],
 	["sorf", "Araba sörfçüsü", "Giden bir arabanın üstünde tek seferde 500 m git", "araba_sorf_rekor", 500],
 ]

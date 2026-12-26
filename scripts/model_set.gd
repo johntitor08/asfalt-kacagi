@@ -18,7 +18,7 @@ const CHAR_DIR := "res://assets/kenney/characters/"
 const BLENDER_CHAR_DIR := "res://assets/models/insanlar/"
 const CAR_FILES := {
 	"sedan": "sedan", "hatch": "hatchback-sports", "sport": "sedan-sports", "taxi": "taxi",
-	"pickup": "truck", "van": "van", "truck": "delivery", "itfaiye": "itfaiye",
+	"pickup": "truck", "van": "van", "truck": "delivery", "itfaiye": "itfaiye", "tir": "tir",
 }
 const POLICE_CAR := "police"
 ## Kaldırım yayaları (polis ve oyuncunun modeli bu listede yok).

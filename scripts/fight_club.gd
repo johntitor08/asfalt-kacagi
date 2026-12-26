@@ -194,7 +194,7 @@ func _why_not() -> String:
 	if game.wanted.stars > 0:
 		return "Aranırken dövüşemezsin. Önce polisi atlat."
 	if game.story.active or game.missions.active or game.race.active or game.vigilante.active or game.fire.active or game.bounty.active \
-			or game.smuggling.active or game.snatch.active or game.heist.active or game.metro.busy() or game.taxi.carrying:
+			or game.smuggling.active or game.snatch.active or game.heist.active or game.haul.active or game.metro.busy() or game.taxi.carrying:
 		return "Önce elindeki işi bitir."
 	return ""
 
