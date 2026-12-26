@@ -88,6 +88,10 @@ func _run() -> void:
 	game.wanted.process_mode = Node.PROCESS_MODE_DISABLED
 	game.hud.visible = false
 	game.daynight.rate = 0.0
+	if OS.get_cmdline_user_args().has("--firar"):  # yalnızca Firar
+		await _prison()
+		get_tree().quit()
+		return
 	if OS.get_cmdline_user_args().has("--tir"):  # yalnızca Ağır Yük
 		await _haul()
 		get_tree().quit()
@@ -849,3 +853,147 @@ func _haul() -> void:
 		_look(HaulYard.spot(2, k[1]), HaulYard.spot(2, k[2]), k[3])
 		await _wait(0.3)
 		await _save("tir_" + str(k[0]))
+
+
+# ---------------------------------------------------------------- Firar
+
+func _jail(hour: float) -> void:
+	var pr := game.prison
+	Input.action_release("talk")
+	game.daynight.hours = hour
+	if pr.state != "bos":
+		pr._end("test")
+		pr._stash = {}
+	game.game_state = "play"
+	pr.arrest(3)
+	await _wait(0.3)
+	pr.picked = true
+	game.hud.visible = false
+
+
+func _inmate(p: Vector3, yaw: float) -> OnFoot:
+	var w := game.walker
+	w.global_position = p + Vector3.UP * 0.08
+	w.velocity = Vector3.ZERO
+	w.reset_physics_interpolation()
+	game.camera.yaw = yaw
+	w._visual.rotation.y = yaw
+	return w
+
+
+func _cell(x: int, y: int, h := 0.0) -> Vector3:
+	return PrisonSite.spot(Vector2i(x, y)) + Vector3.UP * h
+
+
+func _freeze_guards() -> void:
+	for g in game.prison.guards:
+		g.set_physics_process(false)
+		g.sees_target = false
+
+
+func _prison() -> void:
+	var pr := game.prison
+	var o := PrisonSite.CENTER
+	game.weather.set_state("acik", true)
+	if game.in_car():
+		game._exit_car(true)
+	await _wait(0.4)
+	# ada: gündüz ve gece kuşbakışı
+	await _jail(16.8)
+	for i in Sea.MOORINGS.size():
+		if Sea.MOORINGS[i][1] in PrisonSite.BERTHS:
+			game.sea.spawn(i)
+	await _wait(1.0)
+	_look(o + Vector3(-62, 27, 52), o + Vector3(-2, 0, 3), 50.0)
+	await _wait(0.3)
+	await _save("firar_ada_0")
+	_look(o + Vector3(70, 20, 34), o + Vector3(4, 1, -2), 50.0)
+	await _wait(0.2)
+	await _save("firar_ada_1")
+	# Fitil'in kavgası: gardiyanlar başına toplanır, oyuncu sıvışır
+	await _jail(12.0)
+	var f: PrisonInmate = null
+	for i in pr.inmates:
+		if i.title == "Fitil":
+			f = i
+	var fp := f.global_position
+	_inmate(fp + Vector3(3.0, 0, 1.8), -PI * 0.5)
+	pr.distract(f)
+	for n in 6:
+		await _wait(1.1)
+		_look(fp + Vector3(5.6, 1.7, 3.0), fp + Vector3(0.4, 1.05, 0.2), 55.0)
+		await _wait(0.1)
+		await _save("firar_kavga_%d" % n)
+	# tünel: afişin arkasını kaşıkla kazar
+	await _jail(12.0)
+	_freeze_guards()
+	pr.dig = 0.35
+	pr.items.kasik = true
+	_inmate(pr.site.center(PrisonSite.POSTER), -PI * 0.5)
+	Input.action_press("talk")
+	await _wait(1.2)
+	game.hud.visible = false
+	_look(_cell(29, 4, 1.7) + Vector3(0, 0, -0.6), _cell(32, 5, 0.95), 58.0)
+	await _wait(0.2)
+	await _save("firar_kaz")
+	Input.action_release("talk")
+	# tel çit: dışarıdan keserken, sonra açıklıktan koşarken
+	await _jail(15.5)
+	_freeze_guards()
+	pr.items.makas = true
+	_inmate(pr.site.center(PrisonSite.FENCE), -PI * 0.5)
+	Input.action_press("talk")
+	for i in 40:
+		if pr.site.fence_cut:
+			break
+		await _wait(0.25)
+	Input.action_release("talk")
+	var w := game.walker
+	w.auto_input = Vector2(0, -1)
+	for n in 8:
+		await _wait(0.35)
+		var p := w.global_position
+		_look(p + Vector3(5.2, 1.5, 3.0), p + Vector3(-1.5, 1.3, -0.4), 60.0)
+		await _wait(0.05)
+		await _save("firar_cikis_%d" % n)
+	w.auto_input = Vector2.ZERO
+	# kovalamaca: gardiyanlar bahçede peşinde
+	await _jail(16.5)
+	w = _inmate(_cell(13, 20), -PI * 0.5)
+	pr.start_chase("")
+	for g in 3:
+		pr.guards[g].global_position = _cell(11, 19 + g, 0.1)
+		pr.guards[g].reset_physics_interpolation()
+	w.auto_input = Vector2(0, -1)
+	Input.action_press("sprint")
+	for n in 8:
+		for k in 15:
+			var p := w.get_global_transform_interpolated().origin
+			_look(p + Vector3(3.9, 1.35, 1.7), p + Vector3(-2.0, 1.15, 0.0), 58.0)
+			await get_tree().physics_frame
+		await _save("firar_kovala_%d" % n)
+	Input.action_release("sprint")
+	w.auto_input = Vector2.ZERO
+	# gece: ada, sonra iple surdan aşma
+	await _jail(22.8)
+	_freeze_guards()
+	pr.items.ip = true
+	await _wait(1.0)
+	_look(o + Vector3(-46, 24, 50), o + Vector3(0, 0, 6), 52.0)
+	await _wait(0.2)
+	await _save("firar_gece")
+	_inmate(_cell(20, 24), PI)
+	await _wait(0.2)
+	Input.action_press("talk")
+	await _wait(0.05)
+	Input.action_release("talk")
+	for n in 16:
+		await _wait(0.2)
+		game.hud.visible = false
+		var c := game.walker.global_position
+		if n % 2 == 0:
+			_look(c + Vector3(-2.5, 0.4, -1.6), c + Vector3(0, 1.1, 0.3), 58.0)
+		else:
+			_look(c + Vector3(1.9, 1.5, -2.2), c + Vector3(0, 1.1, 0.3), 58.0)
+		await _wait(0.02)
+		await _save("firar_tirman_%d" % n)
