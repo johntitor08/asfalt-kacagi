@@ -41,7 +41,7 @@ void vertex() {
 	NORMAL = normalize(vec3(d.x, -0.25 * y, d.y));
 	disari = (MODELVIEW_MATRIX * vec4(NORMAL, 0.0)).xyz;
 	float uzak = distance(CAMERA_POSITION_WORLD.xz, MODEL_MATRIX[3].xz);
-	icinde = 1.0 - smoothstep(cekirdek * 0.8, cekirdek * 1.5, uzak);
+	icinde = 1.0 - smoothstep(cekirdek * 1.5, cekirdek * 2.4, uzak);  // ön duvar yakında saydam: arka duvar ondan önce belirir
 }
 
 void fragment() {
