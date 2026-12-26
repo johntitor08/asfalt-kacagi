@@ -355,7 +355,7 @@ func in_sight() -> bool:
 # ---------------------------------------------------------------- kendiliğinden çıkan hortum
 
 func _scripted() -> bool:
-	return game.story.active or game.heist.active or game.derby.active or game.missions.active or game.race.active or game.air.job() != null or game.metro.busy()
+	return game.haul.active or game.story.active or game.heist.active or game.derby.active or game.missions.active or game.race.active or game.air.job() != null or game.metro.busy()
 
 
 func _wild(delta: float) -> void:

@@ -120,7 +120,7 @@ func target() -> Vector3:
 
 ## Yeni bir deniz işine başlanamıyorsa nedeni.
 func busy() -> String:
-	if game.missions.active or game.race.active or game.vigilante.active or game.bounty.active or game.snatch.active or game.smuggling.active or game.taxi.carrying or game.story.active or (game.fire and game.fire.active) or (game.heist and game.heist.active) or (game.derby and game.derby.active) or (game.poyraz and game.poyraz.storm.active) or (game.metro and game.metro.busy()) or job() != null or game.air.job() != null:
+	if game.missions.active or game.race.active or game.vigilante.active or game.bounty.active or game.snatch.active or game.smuggling.active or game.taxi.carrying or game.story.active or (game.fire and game.fire.active) or (game.heist and game.heist.active) or (game.derby and game.derby.active) or (game.haul and game.haul.active) or (game.poyraz and game.poyraz.storm.active) or (game.metro and game.metro.busy()) or job() != null or game.air.job() != null:
 		return "Önce elindeki işi bitir."
 	if game.wanted.stars > 0:
 		return "Polis peşindeyken olmaz."
