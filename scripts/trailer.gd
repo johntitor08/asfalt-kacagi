@@ -19,9 +19,9 @@ const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
 ## 32: karakter tasarımı, 33: dövüş kulübü, 34: araca tutunma;
 ## 35: deniz uçağı kalkışı, 36: posta uçuşu; 37-38: Hurda Arenası: yandan vuruş, Buldozer;
 ## 39-40: Derin Mavi: batığa dalış, köpekbalığı; 41-42: kayak: rampadan atlayış, çığ;
-## 43-44: mağaralar: arabayla Buz Mağarası, yarasalar).
+## 43-44: mağaralar: arabayla Buz Mağarası, yarasalar; 45-46: Fırtına Avcısı: hortumu kovalama, savrulma).
 const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2,
-	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2]
+	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2]
 
 var game: Game
 var shot := 1
@@ -1919,3 +1919,90 @@ func _shot_44() -> void:
 		var side := (back - front).cross(Vector3.UP).normalized()
 		_look(front + side * lerpf(0.9, -0.5, u) + Vector3.UP * lerpf(1.0, 0.7, u), back + Vector3.UP * 2.7, lerpf(70.0, 78.0, u))
 	_title("YARASALARI UYANDIRDIN", 0.15)
+
+
+# ---------------------------------------------------------------- Fırtına Avcısı
+
+## Sağanakta Poyraz Yolu'nda, at noktasında duran tam güçte bir hortum.
+func _twister(level: int, at: Vector3) -> Storm:
+	_time(12.5)
+	game.weather.set_state("saganak", true, 99.0)
+	var s := game.poyraz.storm
+	s.wild = false
+	s._layer.visible = false
+	s.funnel.start("yol", level, 90.0)
+	s.funnel.pinned = at
+	s.funnel.strength = 1.0
+	return s
+
+
+## Hortumun rüzgârına bırakılan boş araç (yolunu fizik belirler).
+func _loose(vtype: String, color: Color, p: Vector3, dir := Vector3.RIGHT) -> Vehicle:
+	var v := Vehicle.new()
+	v.configure(vtype)
+	v.body_color = color
+	v.transform = Transform3D(Basis.looking_at(dir, Vector3.UP), p + Vector3.UP * 0.8)
+	game.add_child(v)
+	v.reset_physics_interpolation()
+	return v
+
+
+## Ölçüm takımlı kamyonet hortuma doğru sürer; karşıdan gelenler kaçar.
+func _shot_45() -> void:
+	var z := Tornado.ROAD_Z
+	var car := _stage(Vector3(2800, 0, z + 3.4), "pickup")
+	await _wait(1.5)
+	_no_traffic()
+	var s := _twister(5, Vector3(2925, 0, z - 5.0))
+	s._equip(car)
+	_script(car)
+	_clear(Vector3(2740, 0, z), Vector3(2960, 0, z), 14.0)
+	var away: Array[Vehicle] = [_car("taxi", Color(0.95, 0.72, 0.1)), _car("hatch", Color(0.2, 0.42, 0.7))]
+	var fn := func(t: float) -> Vector3: return Vector3(2790.0 + 21.0 * t, 0, z + 3.4 + 0.5 * sin(t * 1.6))
+	_tick = func(t: float) -> void:
+		_drive(car, fn, t)
+		for i in 2:
+			_drive(away[i], func(q: float) -> Vector3: return Vector3(2856.0 + 26.0 * i - 27.0 * q, 0, z - 3.6 + 0.7 * sin(q * 2.0 + i)), t)
+		var u := _ease(t / 3.2)
+		var o: Vector3 = fn.call(t)
+		_look(o + Vector3(lerpf(-3.0, -9.0, u), lerpf(1.1, 2.3, u), lerpf(4.4, 2.6, u)), o + Vector3(lerpf(4.0, 14.0, u), lerpf(1.4, 7.5, u), lerpf(-1.0, -2.0, u)), lerpf(60.0, 72.0, u))
+	await _lead_in(0.6)
+	_title("HORTUMU KOVALA", 0.2)
+
+
+## Merkeze giren araba havalanıp savrulur (oyunun kendi rüzgârı); kamera dış yanından onunla döner, ağır çekim.
+func _shot_46() -> void:
+	var z := Tornado.ROAD_Z
+	var car := _stage(Vector3(2860, 0, z + 3.4), "sport")
+	await _wait(1.5)
+	_no_traffic()
+	_clear(Vector3(2800, 0, z), Vector3(2960, 0, z), 14.0)
+	var eye := Vector3(2905, 0, z)
+	_twister(4, eye)
+	car.freeze = true
+	await _wait(1.0)
+	car.freeze = false
+	car.place(Transform3D(Basis.looking_at(Vector3.RIGHT, Vector3.UP), Vector3(2873, 0.7, z + 3.4)))
+	_loose("taxi", Color(0.95, 0.72, 0.1), Vector3(2897, 0, z + 6.0))
+	_loose("pickup", Color(0.16, 0.32, 0.6), Vector3(2901, 0, z - 6.0))
+	var up := [-1.0]
+	var out := [Vector3(-1, 0, 0.1).normalized()]
+	var mid := [car.global_position]
+	_tick = func(t: float) -> void:
+		var p := car.global_position
+		if p.x < 2891.0 and up[0] < 0.0:
+			car.linear_velocity = Vector3(27.0, car.linear_velocity.y, 0.0)
+		if p.y > 2.5 and up[0] < 0.0:
+			up[0] = t
+			print("[fragman] havada %.2f" % t)
+		var a: float = t - up[0] if up[0] >= 0.0 else -1.0
+		Engine.time_scale = lerpf(1.0, 0.55, smoothstep(0.0, 0.25, a))
+		var d := (p - eye) * Vector3(1, 0, 1)
+		if d.length() > 1.0:
+			out[0] = (out[0] as Vector3).slerp(d.normalized(), 0.12).normalized()
+		mid[0] = (mid[0] as Vector3).lerp(p, 0.35)
+		var u := smoothstep(0.0, 0.8, a)
+		var c: Vector3 = mid[0] + out[0] * lerpf(7.5, 9.5, u) + Vector3.UP * lerpf(1.4, -0.6, u)
+		c.y = maxf(c.y, 1.3)
+		_look(c, (mid[0] as Vector3) - out[0] * 6.0 + Vector3.UP * lerpf(1.8, 1.4, u), lerpf(64.0, 72.0, u))
+	_title("GÖĞE SAVRUL", 0.9)
