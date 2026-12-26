@@ -24,6 +24,8 @@ const MOORINGS := [
 	["motorboat", Vector3(1800.0 - 62.0 - 10.0 - City.SEA_X, 0, 110.0 + 3.2 - Marina.Z), Vector3(-1, 0, 0), Color(0.15, 0.15, 0.17)],
 	["motorboat", Vector3(1480.0 - 32.0 - 10.0 - City.SEA_X, 0, 1080.0 + 3.2 - Marina.Z), Vector3(-1, 0, 0), Color(0.15, 0.4, 0.75)],
 	["motorboat", Vector3(1830.0 - 52.0 - 10.0 - City.SEA_X, 0, 1010.0 + 3.2 - Marina.Z), Vector3(-1, 0, 0), Color(0.5, 0.25, 0.6)],
+	["motorboat", PrisonSite.BERTHS[0], Vector3(-1, 0, 0), Color(0.2, 0.3, 0.5)],
+	["motorboat", PrisonSite.BERTHS[1], Vector3(1, 0, 0), Color(0.45, 0.4, 0.3)],
 	["motorboat", Vector3(DiveSite.BOAT.x - City.SEA_X, 0, DiveSite.BOAT.z - Marina.Z), Vector3(-1, 0, 0), Color(0.95, 0.78, 0.12)],
 ]
 const NEAR := 300.0
@@ -120,7 +122,7 @@ func target() -> Vector3:
 
 ## Yeni bir deniz işine başlanamıyorsa nedeni.
 func busy() -> String:
-	if game.missions.active or game.race.active or game.vigilante.active or game.bounty.active or game.snatch.active or game.smuggling.active or game.taxi.carrying or game.story.active or (game.fire and game.fire.active) or (game.heist and game.heist.active) or (game.derby and game.derby.active) or (game.haul and game.haul.active) or (game.poyraz and game.poyraz.storm.active) or (game.metro and game.metro.busy()) or job() != null or game.air.job() != null:
+	if game.missions.active or game.race.active or game.vigilante.active or game.bounty.active or game.snatch.active or game.smuggling.active or game.taxi.carrying or game.story.active or (game.fire and game.fire.active) or (game.heist and game.heist.active) or (game.derby and game.derby.active) or (game.haul and game.haul.active) or (game.prison and game.prison.active) or (game.poyraz and game.poyraz.storm.active) or (game.metro and game.metro.busy()) or job() != null or game.air.job() != null:
 		return "Önce elindeki işi bitir."
 	if game.wanted.stars > 0:
 		return "Polis peşindeyken olmaz."

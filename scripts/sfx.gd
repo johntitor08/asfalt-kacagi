@@ -386,6 +386,7 @@ func _build() -> void:
 	_ski_sounds(r)
 	_storm_sounds()
 	_haul_sounds()
+	_prison_sounds()
 
 
 ## Helikopter döngüsü (4 sn): pervane vuruşları, türbin vınlaması ve hava uğultusu.
@@ -614,6 +615,55 @@ func _haul_sounds() -> void:
 	for i in beep.size():
 		beep[i] *= minf(1.0, minf(i, beep.size() - 1 - i) / 220.0)
 	_add("tir_geri", beep, 0.45)
+
+
+## Cezaevi: demir kapı, şalter, siren, yat zili, düdük, kaşıkla kazma, ip.
+func _prison_sounds() -> void:
+	var r := RandomNumberGenerator.new()  # ayrı üreteç: öteki sesler değişmesin
+	r.seed = 1908
+	var slide := Synth.noise(r, 1.2, 0.35, 0.6)
+	Synth.lowpass(slide, 1500.0)
+	Synth.highpass(slide, 240.0)
+	for i in slide.size():
+		var u := float(i) / slide.size()
+		slide[i] *= (0.5 + 0.5 * absf(sin(u * 46.0))) * (1.0 if u < 0.45 else 0.0) * minf(1.0, u * 12.0)
+	Synth.mix(slide, _metal(0.7, [118.0, 203.0, 331.0, 487.0], 8.0, 0.8), int(0.54 * Synth.SR), 1.0, false)
+	_add("cezaevi_kapi", _slap(slide, [[0.09, 0.3], [0.19, 0.16]]), 0.85)
+	var sw := _metal(0.35, [240.0, 415.0, 690.0], 18.0, 0.7)
+	Synth.mix(sw, Synth.sine(70.0, 0.3, 11.0, -0.3), 0, 0.9, false)
+	_add("cezaevi_salter", sw, 0.8)
+	var horn := Synth.make(2.4)
+	var ph := 0.0
+	for i in horn.size():
+		var t := float(i) / Synth.SR
+		var f := 330.0 + 260.0 * sin(PI * minf(t / 2.4, 1.0))
+		ph += TAU * f / Synth.SR
+		horn[i] = (sin(ph) + 0.5 * sin(ph * 2.0) + 0.3 * sin(ph * 3.0)) * minf(1.0, minf(t * 9.0, (2.4 - t) * 7.0))
+	_add("cezaevi_siren", horn, 0.7)
+	var bell := Synth.make(1.5)
+	for k in 13:
+		Synth.mix(bell, _metal(0.22, [1050.0, 1610.0, 2380.0], 17.0, 0.5), int(k * 0.075 * Synth.SR), 0.7, false)
+	_add("cezaevi_zil", bell, 0.55)
+	var wh := Synth.make(0.55)
+	ph = 0.0
+	for i in wh.size():
+		var t := float(i) / Synth.SR
+		ph += TAU * (2750.0 + 190.0 * signf(sin(TAU * 34.0 * t))) / Synth.SR
+		wh[i] = sin(ph) * minf(1.0, minf(t * 40.0, (0.55 - t) * 14.0))
+	_add("cezaevi_duduk", wh, 0.45)
+	for k in 2:
+		var dig := Synth.noise(r, 0.42, 0.5, 9.0)
+		Synth.lowpass(dig, 2100.0 - 400.0 * k)
+		Synth.highpass(dig, 420.0)
+		for d in 6:
+			var g := Synth.noise(r, 0.03, 0.3, 90.0)
+			Synth.lowpass(g, 1500.0)
+			Synth.mix(dig, g, int(r.randf_range(0.12, 0.36) * Synth.SR), 0.5, false)
+		_add("cezaevi_kaz", dig, 0.6)
+	var rope := Synth.noise(r, 0.5, 0.3, 5.0)
+	Synth.highpass(rope, 700.0)
+	Synth.mix(rope, _metal(0.4, [620.0, 1010.0, 1540.0], 16.0, 0.5), int(0.42 * Synth.SR), 0.8, false)
+	_add("cezaevi_ip", rope, 0.6)
 
 
 ## Deniz: suya düşme, kulaç, makara ve balığın vurması.

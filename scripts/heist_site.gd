@@ -14,6 +14,9 @@ const BLOCKS_WALK := "#kmPo$aEB"
 const BLOCKS_SIGHT := "#kEB"
 const SIDES: Array[Vector2i] = [Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 0), Vector2i(-1, 0)]
 
+var base := BASE               # krokinin köşesi (PrisonSite adaya kurar)
+var walk_stop := BLOCKS_WALK
+var sight_stop := BLOCKS_SIGHT
 var data: Dictionary
 var rows: Array
 var size := Vector2i.ZERO
@@ -40,10 +43,11 @@ static var _glass: StandardMaterial3D
 static var _cone_mats := {}
 
 
-static func spawn(name: String, wall := Color.WHITE) -> Node3D:
-	if not _scenes.has(name):
-		_scenes[name] = load(DIR + name + ".glb")
-	var root: Node3D = (_scenes[name] as PackedScene).instantiate()
+static func spawn(name: String, wall := Color.WHITE, dir := DIR) -> Node3D:
+	var key := dir + name
+	if not _scenes.has(key):
+		_scenes[key] = load(key + ".glb")
+	var root: Node3D = (_scenes[key] as PackedScene).instantiate()
 	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
 		for k in mi.mesh.get_surface_count():
 			var m := mi.mesh.surface_get_material(k)
@@ -66,7 +70,7 @@ func build(i: int) -> void:
 	data = HeistData.TARGETS[i]
 	rows = data.kroki
 	size = Vector2i((rows[0] as String).length(), rows.size())
-	position = BASE
+	position = base
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_body = StaticBody3D.new()
 	add_child(_body)
@@ -76,7 +80,7 @@ func build(i: int) -> void:
 	for y in size.y:
 		for x in size.x:
 			var c := Vector2i(x, y)
-			if BLOCKS_WALK.contains(at(c)) or at(c) == "V":
+			if walk_stop.contains(at(c)) or at(c) == "V":
 				_grid.set_point_solid(c)
 	_floors()
 	_walls()
@@ -100,16 +104,16 @@ func local_of(c: Vector2i) -> Vector3:
 
 
 func center(c: Vector2i) -> Vector3:
-	return BASE + local_of(c)
+	return base + local_of(c)
 
 
 func cell_of(p: Vector3) -> Vector2i:
-	var q := p - BASE
+	var q := p - base
 	return Vector2i(floori(q.x / C), floori(q.z / C))
 
 
 func holds(p: Vector3) -> bool:
-	return Rect2i(Vector2i.ZERO, size).has_point(cell_of(p)) and p.y > -3.0
+	return Rect2i(Vector2i.ZERO, size).has_point(cell_of(p)) and p.y > base.y - 3.0
 
 
 ## a ile b arasında duvar, raf ya da kapalı kasa kapısı var mı? (bankoların üstünden görülür)
@@ -125,7 +129,7 @@ func reach(p: Vector3, dir: Vector3, far: float) -> float:
 	while s < far:
 		s = minf(s + 0.25, far)
 		var ch := at(cell_of(p + d * s))
-		if BLOCKS_SIGHT.contains(ch) or (ch == "V" and not vault_open):
+		if sight_stop.contains(ch) or (ch == "V" and not vault_open):
 			return maxf(s - 0.25, 0.0)
 	return far
 
@@ -387,7 +391,7 @@ func _vault_door(c: Vector2i) -> void:
 
 ## Bekçiyi içeri koyar (bekçi konumu dünya ölçüsündedir).
 func add_guard(g: Node3D) -> void:
-	g.position -= BASE
+	g.position -= base
 	add_child(g)
 	g.reset_physics_interpolation()
 
@@ -463,7 +467,7 @@ func draw_cone(mi: MeshInstance3D, from: Vector3, yaw: float, far: float, half: 
 	var im := mi.mesh as ImmediateMesh
 	im.clear_surfaces()
 	im.surface_begin(Mesh.PRIMITIVE_TRIANGLES, cone_mat(col))
-	var o := Vector3(from.x - BASE.x, 0.06, from.z - BASE.z)
+	var o := Vector3(from.x - base.x, 0.06, from.z - base.z)
 	var prev := Vector3.INF
 	for k in 13:
 		var a := yaw - half + half * 2.0 * k / 12.0

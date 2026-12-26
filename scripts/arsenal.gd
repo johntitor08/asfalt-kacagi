@@ -111,7 +111,7 @@ func _physics_process(delta: float) -> void:
 	if not playing:
 		return
 
-	if (game.garage and game.garage.open >= 0) or (game.business and game.business.open >= 0) or (game.tuning and game.tuning.open) or (game.heist and game.heist.open) or (game.derby and game.derby.open) or (game.street and game.street.playing()):
+	if (game.garage and game.garage.open >= 0) or (game.business and game.business.open >= 0) or (game.tuning and game.tuning.open) or (game.heist and game.heist.open) or (game.derby and game.derby.open) or (game.prison and game.prison.active) or (game.street and game.street.playing()):
 		pass  # 1-2 garajdan araç çıkarır, 1 işletme satın alır, 1-4 atölyede parça takar, 1-3 bardak seçer
 	elif shop_open >= 0:
 		for k in 4:

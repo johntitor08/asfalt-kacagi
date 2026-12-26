@@ -51,6 +51,8 @@ const LIST := [
 	["magara", "Mağaracı", "Üç mağaranın da dibindeki sandığı aç", "magara_sandik", 3],
 	["firtina", "Fırtına avcısı", "Bir hortum avında altın madalya al", "firtina_altin", 1],
 	["hortum", "Göğün ortasında", "Hortumla havalan ve sağ in", "hortum_ucus", 1],
+	["firar", "Kuş uçtu", "Kayalık Cezaevi'nden kaç", "firar", 1],
+	["firar_yol", "Üç yol da çıkar", "Tünelden, kapıdan ve surdan kaç", "@firar", 3],
 	["tir", "Uzun yol", "Tırla 10 yük teslim et", "tir_teslim", 10],
 	["tir_usta", "Usta tırcı", "Beş yük türünün hepsini üç yıldızla teslim et", "tir_yildiz", 15],
 	["kafadar", "Yol arkadaşı", "Arabana aldığın 5 kişiyi memnun et", "kafadar", 5],
@@ -80,6 +82,8 @@ func value(key: String) -> float:
 			return float(game.club.level)
 		"@derbi":
 			return float(game.derby.level)
+		"@firar":
+			return float(game.prison.routes_done())
 		"@eser":
 			return float(game.poyraz.explore.relics.size())
 	return float(game.stats.get(key, 0))

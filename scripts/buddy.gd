@@ -105,14 +105,14 @@ func fits(car: Vehicle) -> bool:
 
 ## Başka işin yolcusu ya da kuralı var: kimse alınmaz, içerideki iner.
 func _other_job() -> bool:
-	return game.story.active or game.heist.active or game.derby.active or game.fire.active or game.club.active or game.haul.active or game.poyraz.storm.active or game.taxi.carrying
+	return game.story.active or game.heist.active or game.derby.active or game.fire.active or game.club.active or game.haul.active or game.prison.active or game.poyraz.storm.active or game.taxi.carrying
 
 
 func _look_around(delta: float) -> void:
 	var car := game.player
 	if game.game_state != "play" or _cd > 0.0 or not fits(car) or car.linear_velocity.length() > 3.0 or _other_job() \
 			or (is_instance_valid(game.taxi.passenger) and game.taxi.passenger.global_position.distance_to(car.global_position) < 14.0) \
-			or game.derby.prompt != "" or game.heist.prompt != "" or game.story.prompt != "" or game.fire.prompt != "" or game.haul.prompt != "":
+			or game.derby.prompt != "" or game.heist.prompt != "" or game.story.prompt != "" or game.fire.prompt != "" or game.haul.prompt != "" or game.prison.prompt != "":
 		_near = null
 		return
 	_scan -= delta

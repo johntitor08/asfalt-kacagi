@@ -18,6 +18,7 @@ static func height(x: float, z: float) -> float:
 	var h := Marina.island_y(x, z)
 	for i in LIST.size():
 		h = maxf(h, isle_y(i, x, z))
+	h = maxf(h, PrisonSite.land_y(x, z))
 	return maxf(h, Lands.shore_y(x, z))
 
 
@@ -65,6 +66,7 @@ static func build(c: City, body: StaticBody3D) -> void:
 	_volcano(c, body)
 	_light(c, body)
 	_ruins(c, body)
+	PrisonSite.build_isle(c, body)
 
 
 static func _ground(c: City, body: StaticBody3D, i: int) -> void:

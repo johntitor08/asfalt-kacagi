@@ -11,6 +11,8 @@ var camera: ChaseCamera
 var controls_enabled := true
 var run_k := 1.0  # koşu hızı çarpanı (Life: fitness ve yorgunluk)
 static var look := PlayerLook.DEFAULT.duplicate()  # oyuncunun tasarladığı görünüm (PlayerLook)
+static var uniform := ""       # "" / mahkum / gardiyan (Prison yazar)
+const UNIFORMS := {"mahkum": {"kiyafet": 10, "ust": 2, "sapka": 0}, "gardiyan": {"kiyafet": 4, "ust": 7, "alt": 1, "sapka": 3, "sapka_renk": 2}}
 var auto_input := Vector2.ZERO  # testler için
 var strafe := false  # nişan alırken: kameranın baktığı yöne dön, yavaş yürü
 
@@ -107,6 +109,10 @@ static func make_look() -> HumanModel:
 
 
 static func _player_style(m: HumanModel) -> void:
+	if uniform != "":  # cezaevinde: turuncu tulum ya da gardiyan üniforması
+		PlayerLook.apply(look.merged(UNIFORMS[uniform], true), m)
+		m.pants_color = Color(0.86, 0.4, 0.08) if uniform == "mahkum" else Color(0.1, 0.11, 0.16)
+		return
 	PlayerLook.apply(look, m)
 
 

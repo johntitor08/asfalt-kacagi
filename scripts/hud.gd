@@ -372,6 +372,8 @@ func _process(delta: float) -> void:
 				job = game.club
 			elif game.derby.active:
 				job = game.derby
+			elif game.prison.active:
+				job = game.prison
 			elif game.haul.active:
 				job = game.haul
 			elif game.race.active:
@@ -448,6 +450,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.club.blips())
 		blips.append_array(game.derby.blips())
 		blips.append_array(game.haul.blips())
+		blips.append_array(game.prison.blips())
 		blips.append_array(game.smuggling.blips())
 		blips.append_array(game.roadblocks.blips())
 		blips.append_array(game.heli.blips())
@@ -780,6 +783,9 @@ func _update_route(delta: float) -> void:
 	elif game and game.fire.target() != Vector3.INF:
 		dest = game.fire.target()
 		route_color = FireDept.COLOR
+	elif game and game.prison.target() != Vector3.INF:
+		dest = game.prison.target()
+		route_color = Prison.COLOR
 	elif game and game.haul.target() != Vector3.INF:
 		dest = game.haul.target()
 		route_color = Haul.COLOR
@@ -864,7 +870,7 @@ func _sea_route(from: Vector3, dest: Vector3) -> PackedVector3Array:
 func _update_district() -> void:
 	if city == null or not is_instance_valid(target):
 		return
-	if game and game.heist.inside():
+	if game and (game.heist.inside() or game.prison.inside()):
 		return
 	var d := city.district_at(target.global_position)
 	var p := target.global_position
@@ -876,7 +882,7 @@ func _update_district() -> void:
 		else:
 			d = City.DENIZ
 	var yard := HaulYard.at(p)
-	_map.district_text = "Hurda Arenası" if ArenaSite.inside(p) else (HaulYard.LIST[yard].ad if yard >= 0 else city.district_name(d))
+	_map.district_text = "Hurda Arenası" if ArenaSite.inside(p) else PrisonSite.NAME if PrisonSite.land_y(p.x, p.z) > -1.0 else (HaulYard.LIST[yard].ad if yard >= 0 else city.district_name(d))
 	if d == district:
 		return
 	var first := district < 0
@@ -924,8 +930,8 @@ func _update_weapon() -> void:
 		_weapon.tint = Ui.BOYA
 	_cross.visible = playing and (a.can_fire_here() or harpoon) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	_cross.spread = 1.0 if is_instance_valid(vehicle) else (0.35 if Input.is_action_pressed("aim") else 0.7)
-	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.heist.open or game.derby.open or game.street.playing()))
-	_shop.compact = game != null and game.heist.open  # soygun panosu uzundur
+	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.heist.open or game.derby.open or game.prison.open or game.street.playing()))
+	_shop.compact = game != null and (game.heist.open or game.prison.open)  # soygun panosu uzundur
 	if game and game.street.playing():
 		_shop.text = game.street.panel_text()
 	elif game and game.garage.open >= 0:
@@ -938,6 +944,8 @@ func _update_weapon() -> void:
 		_shop.text = game.tuning.panel_text()
 	elif game and game.heist.open:
 		_shop.text = game.heist.panel_text()
+	elif game and game.prison.open:
+		_shop.text = game.prison.panel_text()
 	elif game and game.derby.open:
 		_shop.text = game.derby.panel_text()
 	elif _shop.visible:

@@ -99,7 +99,7 @@ func enter_block() -> String:
 		return "Online oynarken ev kapalı."
 	if game.wanted.stars > 0:
 		return "Polisi evine getiremezsin! Önce onları atlat."
-	if game.story.active or game.missions.active or game.race.active or game.taxi.carrying or game.bounty.active or game.smuggling.active or game.vigilante.active or game.fire.active or (game.heist and game.heist.active) or (game.derby and game.derby.active) or (game.haul and game.haul.active) or (game.poyraz and game.poyraz.storm.active) or game.snatch.active or (game.metro and game.metro.busy()):
+	if game.story.active or game.missions.active or game.race.active or game.taxi.carrying or game.bounty.active or game.smuggling.active or game.vigilante.active or game.fire.active or (game.heist and game.heist.active) or (game.derby and game.derby.active) or (game.haul and game.haul.active) or (game.prison and game.prison.active) or (game.poyraz and game.poyraz.storm.active) or game.snatch.active or (game.metro and game.metro.busy()):
 		return "Önce elindeki işi bitir."
 	return ""
 
