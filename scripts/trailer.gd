@@ -20,9 +20,10 @@ const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
 ## 35: deniz uçağı kalkışı, 36: posta uçuşu; 37-38: Hurda Arenası: yandan vuruş, Buldozer;
 ## 39-40: Derin Mavi: batığa dalış, köpekbalığı; 41-42: kayak: rampadan atlayış, çığ;
 ## 43-44: mağaralar: arabayla Buz Mağarası, yarasalar; 45-46: Fırtına Avcısı: hortumu kovalama, savrulma;
-## 47-48: Ağır Yük: yol kesen dorseyle savrulur, tanker virajda devrilip patlar).
+## 47-48: Ağır Yük: yol kesen dorseyle savrulur, tanker virajda devrilip patlar;
+## 49-50: Firar: bahçede kovalamaca, gece iple surdan aşma; 51-52: Halı Saha: gol, kupa töreni).
 const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2,
-	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2]
+	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2]
 
 var game: Game
 var shot := 1
@@ -126,8 +127,8 @@ func _process(_delta: float) -> void:
 	_frames += 1
 	var total := int(float(LENGTHS[shot]) * FPS) + PAD * 2
 	if stills:
-		for k in 4:
-			if _frames == int(total * [0.06, 0.35, 0.65, 0.94][k]):
+		for k in 8:
+			if _frames == int(total * (0.06 + 0.125 * k)):
 				_still(k)
 	if _frames >= total + (30 if stills else 0):
 		_live = false
@@ -2129,3 +2130,179 @@ func _shot_48() -> void:
 		var p := truck.global_position.lerp(d.global_position, _ease((t - 0.5) / 0.7) * 0.75)
 		_look(n + Vector3(lerpf(15.0, 19.0, u), lerpf(1.2, 2.0, u), lerpf(-1.5, -3.5, u)), Vector3(p.x, 2.1, p.z), lerpf(46.0, 62.0, u))
 	await _lead_in(1.4)
+
+
+# ---------------------------------------------------------------- Firar
+
+## Oyuncuyu mahkûm olarak adaya koyar: at noktasında, yaw yönüne dönük.
+func _jail(hour: float, at: Vector3, yaw: float) -> OnFoot:
+	if game.in_car():
+		game._exit_car(true)
+	await _wait(0.4)
+	var pr := game.prison
+	_time(hour)
+	pr.arrest(3)
+	await _wait(0.4)
+	pr.picked = true
+	game.hud.visible = false
+	var w := game.walker
+	w.global_position = at + Vector3.UP * 0.08
+	w.velocity = Vector3.ZERO
+	w.reset_physics_interpolation()
+	game.camera.yaw = yaw
+	w._visual.rotation.y = yaw
+	cam.make_current()
+	return w
+
+
+## Akşamüstü bahçede üç gardiyan peşinde; kamera önlerinden geri çekilir.
+func _shot_49() -> void:
+	var w := await _jail(16.5, PrisonSite.spot(Vector2i(4, 21)), -PI * 0.5)
+	var pr := game.prison
+	pr.start_chase("")
+	for g in 3:
+		pr.guards[g].global_position = PrisonSite.spot(Vector2i(2, 20 + g)) + Vector3(0.7 * absf(g - 1.0), 0.1, 0)
+		pr.guards[g].reset_physics_interpolation()
+	w.auto_input = Vector2(0, -1)
+	Input.action_press("sprint")
+	_title("CEZAEVİNDEN KAÇ", 0.15)
+	_tick = func(t: float) -> void:
+		var u := _ease(t / 3.4)
+		var p := w.global_position
+		for g in 3:  # gardiyanlar ensesinde kalsın
+			var gp := pr.guards[g].global_position
+			gp.x = maxf(gp.x, p.x - lerpf(3.4, 2.2, u) - 0.8 * absf(g - 1.0) - 0.3 * g)
+			pr.guards[g].global_position = gp
+		_look(p + Vector3(lerpf(3.2, 3.6, u), lerpf(0.9, 1.5, u), lerpf(2.3, 1.7, u)), p + Vector3(-1.8, lerpf(1.25, 1.0, u), 0.0), lerpf(56.0, 62.0, u))
+	await _wait(0.35)
+
+
+## Gece: ipe tırmanır, surun üstünden denize doğru aşar; kamera onunla yükselir, önünde deniz açılır.
+func _shot_50() -> void:
+	var w := await _jail(22.6, PrisonSite.spot(Vector2i(20, 24)), PI)
+	var pr := game.prison
+	for g in pr.guards:
+		g.set_physics_process(false)
+		g.sees_target = false
+	pr.items.ip = true
+	var blind := func() -> void:  # projektör görmesin: kovalamacada ip atılmaz
+		pr.beam_sus = 0.0
+	get_tree().physics_frame.connect(blind)
+	for i in Sea.MOORINGS.size():
+		if Sea.MOORINGS[i][1] in PrisonSite.BERTHS:
+			game.sea.spawn(i)
+	await _wait(1.0)
+	Input.action_press("talk")
+	await _wait(0.05)
+	Input.action_release("talk")
+	_title("GECE SURDAN AŞ", 0.15)
+	_tick = func(t: float) -> void:
+		var p := w.global_position
+		var u := _ease(t / 2.1)
+		var o := _ease((t - 2.0) / 1.6)
+		p.y = maxf(p.y, PrisonSite.TOP + PrisonSite.WALL_H - 1.0 if t > 2.6 else 0.0)
+		var foot := PrisonSite.spot(Vector2i(20, 24))
+		# aşağıdan başlar, surun üstüne çıkar, orada bekler: karakter denize doğru uzaklaşır
+		var from := foot + Vector3(lerpf(-2.3, -2.0, u), lerpf(0.9, PrisonSite.WALL_H + 1.9, u), lerpf(-1.5, -1.9, u) + 1.4 * o)
+		_look(from, p + Vector3(0, lerpf(1.5, 0.9, u), lerpf(0.2, 1.0, o)), lerpf(62.0, 58.0, u))
+	await _wait(0.4)
+
+
+# ---------------------------------------------------------------- Halı Saha
+
+## Gece maçı başlatır ve oyun akana kadar bekler. Çevrenin çizimi ve top saha kenarından girince açılır.
+func _pitch(rival: int) -> FootballMatch:
+	await _on_foot(FootballSite.MARKER)
+	_time(21.0)
+	game.arsenal.current = -1
+	await _wait(0.5)
+	var f := game.football
+	f.enter_now(rival)
+	f.match_.rng.seed = 77 + rival
+	for i in 900:
+		if f.state == "oyun":
+			break
+		await get_tree().physics_frame
+	game.hud.visible = false
+	cam.make_current()
+	return f.match_
+
+
+## Kayan savunmacının üstünden şut: ağır çekim, kamera topla kaleye döner, sonra gole sevinen oyuncuya.
+func _shot_51() -> void:
+	var m := await _pitch(3)
+	var f := game.football
+	f.force = {"fire": false, "pass": false, "move": false}
+	var foes := m.mates(1)
+	m.put(foes[0], m.at(0, 5.0, 2.0), m.at(0, 9.0, 0.4))
+	m.put(foes[1], m.at(0, 9.9, 2.9), m.at(0, 11.6, 0.4))
+	m.put(foes[2], m.at(0, 12.5, 6.5), m.at(0, 9.0, 0.4))
+	for q in foes:   # şutun önünü ve kamerayı kapatmasınlar
+		q.stun = 1000.0
+	m.put(m.keeper(1), m.at(0, 18.8, 0.2), m.at(0, 0, 0))
+	var k := 0
+	for q in m.mates(0):
+		if not q.user:
+			m.put(q, m.at(0, [11.0, 7.5, 5.0][k], [-6.0, 5.6, -3.0][k]), m.at(0, 19, 0))
+			k += 1
+	m.user.lock = 0.0
+	m.user.stun = 0.0
+	m.put(m.user, m.at(0, 8.0, 0.4), m.at(0, 19, 0))
+	m.ball.place(m.at(0, 8.5, 0.4) + Vector3.UP * FootballBall.R)
+	m.take(m.user)
+	game.camera.yaw = -m.dir(0) * PI * 0.5 + 0.12
+	game.walker.auto_input = Vector2(0, -1)
+	var st := [-1.0, m.at(0, 9.0, 0.4) + Vector3.UP, -1.0]
+	_title("HALI SAHADA GOLÜ AT", 0.15)
+	_tick = func(t: float) -> void:
+		f.force["fire"] = t > 0.22 and t < 0.6
+		var me := m.user.pos()
+		var b := m.ball.global_position
+		if st[0] < 0.0 and t >= 0.6:
+			st[0] = 0.0
+			foes[1].stun = 0.0
+			m.start_slide(foes[1], m.at(0, 11.4, 0.4) - foes[1].pos())
+		var a: float = st[0]
+		var want := me + Vector3.UP
+		if a >= 0.0:
+			st[0] += 1.0 / FPS
+			m.keeper(1).late = 0.32   # köşeye yetişemesin
+			if f.state == "gol" and st[2] < 0.0:
+				st[2] = 0.0
+				print("[fragman] gol %.2f" % t)
+			var g: float = st[2]
+			Engine.time_scale = lerpf(1.0, 0.3, smoothstep(0.0, 0.05, a)) if a < 0.22 else lerpf(0.3, 0.75, smoothstep(0.22, 0.4, a))
+			want = me.lerp(b, smoothstep(0.05, 0.3, a) * 0.9) + Vector3.UP * 0.8
+			if g >= 0.0:
+				st[2] += 1.0 / FPS
+				Engine.time_scale = 1.0
+				want = b.lerp(me + Vector3.UP * 1.2, smoothstep(0.35, 0.8, g))
+		st[1] = (st[1] as Vector3).lerp(want, 0.3 if a >= 0.0 else 0.15)
+		_look(m.at(0, 14.8, -3.8) + Vector3.UP * 0.85, st[1], 48.0)
+	await _wait(0.1)
+
+
+## Kupa töreni: takım yan yana, kupa oyuncunun başının üstünde; kamera önlerinden geçer.
+func _shot_52() -> void:
+	var m := await _pitch(5)
+	var f := game.football
+	f.level = 5
+	f.half = 2
+	m.score = [3, 1]
+	m.drop()
+	f.clock = Football.HALF + 6.0
+	for i in 300:
+		if f.state == "son":
+			break
+		await get_tree().physics_frame
+	var w := game.walker
+	await _wait(1.0)
+	var fwd := -w._visual.global_basis.z * Vector3(1, 0, 1)
+	fwd = fwd.normalized()
+	var side := fwd.cross(Vector3.UP)
+	_title("MAHALLE KUPASI'NI KALDIR", 0.15)
+	_tick = func(t: float) -> void:
+		game.hud.visible = false
+		var u := _ease(t / 3.4)
+		var p := w.global_position
+		_look(p + fwd * lerpf(3.4, 5.2, u) + side * lerpf(-2.4, 1.8, u) + Vector3.UP * lerpf(0.7, 1.5, u), p + Vector3.UP * lerpf(1.75, 1.45, u), lerpf(52.0, 60.0, u))
