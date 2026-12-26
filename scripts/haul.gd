@@ -9,11 +9,11 @@ extends Node3D
 
 const COLOR := Color(1.0, 0.6, 0.2)
 const KINDS := [
-	{"id": "konteyner", "ad": "Konteyner", "ode": 650, "m": 0.9, "hassas": 0.55, "sure": 1.55, "kutle": 5600.0, "not": "Sağlam yük: tıra alışmak için."},
-	{"id": "frigo", "ad": "Soğuk zincir", "ode": 900, "m": 1.1, "hassas": 0.9, "sure": 1.0, "kutle": 5600.0, "not": "Süre dar: geciken yük bozulmaya başlar."},
-	{"id": "cam", "ad": "Cam", "ode": 1250, "m": 1.3, "hassas": 2.1, "sure": 1.5, "kutle": 5000.0, "not": "Çok kırılgan: sert viraj bile çatlatır."},
-	{"id": "tanker", "ad": "Akaryakıt", "ode": 1650, "m": 1.6, "hassas": 1.25, "sure": 1.4, "kutle": 6800.0, "not": "Yakıt çalkalanır; tanker dağılırsa patlar."},
-	{"id": "kasa", "ad": "Değerli yük", "ode": 2300, "m": 2.0, "hassas": 0.8, "sure": 1.45, "kutle": 6200.0, "not": "Yol kesenler peşine düşer."},
+	{"id": "konteyner", "ad": "Konteyner", "ode": 650, "m": 0.9, "hassas": 0.55, "sure": 1.55, "kutle": 5600.0, "yuk_y": 0.42, "not": "Sağlam yük: tıra alışmak için."},
+	{"id": "frigo", "ad": "Soğuk zincir", "ode": 900, "m": 1.1, "hassas": 0.9, "sure": 1.0, "kutle": 5600.0, "yuk_y": 0.45, "not": "Süre dar: geciken yük bozulmaya başlar."},
+	{"id": "cam", "ad": "Cam", "ode": 1250, "m": 1.3, "hassas": 2.1, "sure": 1.5, "kutle": 5000.0, "yuk_y": 0.38, "not": "Çok kırılgan: sert viraj bile çatlatır."},
+	{"id": "tanker", "ad": "Akaryakıt", "ode": 1650, "m": 1.6, "hassas": 1.25, "sure": 1.4, "kutle": 6800.0, "yuk_y": 0.7, "not": "Yakıt çalkalanır; tanker dağılırsa patlar."},
+	{"id": "kasa", "ad": "Değerli yük", "ode": 2300, "m": 2.0, "hassas": 0.8, "sure": 1.45, "kutle": 6200.0, "yuk_y": 0.48, "not": "Yol kesenler peşine düşer."},
 ]
 const PACE := 11.0             # süre hesabında ortalama hız (m/sn)
 const PARK_TIME := 45.0
@@ -193,6 +193,7 @@ func put(y: int, i: int, k: int, to: int) -> Dorse:
 		parked[key].queue_free()
 	var t := Dorse.create(KINDS[k].id)
 	t.mass = float(KINDS[k].kutle)
+	t.center_of_mass.y = float(KINDS[k].yuk_y)  # yüksek yük: hızlı virajda devrilir
 	t.transform = HaulYard.dock_xf(y, HaulYard.PICKS[y][i])
 	t.set_meta("yer", key)
 	add_child(t)
@@ -462,6 +463,9 @@ func _work(delta: float) -> void:
 			_say_cd = 4.0
 			_pop = "CAMLAR KAYIYOR"
 			_pop_t = 1.4
+	if load_.global_basis.y.y < 0.985 and load_.linear_velocity.length() > 4.0:
+		_pop = "DORSE YATIYOR"
+		_pop_t = 0.6
 	_run_over()
 	if _bandits_left > 0 or not bandits.is_empty():
 		_raid(delta, v)

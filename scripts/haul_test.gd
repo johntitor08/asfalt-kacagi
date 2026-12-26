@@ -107,6 +107,7 @@ func _run() -> void:
 		await _yards()
 		await _hitching()
 		await _physics()
+		await _lean()
 		await _damage()
 		await _delivery()
 		await _rules()
@@ -238,6 +239,39 @@ func _physics() -> void:
 	_check(worst > 1.0 and worst < 1.95 and is_instance_valid(t) and t.pin_global().distance_to(Dorse.fifth_of(v)) < 0.4, "makas siniri: %.2f rad, pim %.2f m" % [worst, t.pin_global().distance_to(Dorse.fifth_of(v))])
 	_keys(0, 0, 0, 0)
 	haul.fail("")
+
+
+## Hızlı girilen sert viraj dorseyi yatırır, yavaş girilen yatırmaz (avlunun boş ortasında, yük yük).
+func _lean() -> void:
+	haul.done.assign([1, 1, 1, 1, 1])
+	var fell := {}
+	for e: Array in [[0, 9.0], [0, 22.0], [3, 9.0], [3, 22.0]]:
+		haul.reset()
+		haul.done.assign([1, 1, 1, 1, 1])
+		await _until(func() -> bool: return game.game_state == "play", 8.0)
+		var t := haul.put(0, e[0], e[0], 1)
+		var v := await _hook(t)
+		if v == null:
+			_check(false, "viraj olcumu kurulamadi")
+			continue
+		await _carry(Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(700.0, Dorse.GROUND, 1300.0)))
+		v.linear_velocity = -v.global_basis.z * float(e[1])
+		t.linear_velocity = v.linear_velocity
+		var least := 1.0
+		var g := 0.0
+		_keys(0.5, 0, 0, 1)
+		for i in 60 * 3:
+			await get_tree().physics_frame
+			if not is_instance_valid(t) or t.freeze:
+				break
+			least = minf(least, t.global_basis.y.y)
+			g = maxf(g, absf(t.side_g))
+		_keys(0, 0, 0, 0)
+		fell["%d:%d" % e] = least
+		print("[tir] viraj: %s %d km/sa, en az diklik %.2f, yanal %.1f m/sn2, tir y %.2f" % [Haul.KINDS[e[0]].id, roundi(e[1] * 3.6), least, g, v.global_position.y if is_instance_valid(v) else -99.0])
+	_check(fell.get("0:9", 0.0) > 0.95 and fell.get("3:9", 0.0) > 0.9, "yavas virajda yatmaz")
+	_check(fell.get("3:22", 1.0) < 0.5, "tanker hizli sert virajda devrilir")
+	haul.reset()
 
 
 # ---------------------------------------------------------------- hasar, süre
