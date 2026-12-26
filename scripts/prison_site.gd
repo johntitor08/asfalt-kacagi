@@ -5,7 +5,7 @@ extends HeistSite
 ## Kroki harfleri (bir hücre 1.5 m):
 ##   W sur   # bina duvarı   G ana kapı   P parmaklık (arkası görünür)   K oyuncunun hücre kapısı   D kapı boşluğu
 ##   c oyuncunun hücresi   b öteki hücreler   . serbest iç mekân   r yasak oda   , bahçe   ; yasak dış alan
-##   x eşya (üstünden görülür)   k raf, makine (görüşü keser)
+##   x eşya (üstünden görülür)   k raf, makine (görüşü keser)   F surun yıkık yerindeki tel çit (arkası görünür)
 
 const CENTER := Vector3(1560.0, 0.0, -190.0)
 const TOP := 2.6                     # adanın düz tepesi
@@ -25,9 +25,9 @@ const ROWS := [
 	"W;#rrrrr#;#......................#;W",
 	"W;###D###;#......................#;W",
 	"W;;;;;;;;;##########D####D########;W",
-	"W;;;;;;;;;#..xx.......#rrrrrkkkkk#;W",
-	"W;;;;;;;;;#...........#rrrrrrrrrr#;W",
-	"W;;;;;;;;;#.xx.xx.xx..#rkkrrrrrrr#;W",
+	"W;;;;;;;;;#..xx.......#rrrrrkkkkk#;F",
+	"W;;;;;;;;;#...........#rrrrrrrrrr#;F",
+	"W;;;;;;;;;#.xx.xx.xx..#rkkrrrrrrr#;F",
 	"W;;;;;;;;;#...........#rrrrrrrrxr#;W",
 	"W;;;;;;;;;#.xx....xx..#rkkrrrrrrr#;W",
 	"W;;;;;;;;;#####DD############D####;W",
@@ -59,6 +59,8 @@ const PANEL := Vector2i(6, 5)
 const LOCKER := Vector2i(4, 7)
 const SOIL := Vector2i(17, 21)
 const ROPE := Vector2i(20, 24)
+const FENCE := Vector2i(34, 12)      # çitin kesilecek yerinin önü
+const FENCE_H := 4.4
 const GATE := Vector2i(1, 18)
 const ROUTES := [
 	[Vector2i(12, 8), Vector2i(31, 8)],
@@ -74,10 +76,12 @@ const BERTHS := [Vector3(1508.0 - City.SEA_X, 0, -177.8 - Marina.Z), Vector3(160
 
 var door_open := true
 var gate_open := false
+var fence_cut := false
 var hole: Node3D                    # tünelin ağzı (hazır olunca)
 var poster: Node3D
 var uniform: Node3D                 # sepetteki üniformalar
 var rope_coil: Node3D               # tezgâhtaki ip
+var cutter: Node3D                  # dolabın kapağındaki tel makası
 var rope: Node3D                    # sura asılan ip
 var beams: Array[Dictionary] = []   # {head, light, disc, cone, at}: projektörler
 var dark := 0.0                     # elektrik kesik (sn)
@@ -91,6 +95,8 @@ var _lamps: Array[OmniLight3D] = []
 var _tubes: Array[MeshInstance3D] = []
 static var _off: StandardMaterial3D
 static var gate_box: CollisionShape3D       # ada kurulurken konan kapı: içerisi yokken de kapalı
+static var fence_box: CollisionShape3D      # çitin kesilen parçası ve menteşesi
+static var fence_flap: Node3D
 
 
 static func corner() -> Vector3:
@@ -240,6 +246,7 @@ static func build_isle(c: City, body: StaticBody3D) -> void:
 	gs.position = Vector3(o.x + C * 0.5, TOP + 2.2, gz)
 	body.add_child(gs)
 	gate_box = gs
+	_fence(c, body)
 	# iskele, yol ve lambalar
 	var d := dock()
 	Marina._deck(c, body, Vector3(d.x - 6.5, 0, d.z), Vector2(15.0, 3.0))
@@ -274,6 +281,54 @@ static func build_isle(c: City, body: StaticBody3D) -> void:
 	c.sea_rects.append([Rect2(o.x, o.z, ROWS[0].length() * C, ROWS.size() * C), Color(0.4, 0.41, 0.42)])
 	for r: Rect2i in ROOFS:
 		c.sea_rects.append([Rect2(o.x + r.position.x * C, o.z + r.position.y * C, r.size.x * C, r.size.y * C), Color(0.68, 0.64, 0.55)])
+
+
+## Doğu surunun yıkık yeri: tel örgü, direkler, üstünde dikenli tel. Ortadaki parça kesilince menteşeden açılır.
+static func _fence(c: City, body: StaticBody3D) -> void:
+	var img := Image.create(64, 64, true, Image.FORMAT_RGBA8)
+	img.fill(Color(0.62, 0.64, 0.65, 0.0))
+	for i in 64:
+		for w in 5:
+			for q: int in [(i + w) % 64, posmod(-i + w, 64)]:
+				img.set_pixel(i, q, Color(0.62, 0.64, 0.65, 1.0))
+	img.generate_mipmaps()
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.uv1_scale = Vector3(7.0, 20.0, 1.0)
+	m.metallic = 0.4
+	m.roughness = 0.5
+	var steel := Color(0.45, 0.47, 0.48)
+	for k in 3:
+		var p := spot(Vector2i(ROWS[0].length() - 1, FENCE.y - 1 + k))
+		var hinge := Node3D.new()
+		hinge.position = p + Vector3(0, FENCE_H * 0.5, -C * 0.5)
+		c.add_child(hinge)
+		var mi := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(C, FENCE_H)
+		qm.material = m
+		mi.mesh = qm
+		mi.position = Vector3(0, 0, C * 0.5)
+		mi.rotation.y = PI * 0.5
+		mi.visibility_range_end = 420.0
+		hinge.add_child(mi)
+		var cs := CollisionShape3D.new()
+		var b := BoxShape3D.new()
+		b.size = Vector3(C, WALL_H, C)  # sur kadar kalın: yaslanan dışarı çıkmış sayılmasın
+		cs.shape = b
+		cs.position = p + Vector3(0, WALL_H * 0.5, 0)
+		body.add_child(cs)
+		if k == 1:
+			fence_box = cs
+			fence_flap = hinge
+	var mid := spot(Vector2i(ROWS[0].length() - 1, FENCE.y))
+	for k in 4:
+		c._box(mid + Vector3(0, FENCE_H * 0.5 + 0.15, (k - 1.5) * C), Vector3(0.1, FENCE_H + 0.3, 0.1), steel, null, 0.0, 300.0)
+	c._box(mid + Vector3(0, FENCE_H, 0), Vector3(0.07, 0.07, C * 3.0), steel, null, 0.0, 300.0)
+	for h: float in [0.15, 0.3]:
+		c._box(mid + Vector3(0, FENCE_H + h, 0), Vector3(0.03, 0.03, C * 3.0), Color(0.7, 0.72, 0.74), null, 0.0, 160.0)
 
 
 static func tower(t: Vector2i) -> Vector3:
@@ -352,7 +407,7 @@ func make(is_night: bool) -> void:
 	size = Vector2i((rows[0] as String).length(), rows.size())
 	base = corner()
 	position = base
-	walk_stop = "W#GPbxk"
+	walk_stop = "W#GPbxkF"
 	sight_stop = "W#Gk"
 	night = is_night
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
@@ -475,6 +530,8 @@ func _inner_props() -> void:
 	var pn := _put("pano", u.call(6.5, 4.0) + Vector3(0, 0, 0.32), 0.0, Vector3(1.0, 2.0, 0.6))
 	_lever = pn.find_child("kol", true, false)
 	_put("dolap", u.call(3.0, 7.5) + Vector3(0.36, 0, 0), PI * 0.5, Vector3(1.44, 2.0, 0.7))
+	cutter = _put("makas", u.call(3.0, 7.5) + Vector3(0.78, 1.15, 0), 0.0)
+	cutter.basis = Basis(Vector3.UP, PI * 0.5) * Basis(Vector3.RIGHT, -PI * 0.5)
 	_put("masa", u.call(3.7, 4.5), 0.0, Vector3(1.4, 1.2, 0.8), HeistSite.DIR)
 	_put("pota", u.call(24.6, 18.6), -PI * 0.5, Vector3(0.6, 3.0, 0.6))
 	_put("agirlik", u.call(8.5, 20.5), 0.2, Vector3(1.2, 1.0, 1.3))
@@ -598,9 +655,25 @@ func set_gate(open: bool) -> void:
 	Sfx.play("cezaevi_kapi", _gate.global_position + Vector3.UP * 2.0, 1.0, 0.75, 14.0)
 
 
+## Çitin ortasındaki parça: kesilince dışarı doğru açılır.
+func cut_fence(on: bool) -> void:
+	if fence_cut == on:
+		return
+	fence_cut = on
+	_grid.set_point_solid(Vector2i(size.x - 1, FENCE.y), not on)
+	fence_box.set_deferred("disabled", on)
+	if on:
+		create_tween().tween_property(fence_flap, "rotation:y", 1.25, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	else:
+		fence_flap.rotation.y = 0.0
+
+
 func _exit_tree() -> void:
 	if is_instance_valid(gate_box):
 		gate_box.disabled = false
+	if is_instance_valid(fence_box):
+		fence_box.disabled = false
+		fence_flap.rotation.y = 0.0
 
 
 func cut_power(t: float) -> void:
@@ -625,7 +698,7 @@ func zone(p: Vector3) -> String:
 	match at(cell_of(p)):
 		"c", "K", "P":
 			return "hucre"
-		"r", ";", "G", "W":
+		"r", ";", "G", "W", "F":
 			return "yasak"
 		",":
 			return "bahce"

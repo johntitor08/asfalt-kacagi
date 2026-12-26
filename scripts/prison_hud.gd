@@ -89,6 +89,7 @@ class Plan extends Control:
 					"P": col = Color(0.55, 0.6, 0.65)
 					"K": col = Color(0.3, 1.0, 0.5) if site.door_open else Color(1.0, 0.45, 0.2)
 					"G": col = Color(0.3, 1.0, 0.5) if site.gate_open else Color(1.0, 0.45, 0.2)
+					"F": col = Color(0.3, 1.0, 0.5) if site.fence_cut and y == PrisonSite.FENCE.y else Color(0.4, 0.62, 0.72)
 					"c": col = Color(0.75, 0.4, 0.12)
 					"b", "x", "k": col = Color(0.36, 0.42, 0.46)
 					"r", ";": col = Color(0.33, 0.14, 0.14) if not prison.items.uniforma else Ui.LEVHA.darkened(0.35)
@@ -99,11 +100,18 @@ class Plan extends Control:
 				draw_circle(to_map.call(b.at), PrisonSite.BEAM_R / HeistSite.C * k, Color(1.0, 0.95, 0.6, 0.45))
 		var its := prison.items
 		for e: Array in [[PrisonSite.SPOON, not its.kasik and prison.dig < 1.0], [PrisonSite.BASKET, not its.uniforma], [PrisonSite.BENCH, not its.ip], [PrisonSite.POSTER, its.kasik or prison.dig >= 1.0],
-				[PrisonSite.SOIL, prison.soil > 0.0], [PrisonSite.GATE, its.kart], [PrisonSite.ROPE, its.ip], [PrisonSite.PANEL, its.ip and site.dark <= 0.0]]:
+				[PrisonSite.SOIL, prison.soil > 0.0], [PrisonSite.GATE, its.kart], [PrisonSite.ROPE, its.ip], [PrisonSite.PANEL, its.ip and site.dark <= 0.0],
+				[PrisonSite.LOCKER, not its.makas], [PrisonSite.FENCE, its.makas and not site.fence_cut]]:
 			if e[1]:
 				var q: Vector2 = to_map.call(site.center(e[0]))
 				draw_circle(q, 5.5, Color(0, 0, 0, 0.7))
 				draw_circle(q, 4.0, Ui.SARI)
+		if not site.night:  # Dayı ve Fitil: adlarının baş harfi
+			for i in prison.inmates:
+				if is_instance_valid(i) and i.title != "":
+					var q: Vector2 = to_map.call(i.global_position)
+					draw_circle(q, 7.0, Prison.COLOR)
+					Ui.draw(self, Ui.DAR, q + Vector2(-Ui.text_w(Ui.DAR, i.title[0], 14) * 0.5, 5.0), i.title[0], 14, Color.BLACK, 0)
 		for g in prison.guards:
 			if is_instance_valid(g):
 				var q: Vector2 = to_map.call(g.global_position)

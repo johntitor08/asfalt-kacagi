@@ -23,7 +23,7 @@ extends Node3D
 ##   --sea-test / --sea-shot : deniz (tekneler, yüzme, deniz turu, balık, kurtarma, sahil polisi) testi / ekran görüntüleri
 ##   --kayak-test / --kayak-shot [--sahne=pist,cig] : Karçam Kayak Merkezi testi / ekran görüntüleri
 ##   --firtina-test / --firtina-shot [--av=1..5] [--hiz] : hortum ve fırtına avı testi / ekran görüntüleri
-##   --firar-test / --firar-shot : Firar (cezaevi, üç kaçış yolu) testi / ekran görüntüleri
+##   --firar-test / --firar-shot : Firar (cezaevi, dört kaçış yolu) testi / ekran görüntüleri
 ##   --tir-test / --tir-shot [--surus=0..4] : Ağır Yük (tır, dorse, depolar, taşıma) testi / ekran görüntüleri
 ##   --dalis-test / --dalis-shot [--sahne=batik,gece] : Derin Mavi (dalış, takım, inci, amfora, köpekbalığı) testi / ekran görüntüleri
 ##   --fly-test / --fly-shot : helikopter (uçuş, lisans, paraşüt, hava turu, hava ambulansı) testi / ekran görüntüleri
@@ -1392,7 +1392,13 @@ func _on_busted() -> void:
 	hud.show_big("YAKALANDIN!", Color(0.35, 0.55, 1.0))
 	if jail:
 		await get_tree().create_timer(3.0).timeout
-		prison.arrest(caught_stars)
+		var paid: bool = game_state == "busted" and await prison.ask(caught_stars)
+		if game_state != "busted":  # bu arada kayıt yüklendi
+			return
+		if paid:
+			prison.bail_out()
+		else:
+			prison.arrest(caught_stars)
 		return
 	var fine := mini(maxi(100, economy.money / 10), economy.money)
 	await get_tree().create_timer(3.5).timeout

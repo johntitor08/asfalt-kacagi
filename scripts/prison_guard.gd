@@ -5,16 +5,32 @@ extends HeistGuard
 
 const CHASE := 5.3             # oyuncunun koşusundan (7.5) yavaş
 const GRAB := 1.35
+const RUSH := 4.2              # kavgaya koşarken
 
 var prison: Prison
 var chasing := false
 var has_card := true
+var fight_t := 0.0             # Fitil'in kavgasının başında bekleyeceği süre
 
 
 func _ready() -> void:
 	health = 100000.0           # yumrukla yere serilmez
 	super._ready()
 	set_weapon(-1)
+
+
+## Kavgaya koşar, varınca secs saniye başında durur.
+func rush(p: Vector3, secs: float) -> void:
+	heard = p
+	_look_t = LOOK
+	_path_t = 0.0
+	fight_t = secs
+
+
+func calm() -> void:
+	sus = 0.0
+	heard = Vector3.INF
+	fight_t = 0.0
 
 
 func alert() -> void:
@@ -52,10 +68,13 @@ func _physics_process(delta: float) -> void:
 		elif heard != Vector3.INF:
 			if _look_t >= LOOK:
 				dir = _toward(heard, delta)
-				spd = WALK_SPEED * 1.4
+				spd = RUSH if fight_t > 0.0 else WALK_SPEED * 1.4
 				if dir == Vector3.ZERO or Vector2(heard.x - global_position.x, heard.z - global_position.z).length() < 1.0:
 					_look_t = LOOK - 0.01
 					spd = 0.0
+			elif fight_t > 0.0:
+				fight_t -= delta
+				face_dir(prison.noise_at - global_position, delta, 6.0)
 			else:
 				_look_t -= delta
 				if _look_t > LOOK - 1.0:  # önce sesin geldiği hücreye bakar

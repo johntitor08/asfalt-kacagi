@@ -27,7 +27,7 @@ const PANTS := [Color(0.15, 0.15, 0.2), Color(0.25, 0.3, 0.45), Color(0.4, 0.35,
 const SHOES := [Color(0.08, 0.08, 0.08), Color(0.35, 0.22, 0.12), Color(0.9, 0.9, 0.9), Color(0.6, 0.15, 0.12)]
 ## Hazır karakterin hareketleri; kodla çizilen modelde aynı adlar emote_pose ile canlandırılır.
 const EMOTES := {"sit": "sit", "yes": "emote-yes", "no": "emote-no", "give": "interact-right", "play": "holding-both",
-	"pick": "pick-up", "kick": "attack-kick-right", "spit": "emote-no", "pee": "idle"}
+	"pick": "pick-up", "kick": "attack-kick-right", "spit": "emote-no", "pee": "idle", "kavga": "emote-no"}
 ## Kendi modelimizin kemikleri (tools/blender/insanlar.py). Üst kemik kendinden önce gelir.
 const BONES := ["kalca", "gogus", "bas", "bacak_sol", "baldir_sol", "ayak_sol", "bacak_sag", "baldir_sag", "ayak_sag",
 	"kol_sol", "onkol_sol", "el_sol", "kol_sag", "onkol_sag", "el_sag"]
@@ -611,6 +611,17 @@ func _pose_rig(dt: float) -> void:
 				hd.x += 0.3 * d
 				ar = ar.lerp(Vector3(1.0 + sin(t * 5.0) * 0.12, 0.1, 0.0), d)
 				al = al.lerp(Vector3(0.8, 0.0, -0.1), d)
+			"kavga":  # bağırıp çağırır: iki kolunu sırayla savurur, öne atılır
+				var u := sin(t * 7.0)
+				al = al.lerp(Vector3(1.55 + u * 0.75, 0.1, -0.25), k)
+				ar = ar.lerp(Vector3(1.55 - u * 0.75, -0.1, 0.25), k)
+				el = lerpf(el, 0.6 - u * 0.35, k)
+				er = lerpf(er, 0.6 + u * 0.35, k)
+				chest.x -= (0.14 + 0.08 * sin(t * 3.5)) * k
+				chest.y += u * 0.22 * k
+				hd.y += sin(t * 2.6) * 0.35 * k
+				curl_l = lerpf(curl_l, 1.4, k)
+				curl_r = lerpf(curl_r, 1.4, k)
 			"kick":
 				leg_rq.x = lerpf(leg_rq.x, 0.35 + 0.6 * sin(t * 4.5), k)
 				kr = lerpf(kr, -0.35, k)
@@ -1115,6 +1126,12 @@ func emote_pose(t: float) -> void:
 			head.rotation.x = sin(t * 8.0) * 0.18
 		"no":
 			head.rotation.y = sin(t * 8.0) * 0.35
+		"kavga":  # bağırıp kollarını savurur
+			head.rotation.y = sin(t * 5.0) * 0.3
+			arm_l.rotation.x = 1.5 + sin(t * 9.0) * 0.6
+			arm_r.rotation.x = 1.5 + sin(t * 9.0 + 2.2) * 0.6
+			elbow_l.rotation.x = 0.7
+			elbow_r.rotation.x = 0.7
 		"give", "pick":
 			arm_r.rotation.x = 1.1 + sin(t * 6.0) * 0.3
 		"play":

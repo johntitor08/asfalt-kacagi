@@ -1,5 +1,5 @@
 # Asfalt Kaçağı: Kayalık Cezaevi'nin modelleri (kule, ranza, parmaklık, klozet, yemek masası, servis tezgâhı,
-# çamaşır makinesi, çamaşır sepeti, tezgâh, dolap, elektrik panosu, ağırlık sehpası, pota, afiş, tünel ağzı, kapı).
+# çamaşır makinesi, çamaşır sepeti, tezgâh, dolap, elektrik panosu, ağırlık sehpası, pota, afiş, tünel ağzı, kapı, tel makası).
 # Çalıştırma (proje klasöründen):
 #   blender -b --factory-startup --python tools/blender/cezaevi.py -- [--onizleme KLASOR] [--sadece kule,ranza]
 # Çıktı: assets/models/cezaevi/<ad>.glb. Yardımcılar ve palet binalar.py'dendir.
@@ -319,6 +319,16 @@ def tunel():
     return {"govde": (p, O)}
 
 
+def makas():
+    """Tel makası, yatık (sapları +Z'de); oyun onu dolabın kapağına asar."""
+    p = Part()
+    for s in (-1, 1):
+        p.box((s * 0.07, 0.03, 0.24), (0.045, 0.035, 0.46), "BacaKirmizi", ry=s * 0.14)
+        p.box((s * 0.028, 0.03, -0.09), (0.05, 0.03, 0.17), "Kepenk", ry=-s * 0.14)
+    p.cyl((0, 0.005, 0.0), 0.035, 0.05, "Koyu", seg=10)
+    return {"govde": (p, O)}
+
+
 def kapi():
     """Ana kapının sürgülü kanadı: 3 m (z boyunca), 4.2 m; kök ortada."""
     d = Part()
@@ -333,7 +343,7 @@ def kapi():
 
 
 MODELS = {"kule": kule, "ranza": ranza, "parmaklik": parmaklik, "klozet": klozet, "masa": masa, "servis": servis, "makine": makine,
-          "sepet": sepet, "tezgah": tezgah, "dolap": dolap, "pano": pano, "agirlik": agirlik, "pota": pota, "afis": afis, "tunel": tunel, "kapi": kapi}
+          "sepet": sepet, "tezgah": tezgah, "dolap": dolap, "pano": pano, "agirlik": agirlik, "pota": pota, "afis": afis, "tunel": tunel, "kapi": kapi, "makas": makas}
 
 
 def main():

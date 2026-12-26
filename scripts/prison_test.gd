@@ -1,6 +1,6 @@
 extends Node
-## --firar-test: Firar (Prison, PrisonSite, PrisonGuard). Ada ve kroki, yakalanınca giriş, ranza seçenekleri,
-## gece yasağı, kuşku ve kovalama, üç kaçış yolu baştan sona, sayım, anakaraya geçiş, canlı gardiyanlarla
+## --firar-test: Firar (Prison, PrisonSite, PrisonGuard). Ada ve kroki, yakalanınca giriş, kefalet seçimi, ranza seçenekleri,
+## gece yasağı, kuşku ve kovalama, Fitil, dört kaçış yolu baştan sona, sayım, anakaraya geçiş, canlı gardiyanlarla
 ## bot denemesi, kayıt. --firar-parca=ada,tunel: yalnız o bölümler. --firar-shot: görüntüler.
 
 var game: Game
@@ -130,7 +130,7 @@ func _run() -> void:
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--firar-parca="):
 				only = arg.substr(14)
-		for t: Callable in [_ada, _giris, _ranza, _gece, _kovala, _tunel, _kapi, _sur, _deniz, _bot, _kayit]:
+		for t: Callable in [_ada, _giris, _secim, _ranza, _gece, _kovala, _fitil, _tunel, _kapi, _sur, _tel, _deniz, _bot, _kayit]:
 			if only != "" and not only.split(",").has(String(t.get_method()).substr(1)):
 				continue
 			await t.call()
@@ -157,7 +157,7 @@ func _ada() -> void:
 		for k in r.size():
 			if s.path(s.center(r[k]), s.center(r[(k + 1) % r.size()])).is_empty() or s._grid.is_point_solid(r[k]):
 				bad.append(r[k])
-	for c: Vector2i in [PrisonSite.CELL, PrisonSite.BUNK, PrisonSite.POSTER, PrisonSite.FRONT, PrisonSite.SPOON, PrisonSite.PANEL, PrisonSite.LOCKER, PrisonSite.SOIL, PrisonSite.ROPE, PrisonSite.GATE]:
+	for c: Vector2i in [PrisonSite.CELL, PrisonSite.BUNK, PrisonSite.POSTER, PrisonSite.FRONT, PrisonSite.SPOON, PrisonSite.PANEL, PrisonSite.LOCKER, PrisonSite.SOIL, PrisonSite.ROPE, PrisonSite.GATE, PrisonSite.FENCE]:
 		if s.path(s.center(Vector2i(20, 8)), s.center(c)).is_empty():
 			bad.append(c)
 	_check(bad.is_empty(), "rotalar ve is yerleri ulasilabilir %s" % [bad])
@@ -192,8 +192,14 @@ func _giris() -> void:
 	_check(not pr.takes(game.wanted.stars), "iki yildizda cezaevi yok")
 	game.wanted.add_heat(6.0, "")
 	_check(game.wanted.stars == 3 and pr.takes(3), "uc yildizda cezaevi")
+	game.economy.money = 5000
 	game._on_busted()
-	_check(await _until(func() -> bool: return pr.state == "ic", 8.0), "yakalaninca cezaevi")
+	_check(await _until(func() -> bool: return pr.asking, 5.0), "yakalaninca soruluyor")
+	await _frames(4)
+	_check(game.hud._shop.visible and game.hud._shop.text.contains("1.500") and pr.state == "bos", "secim panosu: %s" % game.hud._shop.text.replace("\n", " | "))
+	await _tap("weapon_2")
+	_check(await _until(func() -> bool: return pr.state == "ic", 3.0), "2: cezaevi")
+	_check(game.economy.money == 5000 and not pr.asking, "para odenmedi")
 	await _frames(20)
 	var w := game.walker
 	_check(game.game_state == "play" and is_instance_valid(w) and pr.site.zone(w.global_position) == "hucre" and w.global_position.y > PrisonSite.TOP - 0.1, "hucrede uyandi %s" % w.global_position)
@@ -203,6 +209,55 @@ func _giris() -> void:
 	_check(game.saves.block_reason() != "", "icerideyken kayit yok: %s" % game.saves.block_reason())
 	await _tap("weapon_1")
 	_check(not game.arsenal.owned.has(true), "1 silah cekmiyor")
+
+
+## Kefaleti seçmek, süreyi geçirmek, parasızlık, soru açıkken kayıt yüklenmesi.
+func _secim() -> void:
+	game.arsenal.owned.assign([true, true, true])
+	game.economy.money = 6000
+	var busted := func(heat: float) -> void:
+		game.game_state = "play"
+		game.wanted.reset()
+		game.wanted.add_heat(heat, "")
+		game._on_busted()
+	busted.call(9.5)
+	_check(await _until(func() -> bool: return pr.asking, 5.0), "soruldu")
+	await _tap("weapon_1")
+	_check(await _until(func() -> bool: return game.game_state == "play", 3.0), "kefaletle hemen cikti")
+	await _frames(10)
+	_check(game.economy.money == 4500 and pr.state == "bos" and game.in_car() and game.arsenal.owned[1] and game.arsenal.owned[2] and game.wanted.stars == 0, "para gitti, silahlar duruyor: %d" % game.economy.money)
+	busted.call(9.5)
+	await _until(func() -> bool: return pr.asking, 5.0)
+	pr._ask_t = 0.1
+	_check(await _until(func() -> bool: return pr.state == "ic", 3.0) and game.economy.money == 4500, "sure dolunca cezaevi")
+	pr._end("test")
+	pr._stash = {}
+	game._respawn("")
+	await _frames(6)
+	game.economy.money = 300
+	busted.call(9.5)
+	var asked := false
+	for k in 60 * 5:
+		asked = asked or pr.asking
+		await _frames(1)
+	_check(not asked and pr.state == "ic" and game.economy.money == 300, "parasi yetmeyen dogrudan cezaevinde")
+	pr._end("test")
+	pr._stash = {}
+	game._respawn("")
+	await _frames(6)
+	game.economy.money = 6000
+	var d := game.capture_state()
+	busted.call(9.5)
+	await _until(func() -> bool: return pr.asking, 5.0)
+	game.apply_state(d)
+	game.game_state = "play"
+	await _frames(30)
+	_check(not pr.asking and not pr.open and pr.state == "bos" and game.economy.money == 6000, "soru acikken kayit yuklenince kapandi")
+	game.wanted.reset()
+	game.wanted.add_heat(4.5, "")
+	game._on_busted()
+	await _frames(60 * 4)
+	_check(not pr.asking and pr.state == "bos" and game.economy.money < 6000 and game.game_state == "play", "iki yildizda eski kefalet")
 
 
 func _ranza() -> void:
@@ -299,6 +354,115 @@ func _kovala() -> void:
 
 # ---------------------------------------------------------------- yollar
 
+## Fitil: para verince gardiyanlar başına koşar, sonra rotalarına döner.
+func _fitil() -> void:
+	await _enter(12.0)
+	var f: PrisonInmate = pr.inmates.filter(func(i: PrisonInmate) -> bool: return i.title == "Fitil")[0]
+	var day: PrisonInmate = pr.inmates.filter(func(i: PrisonInmate) -> bool: return i.title == "Dayı")[0]
+	await _put(day.global_position + Vector3(1.3, 0, 0))
+	var tips := {}
+	for k in Prison.TIPS.size():
+		await _tap("talk")
+		tips[pr._tip] = true
+	_check(pr.prompt.contains("Dayı") and tips.size() == Prison.TIPS.size(), "Dayi butun yollari anlatiyor")
+	await _put(f.global_position + Vector3(0, 0, 1.4))
+	_check(pr.prompt.contains("Fitil") and pr.prompt.contains("150"), "ipucu: %s" % pr.prompt)
+	game.economy.money = 100
+	await _tap("talk")
+	_check(game.economy.money == 100 and pr.fight_t <= 0.0, "parasiz kavga yok")
+	game.economy.money = 1000
+	await _tap("talk")
+	_check(game.economy.money == 850 and pr.fight_t > 0.0 and f._visual.emote == "kavga", "kavga basladi")
+	var near := {}
+	var peak := 0
+	for k in 60 * 40:
+		await _frames(1)
+		var n := 0
+		for g in pr.guards:
+			if g.global_position.distance_to(f.global_position) < 5.0:
+				near[g] = true
+				n += 1
+		peak = maxi(peak, n)
+	_check(near.size() == pr.guards.size(), "butun gardiyanlar geldi (%d, ayni anda %d)" % [near.size(), peak])
+	_check(not pr.chase and pr.fight_t <= 0.0 and f._visual.emote == "yes" and pr.guards.all(func(g: PrisonGuard) -> bool: return g.heard == Vector3.INF), "kavga bitti, rotalara donduler")
+	await _put(f.global_position + Vector3(0, 0, 1.4))
+	_check(pr.prompt.contains("soluklan"), "ara: %s" % pr.prompt)
+	_check(await _until(func() -> bool: return pr.prompt.contains("150"), 30.0), "yeniden cikarabilir")
+
+
+func _tel() -> void:
+	game.arsenal.owned.assign([true, true, false])
+	await _enter(12.0)
+	_still()
+	await _put(pr.site.center(PrisonSite.FENCE))
+	_check(pr.prompt.contains("kesecek"), "makassiz kesilmez: %s" % pr.prompt)
+	var w := game.walker
+	game.camera.yaw = -PI * 0.5
+	w.auto_input = Vector2(0, -1)
+	await _frames(60)
+	w.auto_input = Vector2.ZERO
+	_check(pr.state == "ic" and pr.site.zone(w.global_position) == "yasak", "cit gecirmiyor")
+	await _put(pr.site.center(Vector2i(5, 8)))
+	_check(await _walk(pr.site.center(PrisonSite.LOCKER), 0.6), "dolaba yurudu")
+	await _frames(3)
+	await _tap("talk")
+	_check(pr.items.makas and not pr.site.cutter.visible and pr.objective.contains("makas"), "makas alindi: %s" % pr.objective)
+	_check(await _walk(pr.site.center(PrisonSite.FENCE), 0.5), "cite yurudu")
+	await _hold("talk", func() -> bool: return pr.cut > 0.4, 6.0)
+	var half := pr.cut
+	await _frames(30)
+	_check(half > 0.3 and pr.cut == half and pr.hold == "", "birakinca kesik kaliyor: %.2f" % pr.cut)
+	# keserken görülürse
+	var g := pr.guards[3]
+	g.global_position = _c(34, 17) + Vector3.UP * 0.05
+	g.route = [Vector2i(34, 17), Vector2i(34, 2)]
+	g._leg = 1
+	g._visual.rotation.y = PI
+	g.set_physics_process(true)
+	Input.action_press("talk")
+	_check(await _until(func() -> bool: return pr.chase, 5.0), "keserken gorulunce kovaliyor")
+	Input.action_release("talk")
+	_check(await _until(func() -> bool: return pr.last_end == "yakalandi", 10.0), "yakalandi")
+	await _frames(20)
+	_check(pr.cut == 0.0 and not pr.items.makas and pr.site.cutter.visible, "yakalaninca cit onarildi, makas dolapta")
+	# baştan sona
+	await _enter(12.0)
+	_still()
+	pr.items.makas = true
+	await _put(pr.site.center(PrisonSite.FENCE))
+	_check(await _hold("talk", func() -> bool: return pr.site.fence_cut, Prison.CUT_TIME + 2.0), "tel kesildi")
+	await _frames(40)
+	w = game.walker
+	game.camera.yaw = -PI * 0.5
+	w.auto_input = Vector2(0, -1)
+	_check(await _until(func() -> bool: return pr.state == "kacis", 5.0) and pr.route == "tel", "citten cikti: %s" % pr.route)
+	await _until(func() -> bool: return w.global_position.x > PrisonSite.corner().x + 57.0, 4.0)
+	for p: Vector3 in [Vector3(PrisonSite.corner().x + 57.0, 0, PrisonSite.cove().z), PrisonSite.cove()]:
+		for k in 600:
+			var to := p - w.global_position
+			to.y = 0.0
+			if to.length() < 0.6:
+				break
+			game.camera.yaw = atan2(-to.x, -to.z)
+			w.auto_input = Vector2(0, -1)
+			await _frames(1)
+	w.auto_input = Vector2.ZERO
+	_check(Vector2(w.global_position.x - PrisonSite.cove().x, w.global_position.z - PrisonSite.cove().z).length() < 1.0 and pr.time_left > 20.0, "koya yurudu, kalan %.0f sn" % pr.time_left)
+	var money := game.economy.money
+	await _put(Vector3(City.SEA_X - 8.0, 1.0, Marina.Z))
+	await _frames(5)
+	_check(pr.last_end == "firar" and pr.ways == [0, 0, 0, 1] and game.economy.money == money + Prison.PAY_FIRST + Prison.PAY_CLEAN, "tel yolundan firar")
+	_check(not pr.site.fence_cut if pr.site else true, "cit onarildi")
+	pr.set_state({})
+	# üniformayla kart alıp kapıyı açtıktan sonra yakalanınca kapı kapanır
+	await _enter(12.0)
+	_still()
+	pr.site.set_gate(true)
+	pr._back_to_cell()
+	await _frames(5)
+	_check(not pr.site.gate_open and not PrisonSite.gate_box.disabled, "yakalaninca ana kapi kapandi")
+
+
 func _tunel() -> void:
 	game.arsenal.owned.assign([true, false, true])
 	await _enter(12.0)
@@ -353,7 +517,7 @@ func _tunel() -> void:
 	var money := game.economy.money
 	game.player.global_position = Vector3(City.SEA_X - 6.0, 1.5, Marina.Z)
 	await _frames(4)
-	_check(pr.last_end == "firar" and pr.ways == [1, 0, 0] and game.economy.money == money + Prison.PAY_FIRST + Prison.PAY_CLEAN, "sayimdan once karaya: firar, +%d" % (game.economy.money - money))
+	_check(pr.last_end == "firar" and pr.ways == [1, 0, 0, 0] and game.economy.money == money + Prison.PAY_FIRST + Prison.PAY_CLEAN, "sayimdan once karaya: firar, +%d" % (game.economy.money - money))
 	_check(game.arsenal.owned[2] and OnFoot.uniform == "" and pr.dig == 0.0 and int(game.stats.firar_temiz) >= 1, "silahlar geri, tunel kapandi")
 
 
@@ -467,7 +631,7 @@ func _deniz() -> void:
 # ---------------------------------------------------------------- canlı gardiyanlarla
 
 func _bot() -> void:
-	for way: String in ["tunel", "kapi", "sur"]:
+	for way: String in ["tunel", "kapi", "sur", "tel"]:
 		var note := []
 		var won := false
 		for n in 6:
@@ -605,6 +769,34 @@ func _bot_run(way: String, n: int) -> float:
 			if not await _sneak(s.center(PrisonSite.ROPE), 0.6, 120.0):
 				return 0.0
 			await _tap("talk")
+		"tel":  # Fitil'e para, dolap, sonra çit
+			game.economy.money = 1000
+			if not await _sneak(pr.inmates[5].global_position + Vector3(0, 0, 1.4), 0.6, 60.0):
+				return 0.0
+			await _tap("talk")
+			await _frames(60 * 4)
+			if not await _sneak(s.center(PrisonSite.LOCKER), 0.9, 90.0):
+				return 0.0
+			await _tap("talk")
+			if not await _sneak(s.center(PrisonSite.FENCE), 0.6, 120.0):
+				return 0.0
+			var t := 0.0
+			while not s.fence_cut:
+				if pr.last_end == "yakalandi" or t > 120.0:
+					Input.action_release("talk")
+					return 0.0
+				var risk := _seen_by(game.walker.global_position) or pr.guards.any(func(g: PrisonGuard) -> bool: return g.global_position.x > _c(33, 0).x and g.global_position.distance_to(game.walker.global_position) < 16.0)
+				if risk and not pr.chase:
+					Input.action_release("talk")
+					await _sneak(s.center(Vector2i(28, 17)), 0.8, 6.0)
+				elif await _sneak(s.center(PrisonSite.FENCE), 0.6, 20.0):
+					Input.action_press("talk")
+				await _frames(1)
+				t += 1.0 / 60.0
+			Input.action_release("talk")
+			await _frames(30)
+			game.camera.yaw = -PI * 0.5
+			game.walker.auto_input = Vector2(0, -1)
 	var out: bool = await _until(func() -> bool: return pr.state == "kacis" or pr.last_end == "yakalandi", 8.0)
 	return game.play_time - t0 if out and pr.state == "kacis" else 0.0
 
@@ -613,15 +805,17 @@ func _bot_run(way: String, n: int) -> float:
 
 func _kayit() -> void:
 	pr.dig = 0.5
-	pr.ways.assign([1, 0, 2])
+	pr.ways.assign([1, 0, 2, 1])
 	var d := game.capture_state()
 	pr.reset()
 	_check(pr.dig == 0.0 and pr.routes_done() == 0, "sifirlandi")
 	game.apply_state(d)
 	await _frames(5)
-	_check(is_equal_approx(pr.dig, 0.5) and pr.ways == [1, 0, 2] and pr.routes_done() == 2, "tunel ve yollar kayittan geldi")
+	_check(is_equal_approx(pr.dig, 0.5) and pr.ways == [1, 0, 2, 1] and pr.routes_done() == 3, "tunel ve yollar kayittan geldi")
 	pr.set_state({"yollar": [1]})
-	_check(pr.ways == [1, 0, 0] and pr.dig == 0.0, "eksik kayit")
+	_check(pr.ways == [1, 0, 0, 0] and pr.dig == 0.0, "eksik kayit")
+	pr.set_state({"tunel": 0.3, "yollar": [1, 2, 0]})
+	_check(pr.ways == [1, 2, 0, 0] and is_equal_approx(pr.dig, 0.3), "1.23 kaydi (uc yol)")
 	# gönüllü giriş ve reset
 	if game.in_car():
 		game._exit_car(false)
@@ -706,6 +900,38 @@ func _shots() -> void:
 	await _frames(40)
 	await _shot("oyun_ranza")
 	await _put(_c(14, 19))
+	await _frames(4)
+	await _shot("makas", _c(6, 8) + Vector3(0, 1.8, 0), _c(3, 7) + Vector3(0, 1.0, 0), 60.0)
+	await _shot("cit_ic", _c(34, 17) + Vector3(-0.3, 2.2, 0), _c(35, 12) + Vector3(0, 1.8, 0), 65.0)
+	await _shot("cit_dis", _c(41, 15) + Vector3(0, 3.0, 0), _c(35, 12) + Vector3(0, 2.0, 0), 65.0)
+	await _put(pr.inmates[5].global_position + Vector3(0, 0, 1.5))
+	game.camera.yaw = 0.3
+	game.economy.money = 1000
+	await _frames(40)
+	await _shot("oyun_fitil")
+	await _tap("talk")
+	await _frames(60 * 9)
+	await _shot("oyun_kavga")
+	await _shot("kavga", pr.inmates[5].global_position + Vector3(4.5, 2.6, 5.0), pr.inmates[5].global_position + Vector3(0, 1.0, 0), 60.0)
+	await _put(pr.inmates[0].global_position + Vector3(1.2, 0, 0.8))
+	game.camera.yaw = 0.9
+	await _frames(40)
+	await _tap("talk")
+	await _shot("oyun_dayi")
+	await _shot("dayi", pr.inmates[0].global_position + Vector3(2.4, 1.7, 0.6), pr.inmates[0].global_position + Vector3(0, 1.3, 0), 45.0)
+	_still()
+	pr.items.makas = true
+	await _put(pr.site.center(PrisonSite.FENCE))
+	game.camera.yaw = -PI * 0.5
+	Input.action_press("talk")
+	await _frames(150)
+	await _shot("oyun_tel")
+	await _until(func() -> bool: return pr.site.fence_cut, 9.0)
+	Input.action_release("talk")
+	await _frames(50)
+	await _shot("cit_acik", _c(40, 9) + Vector3(0, 2.6, 0), _c(35, 12) + Vector3(0, 1.8, 0), 65.0)
+	_still(false)
+	await _put(_c(14, 19))
 	game.camera.yaw = 0.3
 	await _frames(60)
 	await _shot("oyun_bahce")
@@ -748,3 +974,13 @@ func _shots() -> void:
 	await _until(func() -> bool: return pr.state == "kacis", 6.0)
 	await _frames(30)
 	await _shot("oyun_disari")
+	pr._end("test")
+	pr._stash = {}
+	game._respawn("")
+	await _frames(60)
+	game.economy.money = 5000
+	game.wanted.add_heat(9.5, "")
+	game._on_busted()
+	await _until(func() -> bool: return pr.asking, 5.0)
+	await _frames(20)
+	await _shot("oyun_secim")

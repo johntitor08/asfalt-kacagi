@@ -1,10 +1,12 @@
 class_name Prison
 extends Node3D
-## Firar. Üç ve daha çok yıldızla yakalanınca Kayalık Cezaevi'nde uyanırsın. Ranzanın başında kefalet ödenir, ceza
-## çekilir ya da uyunur. Üç kaçış yolu vardır:
+## Firar. Üç ve daha çok yıldızla yakalanınca ya kefalet ödenir (parası yetene sorulur) ya da Kayalık Cezaevi'nde
+## uyanılır. Orada ranzanın başında kefalet ödenir, ceza çekilir ya da uyunur. Dört kaçış yolu vardır:
 ##  - tünel: yemekhaneden kaşık, afişin arkasını kaz, toprağı bahçedeki tarha dök (kazılan yer kayda girer);
 ##  - kapı: çamaşırhaneden üniforma, bir gardiyanın cebinden kart, ana kapıdan yürüyüp çık;
-##  - sur: atölyeden ip, gece projektörlerden (ya da elektriği kesip karanlıkta) güney surundan aş.
+##  - sur: atölyeden ip, gece projektörlerden (ya da elektriği kesip karanlıkta) güney surundan aş;
+##  - tel: idaredeki dolaptan tel makası, doğu surunun yıkık yerindeki çiti kes.
+## Bahçedeki Dayı yolları anlatır; Fitil parayla kavga çıkarır, gardiyanlar başına koşar.
 ## Gardiyanlar (PrisonGuard) yasak bir iş görürse kovalar; yakalarsa hücreye dönersin, üstündekiler gider.
 ## Dışarıda sayımın eksik çıkmasına az zaman vardır; sonra polis arar. Anakaraya çıkıp izini kaybettirince firar tamam.
 ## Liman'daki "TESLİM OL" işaretinden suç işlemeden de girilir.
@@ -22,16 +24,25 @@ const PICK_TIME := 2.2
 const CARD_TIME := 1.1
 const DARK_TIME := 45.0
 const CALM := 6.0                      # kovalarken görülmeden geçen süre
-const HEAD_START := {"tunel": 75.0, "kapi": 50.0, "sur": 45.0}
+const HEAD_START := {"tunel": 75.0, "kapi": 50.0, "sur": 45.0, "tel": 45.0}
 const PAY_FIRST := 4000
 const PAY := 1000
 const PAY_CLEAN := 1500
-const WAYS := ["tunel", "kapi", "sur"]
-const WAY_NAMES := {"tunel": "tünel", "kapi": "ana kapı", "sur": "sur"}
+const WAYS := ["tunel", "kapi", "sur", "tel"]
+const WAY_NAMES := {"tunel": "tünel", "kapi": "ana kapı", "sur": "sur", "tel": "tel çit"}
+const CUT_TIME := 8.0
+const CUT_NOISE := 7.0
+const ASK_TIME := 20.0                 # seçmeyen cezaevine gider
+const FITIL_PAY := 150
+const FITIL_WAIT := 60.0
+const FIGHT := 18.0                    # Fitil bu kadar bağırır
+const WATCH := 8.0                     # varan gardiyan bu kadar başında durur
 const TIPS := [
 	"Dayı: \"Afişin arkasındaki sıva çürük. Yemekhaneden bir kaşık al, kaz. Toprağı cebinde tutma, bahçedeki tarha dök.\"",
 	"Dayı: \"Çamaşırhanede gardiyan üniforması var. Birinin arkasından yaklaşıp kartını al, ana kapıdan selam verip çık.\"",
 	"Dayı: \"Atölyede ip var. Gece güney surundan aşılır. Projektörden korkuyorsan idaredeki şalteri indir.\"",
+	"Dayı: \"Doğu surunun yıkık yerine tel çektiler. İdaredeki dolapta tel makası asılı. Devriye geçsin, sonra kes.\"",
+	"Dayı: \"Ağırlıkların oradaki Fitil'e yüz elli ver, kavga çıkarır. Bütün gardiyanlar başına koşar, meydan sana kalır.\"",
 	"Dayı: \"Üniformayla bile burunlarının dibine girme, koşma. Seni yakından tanırlar.\"",
 	"Dayı: \"Doğudaki koyda, bir de iskelede tekne olur. Sayım başlamadan karşıya geç.\"",
 ]
@@ -53,12 +64,17 @@ var prompt := ""
 
 var stars := 3
 var volunteer := false
-var items := {"kasik": false, "uniforma": false, "kart": false, "ip": false}
+var items := {"kasik": false, "uniforma": false, "kart": false, "ip": false, "makas": false}
 var dig := 0.0                         # 0..1 tünel (kayda girer)
 var soil := 0.0                        # cepteki toprak (0..1)
-var ways: Array[int] = [0, 0, 0]       # her yoldan kaç firar
+var ways: Array[int] = [0, 0, 0, 0]       # her yoldan kaç firar
 var route := ""
 var digging := 0.0                     # son kazıştan beri kalan görünme süresi
+var cut := 0.0                         # 0..1 kesilen tel
+var cutting := 0.0                     # son kesişten beri kalan görünme süresi
+var asking := false                    # yakalandı: kefalet mi cezaevi mi
+var fitil_t := 0.0                     # Fitil'in yeniden kavga çıkarmasına kalan süre
+var fight_t := 0.0                     # süren kavga
 var chase := false
 var beam_sus := 0.0
 var noise_at := Vector3.ZERO
@@ -74,6 +90,8 @@ var _counted := false                  # sayım yapıldı: aranıyorsun
 var _stash := {}
 var _tip := 0
 var _busy := false
+var _choice := 0
+var _ask_t := 0.0
 var _heat_cd := 0.0
 var _hint_cd := 0.0
 var _warned := false
@@ -121,7 +139,7 @@ func wrong(g: PrisonGuard) -> float:
 	var w := game.walker
 	if site == null or not is_instance_valid(w):
 		return 0.0
-	if digging > 0.0:
+	if digging > 0.0 or cutting > 0.0:
 		return 2.2
 	var run := Vector2(w.velocity.x, w.velocity.z).length() > 5.0
 	if items.uniforma and state == "ic":
@@ -137,6 +155,8 @@ func wrong(g: PrisonGuard) -> float:
 func reason() -> String:
 	if digging > 0.0:
 		return "Kazarken gördüler! Kaç!"
+	if cutting > 0.0:
+		return "Teli keserken gördüler! Kaç!"
 	if items.uniforma:
 		return "Üniformanın içindekini tanıdılar! Kaç!"
 	return "Gardiyan seni yasak bölgede gördü! Kaç!"
@@ -181,7 +201,14 @@ func block() -> String:
 func _physics_process(delta: float) -> void:
 	prompt = ""
 	var was := open
-	open = false
+	open = asking
+	if asking:
+		_ask_t -= delta
+		if Input.is_action_just_pressed("weapon_1"):
+			_choice = 1
+		elif Input.is_action_just_pressed("weapon_2") or _ask_t <= 0.0:
+			_choice = 2
+		return
 	_heat_cd = maxf(_heat_cd - delta, 0.0)
 	_hint_cd = maxf(_hint_cd - delta, 0.0)
 	var me := game.current_target()
@@ -280,6 +307,32 @@ func _ready_walker() -> bool:
 
 # ---------------------------------------------------------------- giriş ve çıkış
 
+## Yakalanınca sorulur, true: kefalet. Parası yetmeyen ve firar ederken yakalanan doğrudan cezaevine gider.
+func ask(n: int) -> bool:
+	if state == "kacis" or game.economy.money < int(BAIL[clampi(n, 3, 5)]):
+		return false
+	stars = maxi(n, STARS)
+	volunteer = false
+	_choice = 0
+	_ask_t = ASK_TIME
+	asking = true
+	game.hud.hide_big()
+	while asking and _choice == 0:
+		await get_tree().physics_frame
+	asking = false
+	open = false
+	print("[firar] secim: ", "kefalet" if _choice == 1 else "cezaevi")
+	return _choice == 1
+
+
+## Kefaleti öder, cezaevine hiç girmeden şehirde devam eder.
+func bail_out() -> void:
+	var f := bail()
+	game.economy.add(-f)
+	last_end = "kefalet"
+	game._respawn("Kefalet ödeyip serbest kaldın: %s. Silahların sende." % Economy.fmt(-f))
+
+
 func surrender() -> void:
 	_busy = true
 	game.walker.controls_enabled = false
@@ -343,12 +396,17 @@ func _empty() -> void:
 		items[k] = false
 	soil = 0.0
 	digging = 0.0
+	cut = 0.0
+	cutting = 0.0
 	hold = ""
 	hold_t = 0.0
 	beam_sus = 0.0
 	if site:
 		site.uniform.visible = true
 		site.rope_coil.visible = true
+		site.cutter.visible = true
+		site.cut_fence(false)
+		site.set_gate(false)
 		site.rope.visible = false
 		site.hole.visible = dig >= 1.0
 		site.poster.visible = dig < 1.0
@@ -371,18 +429,19 @@ func _people() -> void:
 	for g in guards:
 		g.chasing = false
 		g.has_card = true
-		g.sus = 0.0
-		g.heard = Vector3.INF
+		g.calm()
+	fight_t = 0.0
 	if inmates.is_empty():
 		var c := func(x: float, y: float) -> Vector3: return PrisonSite.corner() + Vector3(x * HeistSite.C, 0.06, y * HeistSite.C)
 		var seat := StreetLife.seat_lift()
 		var e := Vector3(1, 0, 0)
 		var s := Vector3(0, 0, 1)
-		for q: Array in [[[c.call(12.6, 20.4), e, "", 0.0], [c.call(24.5, 5.2), s, "", 0.0]], [[c.call(22.3, 18.5), e, "yes", 0.0], [c.call(12.3, 5.2), s, "", 0.0]],
+		for q: Array in [[[c.call(12.6, 20.4), e, "", 0.0], [c.call(24.5, 5.2), s, "", 0.0], "Dayı"], [[c.call(22.3, 18.5), e, "yes", 0.0], [c.call(12.3, 5.2), s, "", 0.0]],
 				[[c.call(22.1, 19.6), Vector3(0.8, 0, -0.6), "", 0.0], [c.call(13.5, 5.4), s, "", 0.0]], [[c.call(13.0, 13.92), -s, "sit", seat], [c.call(16.4, 5.2), s, "", 0.0]],
-				[[c.call(16.3, 13.08), s, "sit", seat], [c.call(17.5, 5.4), s, "", 0.0]], [[c.call(9.5, 20.5), s, "yes", 0.0], [c.call(20.6, 5.3), s, "", 0.0]]]:
+				[[c.call(16.3, 13.08), s, "sit", seat], [c.call(17.5, 5.4), s, "", 0.0]], [[c.call(9.5, 20.5), s, "yes", 0.0], [c.call(20.6, 5.3), s, "", 0.0], "Fitil"]]:
 			var i := PrisonInmate.new()
 			i.setup(city, Vector2i.ZERO, 0, 1, _rng)
+			i.title = q[2] if q.size() > 2 else ""
 			i.day_at = q[0]
 			i.night_at = q[1]
 			i.position = (q[0][0] as Vector3) - site.base
@@ -478,11 +537,13 @@ func _inside(delta: float, was: bool) -> void:
 		return
 	var p := w.global_position
 	digging = maxf(digging - delta, 0.0)
+	cutting = maxf(cutting - delta, 0.0)
+	_fight(delta)
 	game.weather._rain_fx.visible = not site.roofed(game.camera._cam.global_position) and not site.roofed(p)
 	for g in guards:
 		g.target = w
 	if site.zone(p) == "dis":
-		_out("sur" if route == "" else route)
+		_out(side(p))
 		return
 	_beams(p, delta)
 	_step_t -= delta
@@ -500,9 +561,15 @@ func _inside(delta: float, was: bool) -> void:
 	_use(w, p, delta)
 
 
+## Dışarı hangi yandan çıkıldı?
+static func side(p: Vector3) -> String:
+	var x := (p.x - PrisonSite.corner().x) / HeistSite.C
+	return "kapi" if x < 2.0 else ("tel" if x > PrisonSite.ROWS[0].length() - 2.0 else "sur")
+
+
 func _objective(p: Vector3) -> void:
 	var have: Array[String] = []
-	for e: Array in [["kasik", "kaşık"], ["uniforma", "üniforma"], ["kart", "kart"], ["ip", "ip"]]:
+	for e: Array in [["kasik", "kaşık"], ["uniforma", "üniforma"], ["kart", "kart"], ["ip", "ip"], ["makas", "tel makası"]]:
 		if items[e[0]]:
 			have.append(e[1])
 	var z := site.zone(p)
@@ -510,7 +577,9 @@ func _objective(p: Vector3) -> void:
 	if site.night and z != "hucre" and not chase and not items.uniforma:
 		head = "GECE YASAĞI  ·  görünme"
 	objective = head + ("  ·  üstünde: " + ", ".join(have) if have.size() > 0 else "") + ("  ·  cebin toprak dolu" if soil >= 1.0 else "")
-	if have.is_empty() and not chase and z != "yasak":
+	if fight_t > 0.0 and not chase:
+		objective = head + "  ·  gardiyanlar Fitil'in başında"
+	elif have.is_empty() and not chase and z != "yasak":
 		objective = head + "  ·  " + ("tünel %%%d" % roundi(dig * 100.0) if dig > 0.0 else "ranzada seçenekler, bahçede Dayı")
 
 
@@ -533,6 +602,7 @@ func start_chase(msg: String) -> void:
 	for g in guards:
 		g.chasing = g.global_position.distance_to(p) < 30.0
 		g.heard = Vector3.INF
+		g.fight_t = 0.0
 	_say(msg)
 	print("[firar] kovalama: ", msg)
 
@@ -649,6 +719,8 @@ func _sleep() -> void:
 
 
 func panel_text() -> String:
+	if asking:
+		return "YAKALANDIN  ·  %d YILDIZ\n\n1   Kefalet öde: %s\n     Hemen çıkarsın, silahların sende kalır.\n\n2   Kayalık Cezaevi'ne gir\n     Para ödemezsin. Kaçarsan ödül senin,\n     silahların da geri gelir.\n\n%d saniye içinde seçmezsen cezaevine gidersin." % [stars, Economy.fmt(bail()), ceili(_ask_t)]
 	var s := "KAYALIK CEZAEVİ  ·  HÜCRE 5   (%s)\n" % game.daynight.clock_text()
 	s += "\n1   " + ("Ziyareti bitir: serbest çık" if volunteer else "Kefalet öde: %s, silahların geri verilir" % Economy.fmt(bail()))
 	s += "\n2   " + ("Uyu ve çık" if volunteer else "Cezanı çek: %d gün, bedava; ağır silahların gider" % days())
@@ -657,6 +729,7 @@ func panel_text() -> String:
 	s += "\nTünel: %s" % ("HAZIR, afişin yerindeki delikten gir" if dig >= 1.0 else ("kaşık bul, afişin arkasını kaz" if dig <= 0.0 else "%%%d kazıldı" % roundi(dig * 100.0)))
 	s += "\nKapı: üniforma %s, kart %s" % ["TAMAM" if items.uniforma else "(çamaşırhane)", "TAMAM" if items.kart else "(gardiyanın cebi)"]
 	s += "\nSur: ip %s, gece güney surundan" % ("TAMAM" if items.ip else "(atölye)")
+	s += "\nTel çit: makas %s, doğu surundan" % ("TAMAM" if items.makas else "(idare)")
 	return s
 
 
@@ -736,15 +809,76 @@ func _use(w: OnFoot, p: Vector3, delta: float) -> void:
 			site.cut_power(DARK_TIME)
 			noise(p, 14.0)
 			_say("Elektrik kesildi: projektörler söndü, gardiyanlar zor görüyor.")
+	elif not items.makas and _at(PrisonSite.LOCKER, 1.6):
+		prompt = "E: Tel makasını al"
+		if hit:
+			items.makas = true
+			site.cutter.visible = false
+			_take("Tel makası sende. Doğu surunun yıkık yerindeki çiti kes; devriyeyi kolla.")
+	elif not site.fence_cut and _at(PrisonSite.FENCE, 1.5):
+		_fence(p, delta)
 	elif _at(PrisonSite.GATE, 2.6):
 		_gate(hit)
 	elif _at(PrisonSite.ROPE, 2.0):
 		_wall(w, hit)
-	elif not site.night and inmates.size() > 0 and _near(inmates[0].global_position, w) < 2.0:
-		prompt = "E: Dayı ile konuş"
-		if hit:
-			_say(TIPS[_tip % TIPS.size()])
-			_tip += 1
+	elif not site.night and not chase:
+		_talk(w, hit)
+
+
+func _talk(w: OnFoot, hit: bool) -> void:
+	for i in inmates:
+		if i.title == "" or i.is_down or (i.title == "Fitil" and fight_t > 0.0) or _near(i.global_position, w) > 2.0:
+			continue
+		if i.title == "Dayı":
+			prompt = "E: Dayı ile konuş"
+			if hit:
+				_say(TIPS[_tip % TIPS.size()])
+				_tip += 1
+		elif fitil_t > 0.0:
+			prompt = "Fitil: \"Dur biraz, soluklanayım.\""
+		else:
+			prompt = "E: Fitil'e %s ver, kavga çıkarsın" % Economy.fmt(FITIL_PAY)
+			if hit and game.economy.money < FITIL_PAY:
+				_say("Fitil: \"Parasız kavga mı olur?\"")
+			elif hit:
+				game.economy.add(-FITIL_PAY)
+				distract(i)
+		return
+
+
+## Fitil bağırır: kovalamayan bütün gardiyanlar başına koşar, bir süre orada kalır.
+func distract(i: PrisonInmate) -> void:
+	fitil_t = FITIL_WAIT
+	fight_t = FIGHT
+	noise_at = i.global_position
+	i.set_emote("kavga")
+	Sfx.play("crowd_cheer", i.global_position + Vector3.UP, 0.0, 0.8, 20.0)
+	Sfx.play("cezaevi_duduk", i.global_position + Vector3.UP * 1.6, -3.0, 1.0, 14.0)
+	var c := site.cell_of(i.global_position)
+	var spots: Array[Vector2i] = []
+	for y: int in [-1, 1]:
+		for x in [0, -1, 1, -2, 2]:
+			if not site._grid.is_point_solid(c + Vector2i(x, y)):
+				spots.append(c + Vector2i(x, y))
+	for k in guards.size():
+		if not guards[k].chasing:
+			guards[k].rush(site.center(spots[k % spots.size()]), WATCH)
+	_say("Fitil: \"Bana mı baktın sen?!\" Gardiyanlar ona koşuyor, fırsat bu fırsat.")
+	print("[firar] Fitil kavga cikardi")
+
+
+func _fight(delta: float) -> void:
+	fitil_t = maxf(fitil_t - delta, 0.0)
+	if fight_t <= 0.0:
+		return
+	var old := fight_t
+	fight_t -= delta
+	for i in inmates:
+		if i.title == "Fitil" and not site.night:
+			if fight_t <= 0.0:
+				i.settle(false)
+			elif floori(old / 1.7) != floori(fight_t / 1.7):
+				Sfx.play("punch", i.global_position + Vector3.UP, -4.0, randf_range(0.8, 1.1), 10.0)
 
 
 func _take(text: String) -> void:
@@ -817,6 +951,32 @@ func _crawl() -> void:
 	game.home.ui.fade(false)
 
 
+func _fence(p: Vector3, delta: float) -> void:
+	if not items.makas:
+		prompt = "Sur burada yıkık, tel çekmişler: kesecek bir şey gerek"
+		return
+	prompt = "E (basılı tut): Teli kes  ·  %%%d" % floori(cut * 100.0)
+	if not Input.is_action_pressed("talk") or chase:
+		return
+	cutting = 0.7
+	cut += delta / CUT_TIME
+	hold = "tel"
+	hold_t = cut
+	_dig_t -= delta
+	if _dig_t <= 0.0:
+		_dig_t = 1.0
+		Sfx.play("ski_clip", p + Vector3.UP, -5.0, _rng.randf_range(0.65, 0.8), 7.0)
+		if _rng.randf() < 0.3:
+			noise(p, CUT_NOISE)
+	if cut >= 1.0:
+		cutting = 0.0
+		hold = ""
+		hold_t = 0.0
+		site.cut_fence(true)
+		_say("Tel açıldı! Çık, kuzeydoğudaki koyda tekne bekliyor.")
+		print("[firar] tel kesildi")
+
+
 func _gate(hit: bool) -> void:
 	if site.gate_open:
 		return
@@ -825,7 +985,6 @@ func _gate(hit: bool) -> void:
 		return
 	prompt = "E: Kartı okut, kapıyı aç"
 	if hit:
-		route = "kapi"
 		site.set_gate(true)
 		_say("Kapı açıldı. Acele etmeden yürü." if items.uniforma else "Kapı açıldı! Koş!")
 
@@ -955,15 +1114,17 @@ func get_state() -> Dictionary:
 
 func set_state(d: Variant) -> void:
 	dig = 0.0
-	ways.assign([0, 0, 0])
+	ways.assign([0, 0, 0, 0])
 	if d is Dictionary:
 		dig = clampf(float((d as Dictionary).get("tunel", 0.0)), 0.0, 1.0)
 		var y: Array = (d as Dictionary).get("yollar", [])
-		for i in mini(3, y.size()):
+		for i in mini(ways.size(), y.size()):
 			ways[i] = maxi(int(y[i]), 0)
 
 
 func reset() -> void:
+	asking = false
+	fitil_t = 0.0
 	if state != "bos":
 		_stash = {}
 		_end("sifir")
