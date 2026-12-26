@@ -19,9 +19,10 @@ const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
 ## 32: karakter tasarımı, 33: dövüş kulübü, 34: araca tutunma;
 ## 35: deniz uçağı kalkışı, 36: posta uçuşu; 37-38: Hurda Arenası: yandan vuruş, Buldozer;
 ## 39-40: Derin Mavi: batığa dalış, köpekbalığı; 41-42: kayak: rampadan atlayış, çığ;
-## 43-44: mağaralar: arabayla Buz Mağarası, yarasalar; 45-46: Fırtına Avcısı: hortumu kovalama, savrulma).
+## 43-44: mağaralar: arabayla Buz Mağarası, yarasalar; 45-46: Fırtına Avcısı: hortumu kovalama, savrulma;
+## 47-48: Ağır Yük: yol kesen dorseyle savrulur, tanker virajda devrilip patlar).
 const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2,
-	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2]
+	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2]
 
 var game: Game
 var shot := 1
@@ -2006,3 +2007,124 @@ func _shot_46() -> void:
 		c.y = maxf(c.y, 1.3)
 		_look(c, (mid[0] as Vector3) - out[0] * 6.0 + Vector3.UP * lerpf(1.8, 1.4, u), lerpf(64.0, 72.0, u))
 	_title("GÖĞE SAVRUL", 0.9)
+
+
+# ---------------------------------------------------------------- Ağır Yük
+
+## Çekiciyi yolun başına koyar, arkasına dorse bağlar. Çekici çizilmiş yolda yürür, dorseyi oyunun fiziği savurur.
+func _haul(kind: String, truck: Vehicle, fn: Callable, lead: float) -> Dorse:
+	_script(truck)
+	_drive(truck, fn, -lead)
+	truck.reset_physics_interpolation()
+	for i in 4:  # ışınlanma hızı sönsün: yoksa pim dorseyi fırlatır
+		await get_tree().physics_frame
+	var d := Dorse.create(kind)
+	d.rotation.y = truck.global_rotation.y
+	d.position = truck.global_position + truck.global_basis.z * 6.0
+	game.add_child(d)
+	d.hitch(truck)
+	d.linear_velocity = truck.velocity_now()
+	return d
+
+
+## Akşam, değerli yük: ateş eden kamyoneti dorse yandan süpürür; vuruş ağır çekim.
+func _shot_47() -> void:
+	_time(17.8)
+	var x := 8.0 * City.BLOCK
+	var truck := _stage(Vector3(x, 0, 830), "tir")
+	await _wait(2.0)
+	_no_traffic()
+	_clear(Vector3(x, 0, 860), Vector3(x, 0, 640), 9.0)
+	var spd := 22.0
+	var hit := [-1.0, 0.0, 0.0]
+	var fn := func(t: float) -> Vector3:
+		return Vector3(x - 1.8 + 3.4 * smoothstep(0.75, 1.65, t) - 2.4 * smoothstep(1.9, 3.1, t), 0, 790.0 - spd * t)
+	var d := await _haul("kasa", truck, fn, 1.2)
+	var foe := _loose("pickup", Color(0.07, 0.07, 0.08), Vector3(x + 4.0, 0, 790.0 + spd * 1.2 + 9.0), Vector3.FORWARD)
+	var tail := _car("sedan", Color(0.08, 0.08, 0.1))
+	_title("YOL KESENLERİ SAVUR", 0.15)
+	_tick = func(t: float) -> void:
+		_drive(truck, fn, t)
+		var zt := 790.0 - spd * t
+		_drive(tail, func(q: float) -> Vector3: return Vector3(x - 1.4 + 0.8 * sin(q * 1.7), 0, 790.0 - spd * q + 25.0 - 1.4 * q), t)
+		if hit[0] < 0.0:
+			var want := Vector3(x + 3.9, 0, zt + lerpf(9.0, 5.2, _ease((t + 0.4) / 1.4)))
+			foe.linear_velocity = Vector3((want.x - foe.global_position.x) * 5.0, foe.linear_velocity.y, -spd + clampf((want.z - foe.global_position.z) * 5.0, -9.0, 9.0))
+			foe.angular_velocity = Vector3.ZERO
+			if t > hit[2] and t > 0.15:  # yolcu dorseye ateş eder
+				hit[2] = t + 0.13
+				var m := foe.global_transform * Vector3(-0.95, 0.75, -0.3)
+				Combat.muzzle_flash(game, m)
+				Combat.tracer(game, m, d.global_transform * Vector3(1.2, 1.6 + 0.8 * sin(t * 31.0), -2.0))
+			var l := d.global_transform.affine_inverse() * foe.global_position
+			if t > 1.0 and absf(l.x) < 2.45 and absf(l.z) < 6.0:
+				hit[0] = 0.0
+				print("[fragman] vurus %.2f" % t)
+				foe.linear_velocity = Vector3(6.5, 5.2, -spd * 0.8)
+				foe.angular_velocity = Vector3(-0.6, 1.2, -5.2)
+				Combat.puff(game, foe.global_position + Vector3(-1.0, 0.4, 0), Color(1.0, 0.8, 0.5), 0.5, 0.14)
+				Sfx.play("crash", foe.global_position, 4.0, 0.9, 20.0)
+		else:
+			hit[0] += 1.0 / FPS
+			Engine.time_scale = lerpf(0.38, 1.0, smoothstep(0.7, 1.2, hit[0]))
+			if hit[0] > 1.0 and hit[1] == 0.0:
+				hit[1] = 1.0
+				foe.take_damage(500.0)
+		var u := _ease(t / 2.2)
+		_look(Vector3(x + lerpf(4.4, 6.4, u), lerpf(1.0, 1.6, u), zt - lerpf(8.0, 5.6, u)), Vector3(x + lerpf(0.4, 1.9, u), 1.5, zt + 5.0), lerpf(58.0, 64.0, u))
+	await _lead_in(1.2)
+
+
+## Akaryakıt tankeri viraja hızlı girer: yatar, kopar, patlar; çekici alevin önünden kaçar.
+func _shot_48() -> void:
+	_time(17.2)
+	var n := game.city.node_pos(Vector2i(9, 7))
+	var truck := _stage(n + Vector3(-70, 0, 3.4), "tir")
+	await _wait(2.5)
+	_no_traffic()
+	_clear(n - Vector3(110, 0, 0), n + Vector3(60, 0, 0), 9.0)
+	_clear(n - Vector3(0, 0, 90), n + Vector3(0, 0, 60), 9.0)
+	var r := 14.0
+	var c := n + Vector3(-r + 3.6, 0, -r + 3.6)
+	var sp := 16.5
+	var t0 := 0.35
+	var fn := func(t: float) -> Vector3:
+		var s := (t - t0) * sp
+		var arc := r * PI * 0.5
+		if s < 0.0:
+			return c + Vector3(s, 0, r)
+		if s < arc:
+			return c + Vector3(sin(s / r), 0, cos(s / r)) * r
+		return c + Vector3(r, 0, -(s - arc))
+	var d := await _haul("tanker", truck, fn, 1.4)
+	d.slosh = 2.4
+	var st := [-1.0, 0.0]
+	_title("YÜKÜ DEVİRMEDEN YETİŞTİR", 0.15)
+	_tick = func(t: float) -> void:
+		_drive(truck, fn, t)
+		if st[0] < 0.0:
+			if t > t0 + 0.15 and d.global_basis.y.y > 0.3:  # sahne zamanında yatsın
+				d.apply_torque(-d.global_basis.z * 120000.0)
+			if d.global_basis.y.y < 0.45:
+				st[0] = 0.0
+				print("[fragman] devrildi %.2f" % t)
+				d.release(false)
+				Sfx.play("crash", d.global_position, 5.0, 0.7, 30.0)
+		else:
+			st[0] += 1.0 / FPS
+			var a: float = st[0]
+			Engine.time_scale = lerpf(1.0, 0.45, smoothstep(0.0, 0.25, a))
+			if a < 0.75:
+				Combat.impact(game, d.global_transform * Vector3(1.3, 0.9, 3.0 - a * 8.0), "metal")
+			elif st[1] == 0.0:
+				st[1] = 1.0
+				d.visible = false
+				for q: float in [-3.5, 0.0, 3.5]:
+					var o := d.global_transform * Vector3(0, 1.2, q)
+					Combat.fireball(game, o)
+					Combat.fireball(game, o + Vector3(0, 2.2, 0))
+				Sfx.play("explosion", d.global_position, 8.0, 0.8, 30.0)
+		var u := _ease(t / 3.0)
+		var p := truck.global_position.lerp(d.global_position, _ease((t - 0.5) / 0.7) * 0.75)
+		_look(n + Vector3(lerpf(15.0, 19.0, u), lerpf(1.2, 2.0, u), lerpf(-1.5, -3.5, u)), Vector3(p.x, 2.1, p.z), lerpf(46.0, 62.0, u))
+	await _lead_in(1.4)
