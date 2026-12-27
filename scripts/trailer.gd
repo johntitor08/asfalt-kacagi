@@ -21,9 +21,10 @@ const CBAR := 4.0 * 60.0 / 140.0 # kovalamaca ölçüsü
 ## 39-40: Derin Mavi: batığa dalış, köpekbalığı; 41-42: kayak: rampadan atlayış, çığ;
 ## 43-44: mağaralar: arabayla Buz Mağarası, yarasalar; 45-46: Fırtına Avcısı: hortumu kovalama, savrulma;
 ## 47-48: Ağır Yük: yol kesen dorseyle savrulur, tanker virajda devrilip patlar;
-## 49-50: Firar: bahçede kovalamaca, gece iple surdan aşma; 51-52: Halı Saha: gol, kupa töreni).
+## 49-50: Firar: bahçede kovalamaca, gece iple surdan aşma; 51-52: Halı Saha: gol, kupa töreni;
+## 53-56: Lunapark: hız treninde ilk düşüş, takla, çarpışan arabalar, serbest düşüş).
 const LENGTHS := [0.0, BAR * 2, BAR * 2, BAR, BAR, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, BAR * 2 + 2.0, CBAR * 2, BAR * 2, BAR * 2,
-	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2]
+	BAR * 2, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, CBAR * 3, CBAR * 3, CBAR * 2, BAR * 2, BAR * 2, BAR * 2, 1.0, CBAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, BAR, BAR * 2, CBAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, BAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2, CBAR * 2]
 
 var game: Game
 var shot := 1
@@ -2306,3 +2307,129 @@ func _shot_52() -> void:
 		var u := _ease(t / 3.4)
 		var p := w.global_position
 		_look(p + fwd * lerpf(3.4, 5.2, u) + side * lerpf(-2.4, 1.8, u) + Vector3.UP * lerpf(0.7, 1.5, u), p + Vector3.UP * lerpf(1.75, 1.45, u), lerpf(52.0, 60.0, u))
+
+
+# ---------------------------------------------------------------- Lunapark
+
+## Oyuncuyu oyuncağa bindirir. Oyuncaklar her karede yürür, fizik aradeğerlemesi yoktur: kamera da öyle olmalı.
+func _park(key: String, hour: float) -> LunaparkSite:
+	await _on_foot(LunaparkSite.ORIGIN + Vector3(0, 0.1, -9.0))
+	_time(hour)
+	game.arsenal.current = -1
+	await _wait(0.6)
+	game.lunapark.enter_now(key)
+	game.lunapark.force = {"eller": true}
+	game.hud.visible = false
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	cam.make_current()
+	return game.city.lunapark
+
+
+## Treni rayın s metresine, orada olması gereken hızla koyar.
+func _train(tr: CoasterRide, s: float) -> void:
+	tr.depart()
+	tr.s = s
+	tr.v = CoasterTrack.speed[int(s / CoasterTrack.ds)]
+	for m in tr.riders + [tr.me]:
+		m.cheer = 1.0
+
+
+## Tepeden ilk düşüş: kamera ön vagonun önünde, treni karşısına alıp onunla birlikte iner.
+func _shot_53() -> void:
+	var site := await _park("tren", 16.4)
+	var tr := site.coaster
+	_title("LUNAPARK'TA HIZ TRENİNE BİN", 0.15)
+	var st := [false]
+	_tick = func(t: float) -> void:
+		if not st[0]:
+			st[0] = true
+			_train(tr, CoasterTrack.top_s + 9.0)
+		var u := _ease(t / 3.4)
+		var x := tr.cars[0].global_transform
+		var from := x * Vector3(lerpf(2.6, 2.1, u), lerpf(1.3, 2.4, u), lerpf(5.2, 6.4, u))
+		_look(from, x * Vector3(0, 0.75, -1.4), lerpf(50.0, 64.0, u))
+
+
+## Takla: kamera halkanın önünde yerde, gözü trende.
+func _shot_54() -> void:
+	var site := await _park("tren", 17.2)
+	var tr := site.coaster
+	_title("BAŞ AŞAĞI DÖN", 0.15)
+	var o := LunaparkSite.ORIGIN
+	var st := [false, Vector3.ZERO]
+	_tick = func(t: float) -> void:
+		if not st[0]:
+			st[0] = true
+			_train(tr, CoasterTrack.loop_s.x - 14.0)
+			st[1] = tr.cars[1].global_position
+		st[1] = (st[1] as Vector3).lerp(tr.cars[1].global_position, 0.25)
+		var u := _ease(t / 3.4)
+		var mid := o + Vector3(-3.5, 11.0, -72.0)
+		_look(o + Vector3(lerpf(-13.0, -8.0, u), 3.2, -57.0), mid.lerp(st[1], 0.7), lerpf(58.0, 52.0, u))
+
+
+## Çarpışan arabalar: oyuncu sarı arabaya yandan bindirir; vuruş anı ağır çekim.
+func _shot_55() -> void:
+	var site := await _park("pist", 20.2)
+	var rk := site.rink
+	for i in 600:
+		if rk.state == "oyun":
+			break
+		await get_tree().physics_frame
+	_title("ÇARPIŞAN ARABALARDA KAPIŞ", 0.15)
+	var put := func(k: int, p: Vector2, to: Vector2, v: float) -> void:
+		var c := rk.cars[k]
+		var d := (to - p).normalized()
+		c.p = p
+		c.yaw = atan2(d.x, d.y)
+		c.v = d * v
+		c.spin = 0.0
+	var hit := Vector2(2.4, 3.4)
+	var st := [false, 0.0, Vector2.ZERO]
+	_tick = func(t: float) -> void:
+		if not st[0]:
+			st[0] = true
+			put.call(1, Vector2(-10.0, 3.4), Vector2(2, 4.4), 3.0)
+			put.call(2, Vector2(-7.0, 6.6), Vector2(2, 6.4), 2.0)
+			put.call(3, Vector2(-9.5, 1.0), Vector2(0, 5), 2.0)
+			put.call(5, Vector2(-10.0, -4.0), Vector2(-3, 4), 1.5)
+			put.call(6, Vector2(-10.6, -6.6), Vector2(-4, 0), 1.5)
+			st[2] = hit
+		if st[1] == 0.0:   # vuruşa kadar ikisi de çizilmiş yolda
+			var a := 1.15 - t
+			put.call(0, hit + Vector2(-4.9 * a - 1.0, 0.0), hit + Vector2(9, 0), 5.2)
+			put.call(4, hit + Vector2(0.75, 2.8 * a), hit + Vector2(0.75, -20.0), 2.8)
+			if a <= 0.02:
+				st[1] = 0.001
+				rk.drive = Vector2(0.25, 1.0)
+				rk.cars[4].back = 1.7   # geri çekilsin: oyuncunun önünü kapatmasın
+		else:
+			st[1] += 1.0 / FPS
+			Engine.time_scale = 0.3 if st[1] < 0.45 else lerpf(0.3, 1.0, smoothstep(0.45, 0.7, st[1]))
+		var c0 := rk.cars[0].p.lerp(rk.cars[4].p, 0.4 if st[1] < 0.6 else 0.12)
+		st[2] = (st[2] as Vector2).lerp(c0, 0.06)
+		var u := _ease(t / 3.4)
+		var g := rk.global_transform
+		var m: Vector2 = st[2]
+		_look(g * Vector3(lerpf(5.8, 5.0, u), lerpf(1.0, 1.7, u), lerpf(-0.6, -2.0, u)), g * Vector3(m.x, 0.8, m.y), lerpf(54.0, 58.0, u))
+
+
+## Serbest düşüş: halka tepede bekler, bırakılır; kamera üstünden bakarak peşinden düşer, altta park.
+func _shot_56() -> void:
+	var site := await _park("kule", 15.6)
+	var tw := site.tower
+	tw.wide = true
+	_title("39 METREDEN DÜŞ", 0.15)
+	var st := [false, 0.0]
+	_tick = func(t: float) -> void:
+		if not st[0]:
+			st[0] = true
+			tw.y = DropTower.TOP
+			tw.v = 0.0
+			tw.state = "dur"
+			tw._wait = 0.95
+			st[1] = tw.global_position.y + tw.y
+		var at_ := tw.ring.global_position
+		st[1] = maxf(lerpf(st[1], at_.y, 0.16), at_.y - 1.0)
+		var u := _ease(t / 3.4)
+		_look(Vector3(at_.x + lerpf(3.0, 2.2, u), st[1] + lerpf(1.6, 2.8, u), at_.z + lerpf(6.0, 5.4, u)), at_ + Vector3(-0.6, 0.7, 0.0), lerpf(58.0, 68.0, u))
