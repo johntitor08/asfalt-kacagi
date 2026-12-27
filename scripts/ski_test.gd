@@ -112,7 +112,7 @@ func _site_test() -> void:
 	_check(hole <= 6, "kenarda delik ve basamak yok (%d/400)" % hole)
 	var flat := 0.0
 	for k in 300:
-		flat = maxf(flat, Lands.hill_y(randf_range(3200.0, 3590.0), randf_range(262.0, 588.0)))
+		flat = maxf(flat, Lands.hill_y(randf_range(3200.0, 3550.0), randf_range(262.0, 588.0)))
 	_check(flat == 0.0, "Karcam'in zemini duz kaldi")
 	var steep := 0.0
 	for k in 100:

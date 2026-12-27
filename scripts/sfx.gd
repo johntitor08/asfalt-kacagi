@@ -211,6 +211,111 @@ func _football_sounds() -> void:
 	_add("whistle", w, 0.4)
 
 
+## Lunapark: trenin uğultusu, zincir, çığlık, mantar tüfek, pistin tamponu ve atlıkarıncanın valsi.
+func _lunapark_sounds() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 1907
+	# tren döngüsü: ray uğultusu, teker takırtısı
+	var roar := Synth.noise(r, 2.4, 0.86)
+	var hiss := Synth.noise(r, 2.4, 0.3)
+	Synth.highpass(hiss, 1500.0)
+	for i in roar.size():
+		var t := float(i) / Synth.SR
+		var clat := exp(-fposmod(t * 9.0, 1.0) * 7.0)
+		roar[i] = roar[i] * (1.5 + clat) + hiss[i] * 0.1 + (sin(TAU * 71.0 * t) + 0.6 * sin(TAU * 143.0 * t)) * 0.05
+	_add("ride_roar", Synth.make_loopable(roar, 0.4), 0.8, true)
+	var clack := Synth.noise(r, 0.09, 0.25, 60.0)
+	Synth.mix(clack, Synth.sine(410.0, 0.08, 55.0), 0, 0.7, false)
+	_add("ride_clack", clack, 0.6)
+	# pistin uğultusu: şebeke vızıltısı
+	var hum := Synth.make(1.0)
+	for i in hum.size():
+		var t := float(i) / Synth.SR
+		hum[i] = sin(TAU * 100.0 * t) + 0.5 * sin(TAU * 200.0 * t) + 0.35 * sin(TAU * 300.0 * t) + 0.2 * (fposmod(t * 50.0, 1.0) - 0.5)
+	_add("ride_hum", hum, 0.35, true)
+	var bump := Synth.noise(r, 0.3, 0.9, 16.0)
+	Synth.mix(bump, Synth.sine(92.0, 0.26, 14.0, -1.2), 0, 1.2, false)
+	Synth.mix(bump, Synth.sine(640.0, 0.07, 45.0, -2.0), 0, 0.2, false)
+	_add("ride_bump", bump, 0.9)
+	var ring := Synth.make(1.5)
+	for k in 9:
+		Synth.mix(ring, Synth.bell(1480.0, 0.5, 9.0), int(k * 0.085 * Synth.SR), 0.7, false)
+	_add("ride_bell", ring, 0.55)
+	_add("ride_ding", Synth.bell(1960.0, 0.7, 6.0), 0.6)
+	var cork := Synth.noise(r, 0.12, 0.45, 48.0)
+	Synth.mix(cork, Synth.sine(300.0, 0.1, 34.0, 5.0), 0, 0.9, false)
+	_add("ride_cork", cork, 0.85)
+	var rel := Synth.noise(r, 0.7, 0.35, 5.0)
+	Synth.mix(rel, Synth.sine(130.0, 0.2, 18.0, -2.0), 0, 1.6, false)
+	_add("ride_release", rel, 0.8)
+	# mide: guruldayan, kayan bir ton
+	var sick := Synth.make(0.9)
+	var ph := 0.0
+	for i in sick.size():
+		var t := float(i) / Synth.SR
+		ph += (150.0 - 60.0 * t + 34.0 * sin(TAU * 6.5 * t)) / Synth.SR
+		sick[i] = (fmod(ph, 1.0) - 0.5) * minf(t * 14.0, 1.0) * minf((0.9 - t) * 5.0, 1.0) * (0.6 + 0.4 * sin(TAU * 13.0 * t))
+	Synth.lowpass(sick, 620.0)
+	_add("ride_sick", sick, 0.7)
+	# çığlık: ünlü sesleri birbirine karışan sekiz kişi
+	var scream := Synth.make(2.3)
+	for v in 8:
+		var hz := r.randf_range(620.0, 1150.0)
+		var from := r.randf_range(0.0, 0.35)
+		var dur := r.randf_range(1.2, 1.8)
+		var p := 0.0
+		var n := int(dur * Synth.SR)
+		var at := int(from * Synth.SR)
+		var vib := r.randf_range(5.0, 7.5)
+		for i in mini(n, scream.size() - at):
+			var t := float(i) / Synth.SR
+			var u := t / dur
+			p += hz * (0.82 + 0.3 * sin(PI * minf(u * 1.3, 1.0)) + 0.03 * sin(TAU * vib * t)) / Synth.SR
+			var s := fmod(p, 1.0)
+			scream[at + i] += (sin(TAU * s) + 0.55 * sin(TAU * 2.0 * s) + 0.3 * sin(TAU * 3.0 * s) + 0.13 * r.randf_range(-1.0, 1.0)) * minf(t * 12.0, 1.0) * pow(1.0 - u, 0.7) * 0.2
+	Synth.lowpass(scream, 3600.0)
+	_add("ride_scream", _slap(scream, [[0.11, 0.25], [0.23, 0.14]]), 0.6)
+	_waltz()
+
+
+## Atlıkarıncanın valsi (kendi bestemiz): 16 ölçü, do majör, org ve çan.
+func _waltz() -> void:
+	const BEAT := 0.36
+	const TUNE := [[76, 2], [79, 1], [77, 1], [76, 1], [74, 1], [72, 2], [67, 1], [69, 3], [74, 2], [77, 1], [76, 1], [74, 1], [72, 1], [71, 2], [74, 1], [67, 3],
+		[76, 2], [79, 1], [84, 2], [83, 1], [81, 2], [77, 1], [81, 3], [79, 1], [77, 1], [76, 1], [74, 1], [79, 1], [71, 1], [72, 3], [72, 2], [0, 1]]
+	const CHORDS := [48, 48, 48, 53, 50, 43, 43, 43, 48, 48, 53, 53, 48, 43, 48, 48]
+	const MINOR := [50]
+	var b := Synth.make(BEAT * 48.0)
+	var cache := {}
+	var organ := func(m: int, dur: float) -> PackedFloat32Array:
+		var key := "%d:%.2f" % [m, dur]
+		if not cache.has(key):
+			var f := Synth.hz(m)
+			var o := Synth.make(dur)
+			for i in o.size():
+				var t := float(i) / Synth.SR
+				var trem := 1.0 + 0.012 * sin(TAU * 6.2 * t)
+				o[i] = (sin(TAU * f * t) + 0.55 * sin(TAU * 2.0 * f * t * 1.001) + 0.3 * sin(TAU * 3.0 * f * t) + 0.18 * sin(TAU * 4.0 * f * t * 0.999)) * trem * minf(t * 70.0, 1.0) * minf((dur - t) * 40.0, 1.0)
+			cache[key] = o
+		return cache[key]
+	var at := 0
+	for n: Array in TUNE:
+		if n[0] > 0:
+			var from := int(at * BEAT * Synth.SR)
+			Synth.mix(b, organ.call(n[0], n[1] * BEAT * 0.94), from, 0.5)
+			Synth.mix(b, Synth.bell(Synth.hz(n[0] + 12), 0.5, 7.0), from, 0.16)
+		at += int(n[1])
+	for k in CHORDS.size():
+		var root: int = CHORDS[k]
+		var third := 3 if root in MINOR else 4
+		Synth.mix(b, organ.call(root - 12 if root > 46 else root, BEAT * 0.8), int(k * 3 * BEAT * Synth.SR), 0.55)
+		for beat: int in [1, 2]:
+			for iv: int in [12, 12 + third, 19]:
+				Synth.mix(b, organ.call(root + iv, BEAT * 0.4), int((k * 3 + beat) * BEAT * Synth.SR), 0.17)
+	Synth.lowpass(b, 5200.0)
+	_add("lunapark", b, 0.6, true)
+
+
 ## Kalabalık: perdesi yavaşça gezinen çok sayıda ünlü sesi ve nefes gürültüsü.
 func _crowd_noise(r: RandomNumberGenerator, dur: float, voices: int) -> PackedFloat32Array:
 	var b := Synth.noise(r, dur, 0.7)
@@ -423,6 +528,7 @@ func _heli_sound(r: RandomNumberGenerator) -> void:
 	_heist_sounds()
 	_derby_sounds()
 	_football_sounds()
+	_lunapark_sounds()
 	_add("heli", Synth.make_loopable(b, (fade + 0.5) / Synth.SR), 0.8, true)
 
 

@@ -448,6 +448,7 @@ func cling_pose(kind: String, acc: Vector2, speed: float, low := 0.6) -> void:
 	_cl_speed = speed
 
 
+var cheer := 0.0         # oturan (lunapark): 1 = elleri havada
 var _act := ""           # futbol hareketi (ACTS); süresi dolunca söner
 var _act_t := 0.0
 var _act_k := 0.0
@@ -1029,8 +1030,15 @@ func _pose_rig(dt: float) -> void:
 			ar = ar.lerp(Vector3(0.85 + st * 0.18, 0.12, 0.0), k)
 			el = lerpf(el, 0.55, k)
 			er = lerpf(er, 0.55, k)
-		curl_l = lerpf(curl_l, 1.35, k)
-		curl_r = lerpf(curl_r, 1.35, k)
+			if cheer > 0.0:   # lunapark: eller havada
+				var u := cheer * k
+				al = al.lerp(Vector3(2.75 + 0.1 * sin(_clock * 11.0), 0.0, -0.3), u)
+				ar = ar.lerp(Vector3(2.75 - 0.1 * sin(_clock * 12.0), 0.0, 0.3), u)
+				el = lerpf(el, 0.2, u)
+				er = lerpf(er, 0.2, u)
+				hd.x = lerpf(hd.x, 0.16, u)
+		curl_l = lerpf(curl_l, 1.35 * (1.0 - 0.7 * cheer), k)
+		curl_r = lerpf(curl_r, 1.35 * (1.0 - 0.7 * cheer), k)
 
 	var e: Array[Vector3] = [hips, chest, hd, leg_lq, Vector3(kl, 0.0, 0.0), Vector3(fl, 0.0, splay), leg_rq, Vector3(kr, 0.0, 0.0), Vector3(fr, 0.0, -splay),
 		al, Vector3(el, 0.0, 0.0), Vector3(0.0, 0.0, curl_l), ar, Vector3(er, 0.0, 0.0), Vector3(0.0, 0.0, -curl_r)]

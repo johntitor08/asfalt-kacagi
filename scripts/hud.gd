@@ -381,6 +381,8 @@ func _process(delta: float) -> void:
 				job = game.derby
 			elif game.football.active:
 				job = game.football
+			elif game.lunapark.active:
+				job = game.lunapark
 			elif game.prison.active:
 				job = game.prison
 			elif game.haul.active:
@@ -460,6 +462,7 @@ func _process(delta: float) -> void:
 		blips.append_array(game.derby.blips())
 		blips.append_array(game.haul.blips())
 		blips.append_array(game.football.blips())
+		blips.append_array(game.lunapark.blips())
 		blips.append_array(game.prison.blips())
 		blips.append_array(game.smuggling.blips())
 		blips.append_array(game.roadblocks.blips())
@@ -769,7 +772,7 @@ func _update_help(delta: float) -> void:
 		}[mode]
 	_help_t = maxf(_help_t - delta, 0.0)
 	_help.modulate.a = clampf(_help_t, 0.0, 1.0)
-	_help.visible = _help_t > 0.0 and hints
+	_help.visible = _help_t > 0.0 and hints and not (game and game.lunapark.active)
 
 
 ## Görev hedefi varsa ona, yoksa hedef noktasına GPS rotası (0,3 saniyede bir yenilenir).
@@ -927,6 +930,8 @@ func _update_weapon() -> void:
 	if harpoon:
 		_weapon.text = "ZIPKIN" if game.sea.dive.loaded() else "ZIPKIN   KURULUYOR..."
 		_weapon.tint = Ui.BOYA
+	elif game and game.lunapark.active:
+		_weapon.text = ""
 	elif a.armed():
 		var w: Dictionary = Arsenal.W[a.current]
 		var t := "%s%s   %d | %d" % [w.name, game.poyraz.smith.tag(a.current) if game else "", a.mag[a.current], a.reserve[a.current]]
@@ -939,11 +944,11 @@ func _update_weapon() -> void:
 		_weapon.text = t
 		_weapon.tint = Color(1.0, 0.5, 0.4) if a.total_ammo(a.current) == 0 else Ui.BOYA
 	else:
-		_weapon.text = "YUMRUK" if is_instance_valid(game.walker) and not game.football.active else ""
+		_weapon.text = "YUMRUK" if is_instance_valid(game.walker) and not game.football.active and not game.lunapark.active else ""
 		_weapon.tint = Ui.BOYA
 	_cross.visible = playing and (a.can_fire_here() or harpoon) and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	_cross.spread = 1.0 if is_instance_valid(vehicle) else (0.35 if Input.is_action_pressed("aim") else 0.7)
-	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.heist.open or game.derby.open or game.football.open or game.prison.open or game.street.playing()))
+	_shop.visible = a.shop_open >= 0 or (game and (game.garage.open >= 0 or game.business.open >= 0 or game.exports.open or game.tuning.open or game.heist.open or game.derby.open or game.football.open or game.prison.open or game.lunapark.open or game.street.playing()))
 	_shop.compact = game != null and (game.heist.open or game.prison.open or game.football.open)  # soygun panosu uzundur
 	if game and game.street.playing():
 		_shop.text = game.street.panel_text()
@@ -961,6 +966,8 @@ func _update_weapon() -> void:
 		_shop.text = game.prison.panel_text()
 	elif game and game.derby.open:
 		_shop.text = game.derby.panel_text()
+	elif game and game.lunapark.open:
+		_shop.text = game.lunapark.panel_text()
 	elif game and game.football.open:
 		_shop.text = game.football.panel_text()
 	elif _shop.visible:

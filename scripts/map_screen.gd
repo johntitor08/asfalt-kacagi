@@ -301,6 +301,7 @@ class MapView extends Control:
 			[Derby.COLOR, "Hurda Arenası"],
 			[Haul.COLOR, "Tır garı / yük deposu"],
 			[Football.COLOR, "Halı saha"],
+			[Lunapark.COLOR, "Lunapark"],
 			[Prison.COLOR, "Kayalık Cezaevi / teslim ol"],
 			[Ski.COLOR, "Kayak merkezi"],
 			[Storm.COLOR, "Fırtına istasyonu / hortum"],

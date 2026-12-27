@@ -76,6 +76,7 @@ var sea_lamps := PackedVector3Array()       # iskele lambaları (Marina)
 var sea_rects: Array = []      # denizdeki yapıların harita izi [Rect2, renk] (parmak izine girmez)
 var arena: ArenaSite            # Hurda Arenası (sınırın güneyinde)
 var football: FootballSite
+var lunapark: LunaparkSite
 var dive_site: DiveSite
 var ski_site: SkiSite
 var cave_site: CaveSite
@@ -148,6 +149,7 @@ func generate(seed_value: int) -> void:
 	arena = ArenaSite.build(self)
 	HaulYard.build(self)
 	football = FootballSite.build(self)
+	lunapark = LunaparkSite.build(self)
 	dive_site = DiveSite.build(self)
 	SkySolids.flush(self)
 	_flush_batches()
@@ -689,12 +691,14 @@ func _make_bounds() -> void:
 	var body := _body()
 	var w0 := s * 0.5 - l * 0.5
 	var specs := []
-	# güney, kuzey ve batı duvarları Hurda Arenası'nın, tır garının ve depoların kapısında açıktır
+	# güney, kuzey ve batı duvarları Hurda Arenası'nın, tır garının, depoların ve Lunapark'ın kapısında açıktır
 	for side: String in ["guney", "kuzey", "bati"]:
 		var holes: Array = HaulYard.gaps(side).map(func(x: float) -> Vector2: return Vector2(x, HaulYard.GAP))
 		if side == "guney":
 			holes.append(Vector2(ArenaSite.X, ArenaSite.GAP))
 			holes.append(Vector2(FootballSite.X, FootballSite.GAP))
+		elif side == "kuzey":
+			holes.append(Vector2(LunaparkSite.X, LunaparkSite.GAP))
 		holes.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.x < b.x)
 		holes.append(Vector2(w0 + l, 0.0))
 		var a := w0

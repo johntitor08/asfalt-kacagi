@@ -95,6 +95,8 @@ func block_reason() -> String:
 		return "Arenada maç sürerken kayıt yapılamaz."
 	if game.football.active:
 		return "Maç sürerken kayıt yapılamaz."
+	if game.lunapark.active:
+		return "Oyuncaktayken kayıt yapılamaz."
 	if game.prison.active:
 		return "Cezaevindeyken ve firar ederken kayıt yapılamaz."
 	if game.haul.active:

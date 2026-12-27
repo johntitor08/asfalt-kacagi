@@ -100,12 +100,12 @@ func _physics_process(delta: float) -> void:
 ## Bu araca biri alınabilir mi?
 func fits(car: Vehicle) -> bool:
 	return is_instance_valid(car) and not car.is_destroyed and car.boat == null and car.air == null and not car.is_police \
-		and car.type != "itfaiye" and car.type != "tir" and not is_instance_valid(car.rider)
+		and not car.type in ["itfaiye", "tir", "carpisan"] and not is_instance_valid(car.rider)
 
 
 ## Başka işin yolcusu ya da kuralı var: kimse alınmaz, içerideki iner.
 func _other_job() -> bool:
-	return game.story.active or game.heist.active or game.derby.active or game.fire.active or game.club.active or game.haul.active or game.prison.active or game.football.active or game.poyraz.storm.active or game.taxi.carrying
+	return game.story.active or game.heist.active or game.derby.active or game.fire.active or game.club.active or game.haul.active or game.prison.active or game.football.active or game.lunapark.active or game.poyraz.storm.active or game.taxi.carrying
 
 
 func _look_around(delta: float) -> void:

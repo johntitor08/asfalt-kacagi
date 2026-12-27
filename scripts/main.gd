@@ -115,6 +115,7 @@ var buddy: Buddy
 var club: FightClub
 var derby: Derby
 var football: Football
+var lunapark: Lunapark
 var haul: Haul
 var moto_park: MotoPark
 var sea: Sea
@@ -363,6 +364,9 @@ func _ready() -> void:
 	football = Football.new()
 	football.game = self
 	add_child(football)
+	lunapark = Lunapark.new()
+	lunapark.game = self
+	add_child(lunapark)
 	haul = Haul.new()
 	haul.game = self
 	haul.city = city
@@ -638,6 +642,11 @@ func _ready() -> void:
 		fbt.set("game", self)
 		fbt.set("shot_mode", args.has("--futbol-shot"))
 		add_child(fbt)
+	if args.has("--lunapark-test") or args.has("--lunapark-shot"):
+		var lpt: Node = load("res://scripts/lunapark_test.gd").new()
+		lpt.set("game", self)
+		lpt.set("shot_mode", args.has("--lunapark-shot"))
+		add_child(lpt)
 	if args.has("--surf-test") or args.has("--surf-shot"):
 		var sft: Node = load("res://scripts/surf_test.gd").new()
 		sft.set("game", self)
@@ -1478,7 +1487,7 @@ func _default_stats() -> Dictionary:
 		"yakalanma": 0, "yaralanma": 0, "hurda": 0, "km": 0.0, "araclar": [], "taksi": 0, "taksi_kazanc": 0,
 		"yaris": 0, "yaris_birinci": 0, "yaris_kazanc": 0, "isletme_kazanc": 0, "ihracat": 0, "ihracat_kazanc": 0,
 		"modifiye_harcama": 0, "nakil_soygun": 0, "nakil_kazanc": 0, "kanunsuz_seviye": 0, "kanunsuz_kazanc": 0,
-		"drift_rekor": 0, "drift_kazanc": 0, "araba_sorf": 0.0, "araba_sorf_rekor": 0, "nakavt": 0, "hakaret": 0, "kristal": 0, "firar": 0, "firar_temiz": 0, "firar_kazanc": 0, "hapis": 0, "tir_teslim": 0, "tir_kazanc": 0, "tir_yildiz": 0, "tir_seri": 0, "firtina_av": 0, "firtina_altin": 0, "firtina_kazanc": 0, "hortum": 0, "hortum_ucus": 0, "hortum_foto": 0, "magara_sandik": 0, "magara_kazanc": 0, "kafadar": 0, "kafadar_kazanc": 0, "kulup_galibiyet": 0, "kulup_kazanc": 0, "derbi": 0, "derbi_galibiyet": 0, "derbi_hurda": 0, "derbi_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
+		"drift_rekor": 0, "drift_kazanc": 0, "araba_sorf": 0.0, "araba_sorf_rekor": 0, "nakavt": 0, "hakaret": 0, "kristal": 0, "firar": 0, "firar_temiz": 0, "firar_kazanc": 0, "hapis": 0, "lunapark_binis": 0, "lunapark_bilet": 0, "lunapark_araba": 0, "yildirim_rekor": 0, "kule_rekor": 0, "carpisan_rekor": 0, "carpisan_birinci": 0, "poligon_rekor": 0, "tir_teslim": 0, "tir_kazanc": 0, "tir_yildiz": 0, "tir_seri": 0, "firtina_av": 0, "firtina_altin": 0, "firtina_kazanc": 0, "hortum": 0, "hortum_ucus": 0, "hortum_foto": 0, "magara_sandik": 0, "magara_kazanc": 0, "kafadar": 0, "kafadar_kazanc": 0, "kulup_galibiyet": 0, "kulup_kazanc": 0, "derbi": 0, "derbi_galibiyet": 0, "derbi_hurda": 0, "derbi_kazanc": 0, "rampa_rekor": 0.0, "kapkac_iade": 0, "kapkac_sakla": 0, "kapkac_kazanc": 0,
 		"drift_puan": 0, "rampa_atlayis": 0, "kamera_gecis": 0, "kamera_rekor": 0, "kacis": 0, "odul_avi": 0, "odul_kazanc": 0,
 		"buyuk_soygun": 0, "buyuk_soygun_kazanc": 0, "buyuk_soygun_rekor": 0, "temiz_soygun": 0, "kule_soygun": 0, "bayiltilan": 0,
 		"hayvan_sev": 0, "bardak_kazanc": 0, "sokak_alis": 0,
@@ -1529,6 +1538,8 @@ func _note_vehicle_type(car: Vehicle) -> void:
 		hud.show_message("Deniz uçağı: W/S gazı artır / kes, A/D dön, Boşluk burnu kaldır, Shift indir")
 	elif game_state == "play" and car.air:
 		hud.show_message("Helikopter: Boşluk tırman, Shift alçal, W/S ileri / geri, A/D dön")
+	elif game_state == "play" and car.type == "carpisan":
+		hud.show_message("Çarpışan araba: tamponu kalın, çarpınca az hasar alır.")
 	elif game_state == "play" and seen.size() > 1:
 		var known := 0
 		for k in Vehicle.TYPE_ORDER:
@@ -1657,6 +1668,7 @@ func capture_state() -> Dictionary:
 		"kulup": club.get_state(),
 		"derbi": derby.get_state(),
 		"futbol": football.get_state(),
+		"lunapark": lunapark.get_state(),
 		"tir": haul.get_state(),
 		"gunluk": daily.get_state(),
 		"foto": photos.get_state(),
@@ -1705,6 +1717,7 @@ func apply_state(d: Dictionary) -> void:
 	tricks.reset()
 	moto_park.reset()
 	sea.reset()
+	lunapark.reset()  # poyraz oturanı bırakmadan önce
 	poyraz.reset()
 	air.reset()
 	monsters.reset()
@@ -1763,6 +1776,7 @@ func apply_state(d: Dictionary) -> void:
 	club.set_state(d.get("kulup", 0))
 	derby.set_state(d.get("derbi", {}))
 	football.set_state(d.get("futbol", {}))
+	lunapark.set_state(d.get("lunapark", {}))
 	haul.set_state(d.get("tir", {}))
 	heist.set_state(d.get("soygun", {}))
 	prison.set_state(d.get("firar", {}))
@@ -1890,7 +1904,7 @@ func _physics_process(delta: float) -> void:
 		if is_instance_valid(player) and _reset_cd <= 0.0 and Input.is_action_just_pressed("reset_car"):
 			_reset_cd = 2.0
 			player.reset_upright()
-	var tips: Array = ["" if poyraz.busy() or football.active else _enter_prompt(), surf.prompt, club.prompt, derby.prompt, football.prompt, haul.prompt, prison.prompt, taunt.prompt, buddy.prompt, "" if brawl.busy() or taunt.ready_now() or buddy.offering() else street.prompt, home.prompt, sea.prompt, sea.dive.prompt, poyraz.prompt, air.prompt, monsters.prompt, story.prompt, fire.prompt, heist.prompt, metro.prompt].filter(func(s: String) -> bool: return s != "")
+	var tips: Array = ["" if poyraz.busy() or football.active else _enter_prompt(), surf.prompt, club.prompt, derby.prompt, football.prompt, lunapark.prompt, haul.prompt, prison.prompt, taunt.prompt, buddy.prompt, "" if brawl.busy() or taunt.ready_now() or buddy.offering() else street.prompt, home.prompt, sea.prompt, sea.dive.prompt, poyraz.prompt, air.prompt, monsters.prompt, story.prompt, fire.prompt, heist.prompt, metro.prompt].filter(func(s: String) -> bool: return s != "")
 	hud.prompt = "   ·   ".join(tips) if game_state == "play" else ""
 	radio.chase_on = wanted.stars > 0 and game_state == "play"
 	_update_horn(delta)

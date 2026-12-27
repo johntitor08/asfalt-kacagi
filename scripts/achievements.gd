@@ -58,6 +58,10 @@ const LIST := [
 	["gol", "Filelere bak", "Halı sahada 10 gol at", "gol", 10],
 	["hat_trick", "Üçledi", "Bir maçta 3 gol at", "gol_mac", 3],
 	["kupa", "Mahallenin gururu", "Mahalle Kupası'nı kazan", "@kupa", 6],
+	["yildirim", "Eller havada", "Yıldırım'da 1000 puan topla", "yildirim_rekor", 1000],
+	["nisanci", "Panayır nişancısı", "Atış poligonunda 2000 puan yap", "poligon_rekor", 2000],
+	["tampon", "Tampon tampona", "Çarpışan arabalarda 3 kez birinci ol", "carpisan_birinci", 3],
+	["buyuk_odul", "Büyük ödül", "Ödül gişesinden çarpışan arabayı al", "lunapark_araba", 1],
 	["kafadar", "Yol arkadaşı", "Arabana aldığın 5 kişiyi memnun et", "kafadar", 5],
 	["sorf", "Araba sörfçüsü", "Giden bir arabanın üstünde tek seferde 500 m git", "araba_sorf_rekor", 500],
 ]

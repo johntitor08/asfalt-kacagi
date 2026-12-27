@@ -29,6 +29,8 @@ const TYPES := {
 	"itfaiye": {"name": "İtfaiye aracı", "upper": "İTFAİYE ARACI", "mass": 5600.0, "engine": 29000.0, "max": 36.0, "len": 7.4, "wid": 2.45, "wr": 0.48, "wx": 1.0, "wz": 0.0, "steer": 0.46, "grip": 1.4, "dur": 0.45, "pitch": 0.62, "ai": 0.8, "col": Vector4(2.45, 2.9, 7.4, 1.15)},
 	# tır çekicisi (Haul): dorsesiz ya da arkasında Dorse ile; TYPE_ORDER'da yok, ağda kamyon gibi görünür
 	"tir": {"name": "Tır", "upper": "TIR", "mass": 6200.0, "engine": 18000.0, "max": 31.0, "len": 6.0, "wid": 2.5, "wr": 0.5, "wx": 1.03, "wz": 0.0, "steer": 0.56, "grip": 1.45, "dur": 0.35, "pitch": 0.5, "ai": 0.75, "col": Vector4(2.45, 2.75, 2.5, 0.95)},
+	# ödül arabası (Lunapark): TYPE_ORDER'da yok, ağda kompakt araç gibi görünür; tamponu kalın, az hasar alır
+	"carpisan": {"name": "Çarpışan araba", "upper": "ÇARPIŞAN ARABA", "mass": 380.0, "engine": 2700.0, "max": 25.0, "len": 2.2, "wid": 1.5, "wr": 0.2, "wx": 0.52, "wz": 0.68, "steer": 0.7, "grip": 1.6, "dur": 0.35, "pitch": 1.7, "ai": 0.8, "col": Vector4(1.42, 0.72, 2.1, 0.02)},
 	"moto": {"name": "Motosiklet", "upper": "MOTOSİKLET", "mass": 240.0, "engine": 2700.0, "max": 58.0, "len": 2.05, "wid": 0.78, "wr": 0.31, "wx": 0.2, "wz": 0.7, "steer": 0.5, "grip": 1.65, "dur": 0.75, "pitch": 1.5, "ai": 1.0, "col": Vector4(0.6, 0.9, 2.0, 0.05)},
 	# tekneler (BoatRig): steer = dönüş hızı (rad/sn), grip = yana kaymayı kesme hızı, draft = su çekimi
 	"motorboat": {"name": "Sürat teknesi", "upper": "SÜRAT TEKNESİ", "mass": 1400.0, "engine": 8300.0, "max": 31.0, "len": 6.2, "wid": 2.35, "wr": 0.3, "wx": 0.9, "wz": 2.0, "steer": 1.25, "grip": 1.5, "dur": 0.8, "pitch": 0.92, "ai": 1.0, "col": Vector4(2.2, 1.1, 6.1, -0.25), "draft": 0.4},
@@ -354,6 +356,23 @@ func _add_box(size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
 	return mi
 
 
+## Lunapark'ın çarpışan arabası: açık, tek koltuklu; tavandan akım alan direği yolda takılı değildir.
+func _build_bumper() -> Dictionary:
+	var ground := -0.2 - (REST - ModelSet.REST_SINK) - wheel_r
+	var n := LunaparkSite.spawn("carpisan")
+	n.position.y = ground
+	n.rotation.y = PI
+	add_child(n)
+	(n.find_child("anten", true, false) as Node3D).visible = false
+	for mi: MeshInstance3D in n.find_children("*", "MeshInstance3D", true, false):
+		for k in mi.mesh.get_surface_count():
+			if String(mi.mesh.surface_get_material(k).resource_name).begins_with("duvar"):
+				mi.set_surface_override_material(k, _body_mat)
+	var seat := Vector3(0.0, ground - 0.06 + 0.92, 0.46)
+	return {"lights": {"hx": 0.34, "hy": ground + 0.52, "hz": -0.98, "by": ground + 0.5, "bz": 1.0}, "door": null, "seat": seat, "seat2": seat,
+		"wheel": null, "see_through": true, "roof": ground + 1.0}
+
+
 func _build() -> void:
 	var cs: Vector4 = spec.col
 	var col := CollisionShape3D.new()
@@ -385,6 +404,8 @@ func _build() -> void:
 		air = PlaneRig.new() if type == "ucak" else HeliRig.new()
 		add_child(air)
 		model = air.build(self)
+	elif type == "carpisan":
+		model = _build_bumper()
 	else:
 		model = ModelSet.build_car(self) if ModelSet.kenney or type == "tir" else CarModel.build(self, _body_mat)
 	_model = model
@@ -417,8 +438,8 @@ func _build() -> void:
 	_head_mat = _glow(Color(1.0, 0.97, 0.85), 2.0)
 	var lamp := Vector3(0.45, 0.15, 0.05)
 	var lamps: Dictionary = model.get("lamps", {})
-	if moto or boat or air:
-		pass  # lambaları MotoRig / BoatRig / HeliRig koyar
+	if moto or boat or air or type == "carpisan":
+		pass  # lambaları MotoRig / BoatRig / HeliRig koyar; çarpışan arabanınki modelinde
 	elif lamps.get("head", []).size() == 2:  # modelin kendi far ve stop camları parlar (kenney_car.gdshader)
 		_lens = true
 	else:
@@ -444,7 +465,7 @@ func _build() -> void:
 		air.add_lamps(_head_mat, _brake_mat, _headlight)
 	elif lamps.get("tail", []).size() == 2:
 		_lens = true
-	else:
+	elif type != "carpisan":
 		_add_box(lamp, Vector3(-lights.hx, lights.by, bz), _brake_mat)
 		_add_box(lamp, Vector3(lights.hx, lights.by, bz), _brake_mat)
 
@@ -525,6 +546,10 @@ func _build() -> void:
 			rm.visibility_range_end = 80.0
 			rm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			spin.add_child(rm)
+
+	if type == "carpisan":  # küçük tekerleri eteğin altında
+		for w in _wheels:
+			w.visible = false
 
 	# Önündeki engeli algılayan sensör (yapay zekâ kullanır)
 	_sensor = RayCast3D.new()
