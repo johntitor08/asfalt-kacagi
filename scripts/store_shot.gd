@@ -92,7 +92,11 @@ func _run() -> void:
 		await _prison()
 		get_tree().quit()
 		return
-	if OS.get_cmdline_user_args().has("--futbol"):  # yalnızca Firar
+	if OS.get_cmdline_user_args().has("--lunapark"):  # yalnızca Lunapark
+		await _lunapark()
+		get_tree().quit()
+		return
+	if OS.get_cmdline_user_args().has("--futbol"):  # yalnızca Halı Saha
 		await _football()
 		get_tree().quit()
 		return
@@ -1110,3 +1114,80 @@ func _state(s: String, t: float) -> void:
 		if game.football.state == s:
 			return
 		await get_tree().physics_frame
+
+
+## Lunapark: trenin önünden ve dışarıdan hız treni, serbest düşüş, çarpışan arabalar, gece kapısı.
+func _lunapark() -> void:
+	var p := game.lunapark
+	var site := game.city.lunapark
+	var o := LunaparkSite.ORIGIN
+	game.weather.set_state("acik", true)
+	_stand(o + Vector3(0, 0.1, -9.0))
+	game.daynight.hours = 16.4
+	await _wait(1.2)
+	var tr := site.coaster
+	# kare anları: ray üstünde yer, kameranın vagona (yerel) ya da parka göre yeri, bakılan nokta, açı
+	var mid := (CoasterTrack.loop_s.x + CoasterTrack.loop_s.y) * 0.5
+	p.enter_now("tren")
+	p.force = {"eller": true}
+	for a: Array in [
+			["tepe", CoasterTrack.top_s + 6.0, Vector3(2.0, 1.7, 5.4), 50.0], ["inis", CoasterTrack.top_s + 26.0, Vector3(-2.2, 2.0, 5.6), 52.0],
+			["inis2", CoasterTrack.top_s + 34.0, Vector3(2.4, 2.4, 6.0), 55.0], ["takla", mid - 16.0, Vector3(-7.0, 1.0, 11.0), 60.0],
+			["takla2", mid - 2.0, Vector3(9.0, -5.0, 12.0), 62.0], ["viraj", CoasterTrack.loop_s.y + 55.0, Vector3(2.6, 2.0, 6.0), 55.0]]:
+		while tr.s < float(a[1]) - 0.5 and p.active:
+			await get_tree().physics_frame
+		for n in 4:
+			game.hud.visible = false
+			var x := tr.cars[0].global_transform
+			var from := x * (a[2] as Vector3)
+			from.y = maxf(from.y, 1.2)
+			_look(from, x * Vector3(0, 0.6, -1.6), a[3])
+			await _save("luna_%s_%d" % [a[0], n])
+			await _wait(0.05)
+	p.force = {}
+	p.finish()
+	# taklanın bütünü: sabit kameradan
+	p.enter_now("tren")
+	p.force = {"eller": true}
+	while tr.s < mid - 9.0:
+		await get_tree().physics_frame
+	for n in 8:
+		game.hud.visible = false
+		_look(o + Vector3(-17, 5.5, -51), o + Vector3(-3.5, 11.5, -72), 58.0)
+		await _save("luna_halka_%d" % n)
+		await _wait(0.07)
+	p.force = {}
+	p.finish()
+	# çarpışan arabalar: akşamüstü ve oyunun kendi kamerası
+	game.daynight.hours = 19.4
+	p.enter_now("pist")
+	while site.rink.state != "oyun":
+		await get_tree().physics_frame
+	site.rink.drive = Vector2(0.25, 1.0)
+	for n in 24:
+		await _wait(0.4)
+		game.hud.visible = false
+		var c := site.rink.cars[0]
+		var at_ := site.rink.global_transform * Vector3(c.p.x, 0.75, c.p.y)
+		var near := Vector3.ZERO
+		var best := 99.0
+		for q in site.rink.cars:
+			if q != c and q.p.distance_to(c.p) < best:
+				best = q.p.distance_to(c.p)
+				near = site.rink.global_transform * Vector3(q.p.x, 0.75, q.p.y)
+		var look := at_.lerp(near, 0.45)
+		var d := (Vector3(LunaparkSite.RINK.x, 0, LunaparkSite.RINK.z) + o - look) * Vector3(1, 0, 1)
+		d = d.normalized() if d.length() > 1.0 else Vector3(0, 0, 1)
+		_look(look + d * 5.2 + Vector3.UP * 1.3, look, 56.0)
+		await _save("luna_pist_%02d" % n)
+	site.rink.drive = Vector2.INF
+	p.finish()
+	# gece: kapı, meydan, kule
+	game.daynight.hours = 21.6
+	_stand(o + Vector3(1.5, 0.1, -3.0)).visible = true
+	for a: Array in [["kapi", Vector3(7, 1.9, 15), Vector3(1, 6.5, -20), 68.0], ["at", Vector3(8.5, 1.9, -13), Vector3(22, 4.2, -23), 62.0],
+			["ust", Vector3(-26, 17, 26), Vector3(4, 7, -30), 60.0], ["ust2", Vector3(30, 13, 20), Vector3(2, 8, -38), 66.0]]:
+		_look(o + (a[1] as Vector3), o + (a[2] as Vector3), a[3])
+		await _wait(0.8)
+		game.hud.visible = false
+		await _save("luna_gece_%s" % a[0])
