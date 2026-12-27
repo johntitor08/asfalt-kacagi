@@ -101,6 +101,7 @@ func _ready() -> void:
 	for z: float in AXLES:
 		for s: float in [-1.0, 1.0]:
 			var ray := RayCast3D.new()
+			ray.enabled = false  # yalnızca force_raycast_update ile atılır
 			ray.position = Vector3(s * WHEEL_X, -0.2, z)
 			ray.target_position = Vector3(0, -(REST + WHEEL_R), 0)
 			ray.add_exception(self)

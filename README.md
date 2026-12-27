@@ -25,7 +25,7 @@ Derlemek için "Web" dışa aktarma ayarını kullan (Godot 4.6.3 web şablonlar
 fiuby.com paketi (https://fiuby.com/games/asfalt-kacagi) için web derlemesinden sonra `python tools/fiuby_paketi.py build/web cikti.zip` çalıştırıp zip'i sayfanın Web satırına yükle. Ham derleme orada siyah ekranda kalır; nedeni betiğin başında yazıyor.
 
 ### Görüntü kalitesi
-Ayarlar'da **Görüntü kalitesi**: Yüksek, Orta, Düşük, En düşük ya da Otomatik (varsayılan). Otomatik, kare hızı üç saniye boyunca düşük kalırsa bir kademe iner; her açılışta yeniden ölçer, kendiliğinden yükseltmez.
+Ayarlar'da **Görüntü kalitesi**: Yüksek, Orta, Düşük, En düşük ya da Otomatik (varsayılan). Otomatik, kare hızı iki saniye boyunca düşük kalırsa yetecek kademeye doğrudan iner; her açılışta yeniden ölçer, kendiliğinden yükseltmez. Dahili ekran kartında Orta'dan başlar. Düşük'te 3B görüntü en çok 864, En düşük'te 600 satır çizilir (tarayıcı hariç); En düşük'te çevrende 24 yerine 16 sivil araç dolaşır.
 
 | Kademe | Kenar yumuşatma | Gölge | Çözünürlük | Görüş |
 |---|---|---|---|---|
@@ -421,6 +421,8 @@ Test bayrakları: `godot --path . -- --chase-test` (2 yıldızla başlar), `--au
 - `godot --path . -- --perf-test --perf-gorsel`: görüntü özelliklerini tek tek kapatarak ekran kartı süresi, en ağır modeller ve dört kalite kademesi.
 - `godot --headless --fixed-fps 60 --path . -- --perf-test`: yalnızca işlemci süresi; iki sürümü kıyaslamak için en kararlı ölçü budur.
 - `godot -d --headless --fixed-fps 60 --path . -- --perf-test --perf-ayrinti`: en çok süre alan işlevler.
+
+Gökyüzünün rengi ya da güneşin yönü değişince motor yansıma haritasını yeniden üretir (dahili ekran kartında 5-10 ms). Bu yüzden `day_night.gd` gökyüzünü her karede değil, yaklaşık 0,3 saniyede bir yeniler; güneşe ya da gökyüzüne her karede yazan kod ekleme.
 
 Geliştirme sürümünde `print` çağrısı bir kareyi 15 ms uzatabilir; ölçüm döngüsünün içinde yazdırma.
 

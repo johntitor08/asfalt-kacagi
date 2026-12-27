@@ -866,6 +866,8 @@ func _setup_environment() -> void:
 	sky_mat.ground_curve = 0.14  # yüksekten bakınca dünyanın ucunda koyu bir şerit görünmesin
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
+	if not WebPort.compat():  # yansıma haritası tek karede yenilensin; otomatik kip işi karelere yayar ve hiç bitirmez
+		sky.process_mode = Sky.PROCESS_MODE_REALTIME
 
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY

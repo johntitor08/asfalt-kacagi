@@ -9,6 +9,7 @@ static var night := 0.0
 
 const DAY_MINUTES := 16.0  # 24 oyun saati = 16 gerçek dakika (1 oyun saati = 40 sn)
 const SKIP_MULT := 40.0    # T basılıyken zaman çarpanı
+const SKY_STEP := 0.008    # gökyüzü bu kadar oyun saatinde bir yenilenir (0,3 sn, güneş 0,13 derece)
 const LAMP_LIGHTS := 14    # oyuncuya en yakın lambalara konan gerçek ışık sayısı
 
 var hours := 17.0
@@ -20,6 +21,11 @@ var focus: Node3D
 var rate := 1.0             # evdeyken zaman hızı (Home ayarlar; 0: durur)
 var can_skip := true         # online oyunda saat sunucunundur
 
+var every_frame := false     # fragman: değerleri her karede kendisi de değiştirir
+
+var _applied := Vector4(-9, 0, 0, 0)   # son uygulanan saat, bulut, sis, yağmur
+var _was_live := false
+var _was_inside := false
 var _lights: Array[OmniLight3D] = []
 var _lamp_timer := 0.0
 
@@ -55,14 +61,29 @@ func _process(delta: float) -> void:
 	if skipping():
 		speed *= SKIP_MULT
 	hours = fmod(hours + delta * speed, 24.0)
-	_apply()
+	if _stale():
+		_apply()
 	_lamp_timer -= delta
 	if _lamp_timer <= 0.0:
 		_lamp_timer = 0.4
 		_place_lamp_lights()
 
 
+## Gökyüzünün rengi ya da güneşin yönü değişince motor yansıma haritasını baştan üretir; bunu her karede
+## yapmak dahili ekran kartında kare başına 5-10 ms tutuyordu. Saat ve hava biraz ilerleyince yenilenir;
+## hızlı değişen anlarda (şimşek, su altı, mağara, hortum) ve onlar biterken her karede.
+func _stale() -> bool:
+	var live := Weather.flash > 0.0 or Dive.view >= 0.0 or Caves.deep > 0.0 or Storm.dark >= 0.01
+	var inside := is_instance_valid(focus) and focus.is_inside_tree() and focus.global_position.x < -2000.0
+	var go := every_frame or live or _was_live or inside != _was_inside
+	_was_live = live
+	_was_inside = inside
+	return go or absf(hours - _applied.x) >= SKY_STEP or absf(Weather.cloud - _applied.y) > 0.01 \
+			or absf(Weather.fog - _applied.z) > 0.01 or absf(Weather.rain - _applied.w) > 0.01
+
+
 func _apply() -> void:
+	_applied = Vector4(hours, Weather.cloud, Weather.fog, Weather.rain)
 	var h := sin((hours - 6.0) / 12.0 * PI)  # güneş yüksekliği: -1 gece yarısı, +1 öğle
 	var day := smoothstep(-0.08, 0.3, h)
 	var dusk := clampf(1.0 - absf(h) / 0.3, 0.0, 1.0)  # ufka yakınken turuncu

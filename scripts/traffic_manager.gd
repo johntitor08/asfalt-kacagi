@@ -3,6 +3,7 @@ extends Node
 ## Oyuncunun çevresinde sabit sayıda sivil araç tutar: uzaklaşanı siler, yenisini doğurur.
 
 const COUNT := 24
+const COUNT_LOW := 16  # En düşük görüntü kalitesinde: yavaş bilgisayarda işlemci de yetişmez
 
 var city: City
 var player: Node3D  # araç ya da yaya
@@ -35,7 +36,8 @@ func _physics_process(delta: float) -> void:
 			keep.append(c)
 	cars = keep
 
-	var to_spawn := mini(COUNT - cars.size(), 3)
+	var want := COUNT_LOW if Quality.inst and Quality.inst.level == 0 else COUNT
+	var to_spawn := mini(want - cars.size(), 3)
 	for k in to_spawn:
 		var min_d := 70.0 if cars.size() > 8 else 35.0
 		var info := city.random_spawn(ppos, min_d, 200.0, get_tree().get_nodes_in_group("vehicles"))

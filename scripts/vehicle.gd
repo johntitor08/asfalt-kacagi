@@ -148,6 +148,8 @@ var _body_mat: StandardMaterial3D
 var _brake_mat: StandardMaterial3D
 var _head_mat: StandardMaterial3D
 var _headlight: SpotLight3D
+var _head_em := -1.0            # son yazılan far ve stop parlaklıkları
+var _brake_em := -1.0
 var _siren_light: OmniLight3D
 var _smoke: CPUParticles3D
 
@@ -488,6 +490,7 @@ func _build() -> void:
 	for i in wheel_pos.size():
 		var mount: Vector3 = wheel_pos[i]
 		var ray := RayCast3D.new()
+		ray.enabled = false  # yalnızca force_raycast_update ile atılır; açık kalsa motor her adımda bir kez daha atar
 		ray.position = mount
 		ray.target_position = Vector3(0, -(REST + wheel_r), 0)
 		ray.add_exception(self)
@@ -525,6 +528,7 @@ func _build() -> void:
 
 	# Önündeki engeli algılayan sensör (yapay zekâ kullanır)
 	_sensor = RayCast3D.new()
+	_sensor.enabled = false
 	_sensor.position = Vector3(0, 0.3, -len_half() - 0.1)
 	_sensor.target_position = Vector3(0, 0, -12.0)
 	_sensor.collision_mask = 1 | 2
@@ -682,8 +686,10 @@ func _physics_process(delta: float) -> void:
 			moto.susp[0 if front else 1] = dist + (0.06 if flat else 0.0)
 			continue
 		var w := _wheels[i]
-		w.position.y = mount.y - dist - (0.08 if flat else 0.0)  # patlak lastik yere gömük görünür
-		if front:
+		var wy := mount.y - dist - (0.08 if flat else 0.0)  # patlak lastik yere gömük görünür
+		if absf(w.position.y - wy) > 0.002:
+			w.position.y = wy
+		if front and absf(w.rotation.y - _steer) > 0.002:
 			w.rotation.y = _steer
 
 	if sens > 0.0:
@@ -866,13 +872,20 @@ func _process(delta: float) -> void:
 			_light_blue.emission_energy_multiplier = 0.2
 			_siren_light.visible = false
 	var lights_on := n > 0.05 and not is_destroyed
-	_headlight.visible = lights_on
-	if lights_on:
+	# Işıklar yalnızca değişince yazılır: her yazış malzemeyi ekran kartına yeniden gönderir.
+	var head_em := 0.0 if is_destroyed else 2.0 + 6.0 * n
+	var brake_em := 4.0 if braking() else lerpf(0.6, 1.6, n)
+	if _headlight.visible != lights_on:
+		_headlight.visible = lights_on
+	if absf(head_em - _head_em) > 0.02:
+		_head_em = head_em
+		_head_mat.emission_energy_multiplier = head_em
 		_headlight.light_energy = 4.0 * n
-	_head_mat.emission_energy_multiplier = 0.0 if is_destroyed else 2.0 + 6.0 * n
-	_brake_mat.emission_energy_multiplier = 4.0 if braking() else lerpf(0.6, 1.6, n)
+	if absf(brake_em - _brake_em) > 0.01:
+		_brake_em = brake_em
+		_brake_mat.emission_energy_multiplier = brake_em
 	if _lens:
-		var lens := Vector2(maxf(_head_mat.emission_energy_multiplier - 1.6, 0.0) * 0.5, _brake_mat.emission_energy_multiplier * (0.0 if is_destroyed else 1.0))
+		var lens := Vector2(maxf(_head_em - 1.6, 0.0) * 0.5, _brake_em * (0.0 if is_destroyed else 1.0))
 		if lens != _lens_now:
 			_lens_now = lens
 			for mi: MeshInstance3D in _paint:

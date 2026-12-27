@@ -48,6 +48,7 @@ static func shot_from(args: PackedStringArray) -> int:
 
 
 func _ready() -> void:
+	game.daynight.every_frame = true
 	process_physics_priority = -10
 	_ui = CanvasLayer.new()
 	_ui.layer = 50
