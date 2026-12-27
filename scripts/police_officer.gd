@@ -110,6 +110,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z = dir.z * spd
 	if is_on_floor():
 		velocity.y = -0.5
+		step_up(dir * spd, delta)
 	else:
 		velocity.y -= GRAVITY * delta
 	move_and_slide()

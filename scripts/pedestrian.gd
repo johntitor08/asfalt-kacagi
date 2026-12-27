@@ -163,6 +163,8 @@ func _fight_move(delta: float) -> void:
 	velocity.x = v.x
 	velocity.z = v.z
 	velocity.y = -0.5 if is_on_floor() else velocity.y - GRAVITY * delta
+	if is_on_floor():
+		step_up(Vector3(v.x, 0.0, v.z), delta)
 	move_and_slide()
 	animate(delta, Vector2(v.x, v.z).length())
 
@@ -251,6 +253,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z = dir.z * spd
 	if is_on_floor():
 		velocity.y = -0.5
+		step_up(dir * spd, delta)
 	else:
 		velocity.y -= GRAVITY * delta
 	move_and_slide()
@@ -279,6 +282,8 @@ func _passenger_move(delta: float) -> void:
 	velocity.x = dir.x * spd
 	velocity.z = dir.z * spd
 	velocity.y = -0.5 if is_on_floor() else velocity.y - GRAVITY * delta
+	if is_on_floor():
+		step_up(dir * spd, delta)
 	move_and_slide()
 	if spd > 0.0:
 		_visual.hail = false
@@ -329,6 +334,8 @@ func _thief_move(delta: float) -> void:
 	velocity.x = dir.x * speed
 	velocity.z = dir.z * speed
 	velocity.y = -0.5 if is_on_floor() else velocity.y - GRAVITY * delta
+	if is_on_floor():
+		step_up(dir * speed, delta)
 	move_and_slide()
 	if is_on_wall() and _dodge_t <= 0.0:
 		var n := get_wall_normal()

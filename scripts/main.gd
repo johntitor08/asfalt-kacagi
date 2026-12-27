@@ -26,6 +26,7 @@ extends Node3D
 ##   --firar-test / --firar-shot : Firar (cezaevi, dört kaçış yolu) testi / ekran görüntüleri
 ##   --tir-test / --tir-shot [--surus=0..4] : Ağır Yük (tır, dorse, depolar, taşıma) testi / ekran görüntüleri
 ##   --dalis-test / --dalis-shot [--sahne=batik,gece] : Derin Mavi (dalış, takım, inci, amfora, köpekbalığı) testi / ekran görüntüleri
+##   --walk-test : yürüyüş (kaldırıma çıkma, inme, kaldırımda dolaşma) testi
 ##   --fly-test / --fly-shot : helikopter (uçuş, lisans, paraşüt, hava turu, hava ambulansı) testi / ekran görüntüleri
 ##   --plane-test / --plane-shot : deniz uçağı (kalkış, iniş, tutunma kaybı, posta uçuşu) testi / ekran görüntüleri
 ##   --perf-test [--perf-ayrinti] : kare süresi ölçümü (pencere gerekir)
@@ -672,6 +673,10 @@ func _ready() -> void:
 		dst.set("game", self)
 		dst.set("shot_mode", args.has("--dalis-shot"))
 		add_child(dst)
+	if args.has("--walk-test"):
+		var wkt: Node = load("res://scripts/walk_test.gd").new()
+		wkt.set("game", self)
+		add_child(wkt)
 	if args.has("--fly-test") or args.has("--fly-shot"):
 		var flt: Node = load("res://scripts/fly_test.gd").new()
 		flt.set("game", self)

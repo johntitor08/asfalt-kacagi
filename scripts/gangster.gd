@@ -112,6 +112,8 @@ func _physics_process(delta: float) -> void:
 		if fists != null:
 			var v := fists.step(self, target, delta) if dist_to_target < 6.0 or sees_target else Vector3.ZERO
 			velocity = Vector3(v.x, -0.5 if is_on_floor() else velocity.y - GRAVITY * delta, v.z)
+			if is_on_floor():
+				step_up(Vector3(v.x, 0.0, v.z), delta)
 			move_and_slide()
 			animate(delta, Vector2(v.x, v.z).length())
 			return
@@ -137,6 +139,7 @@ func _physics_process(delta: float) -> void:
 	velocity.z = dir.z * spd
 	if is_on_floor():
 		velocity.y = -0.5
+		step_up(dir * spd, delta)
 	else:
 		velocity.y -= GRAVITY * delta
 	move_and_slide()

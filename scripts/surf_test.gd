@@ -240,6 +240,7 @@ func _run() -> void:
 	await _wait(0.3)
 	game._exit_car(true)
 	_clear()
+	game.wanted.reset()  # çalınan araç için gelen polis sonraki bölümlerde yakalamasın
 	await _wait(0.3)
 
 	# --- sert dönüş düşürür

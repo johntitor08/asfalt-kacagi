@@ -182,18 +182,28 @@ func face_dir(dir: Vector3, delta: float, rate := 12.0) -> void:
 	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-delta * rate))
 
 
-## Kaldırım gibi alçak basamağa zıplamadan çıkar.
+## Kaldırım gibi alçak basamağa zıplamadan çıkar. Adım basamağın üstüne dik atılır: yürüyüş yönüne atılırsa
+## verev yaklaşınca ayak kenarın üstüne varmıyor, basamak duvar gibi kalıyordu.
 func step_up(hv: Vector3, delta: float) -> void:
-	if hv.length() < 0.6 or not test_move(global_transform, hv * delta):
-		return
-	var up := Vector3.UP * STEP
-	var fwd := hv.normalized() * 0.13
-	if test_move(global_transform, up) or test_move(global_transform.translated(up), fwd):
-		return
 	var hit := KinematicCollision3D.new()
-	if not test_move(global_transform.translated(up + fwd), -up, hit) or hit.get_normal().y < 0.6:
+	if hv.length() < 0.6 or not test_move(global_transform, hv * delta, hit):
 		return
+	var into := -hit.get_normal() * Vector3(1, 0, 1)
+	if into.length() > 0.1 and into.dot(hv) > 0.0 and _step_onto(into.normalized()):
+		return
+	_step_onto(hv.normalized())
+
+
+func _step_onto(dir: Vector3) -> bool:
+	var up := Vector3.UP * STEP
+	var fwd := dir * 0.13
+	if test_move(global_transform, up) or test_move(global_transform.translated(up), fwd):
+		return false
+	var hit := KinematicCollision3D.new()
+	if not test_move(global_transform.translated(up + fwd), -up, hit) or hit.get_normal().y < 0.75:
+		return false
 	global_position += up + fwd + hit.get_travel()
+	return true
 
 
 ## Hızla gelen bir aracın kutusunun içine girdiysek yere düş.
