@@ -845,6 +845,11 @@ func _kayit() -> void:
 	await _frames(10)
 	await _put(pr.marker.global_position)
 	_check(pr.prompt.contains("Teslim"), "ipucu: %s" % pr.prompt)
+	game.wanted.add_heat(4.5, "test")
+	await _tap("talk")
+	await _frames(90)
+	_check(game.wanted.stars > 0 and pr.state == "bos" and not pr._busy, "aranirken teslim olunmaz")
+	game.wanted.reset()  # önceki kaçışın yıldızları kayıttan da gelir
 	await _tap("talk")
 	_check(await _until(func() -> bool: return pr.state == "ic" and not pr._busy, 5.0) and pr.volunteer and pr.bail() == 0, "teslim oldu, cikis bedava")
 	await _enter(12.0, 3)

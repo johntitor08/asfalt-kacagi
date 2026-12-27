@@ -165,7 +165,7 @@ func _stream(me: Node3D) -> void:
 			var key := "%d:%d" % [y, i]
 			var t: Dorse = parked.get(key) if is_instance_valid(parked.get(key)) else null
 			if t == null:
-				if enabled and far < NEAR and (far > 90.0 or not _dests.has(key)):
+				if enabled and far < NEAR and (far > 90.0 or not _dests.has(key)) and not (active and _on_dock(load_, y, i)):
 					_fill(y, i)
 			elif far > FAR:
 				t.queue_free()
@@ -191,6 +191,10 @@ func put(y: int, i: int, k: int, to: int) -> Dorse:
 	var key := "%d:%d" % [y, i]
 	if is_instance_valid(parked.get(key)):
 		parked[key].queue_free()
+	for q in _old.duplicate():  # peronda bırakılmış dorse yenisinin içinde kalmasın
+		if is_instance_valid(q) and _on_dock(q, y, i):
+			q.queue_free()
+			_old.erase(q)
 	var t := Dorse.create(KINDS[k].id)
 	t.mass = float(KINDS[k].kutle)
 	t.center_of_mass.y = float(KINDS[k].yuk_y)  # yüksek yük: hızlı virajda devrilir
@@ -201,6 +205,14 @@ func put(y: int, i: int, k: int, to: int) -> Dorse:
 	parked[key] = t
 	_dests[key] = [to, k]
 	return t
+
+
+## Dorse bu peronun yerini kaplıyor mu? İç içe konan iki dorseyi fizik motoru fırlatarak ayırır.
+func _on_dock(t: Dorse, y: int, i: int) -> bool:
+	if not is_instance_valid(t):
+		return false
+	var o := HaulYard.dock_xf(y, HaulYard.PICKS[y][i]).affine_inverse() * t.global_position
+	return absf(o.x) < 3.0 and absf(o.z) < Dorse.LEN + 0.5
 
 
 func _clear(p: Vector3) -> bool:

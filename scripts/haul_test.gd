@@ -97,6 +97,7 @@ func _run() -> void:
 	game.traffic.process_mode = Node.PROCESS_MODE_DISABLED
 	game.wanted.process_mode = Node.PROCESS_MODE_DISABLED
 	game.story.process_mode = Node.PROCESS_MODE_DISABLED
+	game.snatch.process_mode = Node.PROCESS_MODE_DISABLED  # rastgele kapkaç, tır işini "meşgul" diye engeller
 	game.daynight.hours = 13.0
 	await _wait(0.6)
 	if shot_mode:
@@ -411,6 +412,22 @@ func _rules() -> void:
 	game.vigilante.active = true
 	_check(not haul.begin(t) and not haul.active, "baska is varken baglanmaz")
 	game.vigilante.active = false
+	# bağlı dorse perondayken uzaklaşınca üstüne yenisi konmaz, bırakılmış olan yenisinin içinde kalmaz
+	haul.reset()
+	t = haul.put(0, 0, 0, 1)
+	v = await _hook(t)
+	var uzak := Node3D.new()
+	game.add_child(uzak)
+	uzak.global_position = HaulYard.spot(0, Vector3(0, 0, 30)) + Vector3(100.0, 0, 0)
+	var acik := haul.enabled
+	haul.enabled = true
+	haul._stream(uzak)
+	haul.enabled = acik
+	_check(haul.active and not is_instance_valid(haul.parked.get("0:0")) and is_instance_valid(haul.parked.get("0:1")), "bagli dorsenin ustune yenisi konmaz (aktif %s, 0:0 %s, 0:1 %s)" % [haul.active, haul.parked.get("0:0"), haul.parked.get("0:1")])
+	uzak.queue_free()
+	haul.fail("")
+	haul.put(0, 0, 0, 1)
+	_check(t.is_queued_for_deletion(), "peronda birakilan dorse yenisine yer acar")
 	# yol kesenler
 	haul.reset()
 	haul.done.assign([1, 1, 1, 1, 0])
