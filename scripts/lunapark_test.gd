@@ -338,6 +338,10 @@ func _flow() -> void:
 	game.wanted.stars = 2
 	_check(p.block() != "", "aranirken binilmez")
 	game.wanted.reset()
+	var snatch := game.snatch.active
+	game.snatch.active = true
+	_check(p.block() == "", "yakindaki kapkac binmeyi engellemez")
+	game.snatch.active = snatch
 	await _tap("talk")
 	await _until(func() -> bool: return p.active, 2.0)
 	_check(p.active and p.ride == "tren" and game.economy.money == 975, "bindi, 25 odedi (kalan %d)" % game.economy.money)
@@ -360,7 +364,7 @@ func _flow() -> void:
 		await _walk_to(_spot(key) + Vector3(0, 0.1, 0))
 		await _tap("talk")
 		await _until(func() -> bool: return p.active, 2.0)
-		_check(p.active and p.ride == key, "%s: bindi" % key)
+		_check(p.active and p.ride == key, "%s: bindi (%s)" % [key, "" if p.active else "%s | %s | yer %s, yildiz %d, mesgul %s, yazi %s" % [p.block(), game.hud._msg.text, w.global_position - _spot(key), game.wanted.stars, p._busy, p.prompt]])
 		if key == "pist":
 			await _until(func() -> bool: return game.city.lunapark.rink.state == "oyun", 5.0)
 			var r := game.city.lunapark.rink

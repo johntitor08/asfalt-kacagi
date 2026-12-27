@@ -120,7 +120,8 @@ func block() -> String:
 		return "Çevrimiçi oynarken oyuncaklara binilemez."
 	if game.wanted.stars > 0:
 		return "Aranırken seni oyuncağa almazlar. Önce polisi atlat."
-	if game.sea.busy() != "" or game.club.active or game.life.working or game.missions.active or game.race.active or game.story.active or game.bounty.active \
+	# sea.busy() kullanılmaz: yakında kendiliğinden başlayan bir kapkaç da orada "iş" sayılır
+	if game.sea.job() != null or game.air.job() != null or game.club.active or game.life.working or game.missions.active or game.race.active or game.story.active or game.bounty.active \
 			or game.smuggling.active or game.heist.active or game.haul.active or game.prison.active or game.football.active or game.derby.active \
 			or game.fire.active or game.vigilante.active or game.poyraz.storm.active or game.metro.busy() or game.taxi.carrying:
 		return "Önce elindeki işi bitir."
