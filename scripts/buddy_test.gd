@@ -140,6 +140,11 @@ func _taunts() -> void:
 	await _wait(0.3)
 	await _shot("tukurme", _at + Vector3(2.6, 1.6, -0.4), _at + Vector3(0, 1.0, -1.0))
 	_check(await _until(func() -> bool: return t.mode == "" and p.has_meta("tukuruldu"), 2.0) and w._visual.emote == "", "tükürdü, duruş normale döndü")
+	var nod := 0.0
+	for i in 36:  # hareket sönerken baş yeniden geriye gidip öne savrulmamalı
+		await get_tree().physics_frame
+		nod = maxf(nod, absf(w._visual.head.rotation.x))
+	_check(nod < 0.1, "tükürme bir kez oynadı (sonrasında baş %.2f rad)" % nod)
 	_check(fan.pause_t > 0.0 and fan._visual.emote == "no", "gören başını sallıyor")
 	_check(not t.prompt.contains("tükür"), "aynı kişiye ikinci kez tükürülmez")
 	# basılı tutunca işer

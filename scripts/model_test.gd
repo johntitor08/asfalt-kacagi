@@ -250,4 +250,4 @@ func _run() -> void:
 			v.queue_free()
 	game.camera._cam.make_current()
 	print("[model] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
-	get_tree().quit()
+	get_tree().quit(1 if _fails > 0 else 0)

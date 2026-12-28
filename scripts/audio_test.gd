@@ -6,6 +6,7 @@ extends Node
 var game: Game
 var _max_dt := 0.0
 var _measure := true
+var _fails := 0
 
 
 func _ready() -> void:
@@ -88,7 +89,9 @@ func _run() -> void:
 	var playback := engine.get_stream_playback()
 	var gen: WeakRef = weakref(engine.stream)
 	engine.free()
+	if gen.get_ref() == null:
+		_fails += 1
 	print("[atest] %s motor sesinin akisi calan sesle birlikte yasiyor" % ("OK  " if gen.get_ref() != null else "HATA"))
 	playback = null
 	print("[atest] ortam: sehir=%s circir=%s" % [game.ambience._city.playing, game.ambience._crickets.playing])
-	get_tree().quit()
+	get_tree().quit(1 if _fails > 0 else 0)

@@ -64,9 +64,16 @@ func _buttons() -> Array[String]:
 
 func _cleanup() -> void:
 	for s: String in SaveSystem.SLOTS:
-		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_kayit_%s.cfg" % s))
+		for ext: String in ["", ".yedek", ".gecici"]:
+			DirAccess.remove_absolute(ProjectSettings.globalize_path("user://test_kayit_%s.cfg%s" % [s, ext]))
 	for f in ["user://test_ayarlar.cfg", "user://test_eski.cfg", "user://test_eski_tasindi.cfg"]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(f))
+
+
+func _break(p: String) -> void:
+	var f := FileAccess.open(p, FileAccess.WRITE)
+	f.store_string("[oyun]\npara={\"yarim")
+	f.close()
 
 
 func _run() -> void:
@@ -270,6 +277,39 @@ func _run() -> void:
 	await _wait(0.5)
 	_check(game.game_state == "play" and game.economy.money == 999, "devam et en son kaydi yukledi")
 
+	# --- "Yeni oyun" otomatik kayıt varken onay ister
+	game.to_main_menu()
+	await _wait(0.3)
+	var fresh: Button = null
+	for c in game.menu._box.get_children():
+		if c is Button and (c as Button).text == "Yeni oyun":
+			fresh = c
+	fresh.pressed.emit()
+	_check(game.menu.screen == "root" and fresh.text.begins_with("Oto kayıt silinir"), "yeni oyun once onay istiyor")
+	fresh.pressed.emit()
+	_check(game.menu.screen == "karakter", "ikinci basista karakter ekrani acildi")
+	game.menu._open("root")
+
+	# --- bozuk kayıt: yedekten okunur, bozuk dosya yedeğin üstüne geçmez
+	game.continue_game()
+	await _wait(0.3)
+	game.economy.money = 1111
+	_check(game.saves.save("3"), "yuva 3'e kaydedildi")
+	game.economy.money = 2222
+	_check(game.saves.save("3") and game.saves.info("3").para == 2222, "yuva 3'un ustune yazildi")
+	_break(game.saves.path("3"))
+	_check(game.saves.info("3").para == 1111 and not game.saves.unreadable("3"), "bozuk kayit yedekten okundu")
+	_check(game.load_game("3") and game.economy.money == 1111, "yedek yuklendi")
+	await _wait(0.3)
+	game.economy.money = 3333
+	_check(game.saves.save("3") and game.saves.info("3").para == 3333, "bozuk kaydin ustune yazildi")
+	_break(game.saves.path("3"))
+	_check(game.saves.info("3").para == 1111, "saglam yedek korundu")
+	_break(game.saves.backup_path("3"))
+	_check(game.saves.unreadable("3") and not game.load_game("3") and game.saves.describe("3").ends_with("okunamıyor"), "yedek de bozuksa bildiriliyor")
+	game.saves.delete_slot("3")
+	_check(not game.saves.exists("3"), "yuva yedegiyle silindi")
+
 	# --- eski tek dosyalık kaydın taşınması
 	game.saves.delete_slot("oto")
 	var old := ConfigFile.new()
@@ -295,4 +335,4 @@ func _run() -> void:
 
 	print("[mtest] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
 	_cleanup()
-	get_tree().quit()
+	get_tree().quit(1 if _fails > 0 else 0)

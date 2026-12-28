@@ -115,7 +115,7 @@ func _run() -> void:
 		await _saving()
 	_keys(0, 0, 0, 0)
 	print("[tir] SONUC: %s" % ("TAMAM" if _fails == 0 else "%d HATA" % _fails))
-	get_tree().quit()
+	get_tree().quit(1 if _fails > 0 else 0)
 
 
 # ---------------------------------------------------------------- avlular

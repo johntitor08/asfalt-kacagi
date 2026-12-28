@@ -101,7 +101,7 @@ func _run() -> void:
 
 	_release_all()
 	print("[arac] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
-	get_tree().quit()
+	get_tree().quit(1 if _fails > 0 else 0)
 
 
 func _drive_test(t: String, road_z: float) -> void:

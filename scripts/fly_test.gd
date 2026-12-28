@@ -195,7 +195,7 @@ func _run() -> void:
 		await _save()
 	_release()
 	print("[fly-test] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
-	get_tree().quit()
+	get_tree().quit(1 if _fails > 0 else 0)
 
 
 # ---------------------------------------------------------------- pistler, lisans

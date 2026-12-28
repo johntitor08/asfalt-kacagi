@@ -96,7 +96,7 @@ func _run() -> void:
 		await _snatch_foot(spot, "yorgun kosarak", 5.0)
 	Engine.time_scale = 1.0
 	print("[akro] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
-	get_tree().quit()
+	get_tree().quit(1 if _fails > 0 else 0)
 
 
 # ---------------------------------------------------------------- rampalar

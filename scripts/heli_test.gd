@@ -315,4 +315,4 @@ func _run() -> void:
 	await _wait(0.3)
 	_check(not h.present() and not game.wanted.air_seen, "oyun yuklenince helikopter kalkiyor")
 	print("[heli-test] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
-	get_tree().quit()
+	get_tree().quit(1 if _fails > 0 else 0)

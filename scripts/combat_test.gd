@@ -6,6 +6,7 @@ extends Node
 
 var game: Game
 var shot_mode := false
+var _fails := 0
 
 
 func _ready() -> void:
@@ -45,7 +46,10 @@ func _corpse(what: String, h: Humanoid) -> void:
 		up += game.wanted.heat - heat
 	game.walker.global_position = home
 	game.walker.velocity = Vector3.ZERO
-	print("[ctest] %s olu %s: %d isabet, isi +%.2f" % ["OK  " if h.is_destroyed and hits > 0 and up < 0.001 else "HATA", what, hits, up])
+	var ok := h.is_destroyed and hits > 0 and up < 0.001
+	if not ok:
+		_fails += 1
+	print("[ctest] %s olu %s: %d isabet, isi +%.2f" % ["OK  " if ok else "HATA", what, hits, up])
 
 
 func _chest(h: Node3D) -> Vector3:
@@ -123,6 +127,7 @@ func _run() -> void:
 			o.take_hit(1000.0, w.global_position)
 		await _corpse("memur", o)
 	else:
+		_fails += 1
 		print("[ctest] HATA memur bulunamadi")
 
 	# 4) Silahçı
@@ -149,7 +154,7 @@ func _run() -> void:
 	var car := game.player
 	a.fire(car.global_position - car.global_transform.basis.z * 20.0 + Vector3.UP)
 	print("[ctest] arac_ici_ates: aracta=%s mermi=%d" % [game.in_car(), a.mag[0]])
-	get_tree().quit()
+	get_tree().quit(1 if _fails > 0 else 0)
 
 
 func _shot() -> void:
@@ -181,4 +186,4 @@ func _shot() -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(ProjectSettings.globalize_path("res://combat_shot.png"))
 	print("[cshot] ekran goruntusu kaydedildi")
-	get_tree().quit()
+	get_tree().quit(1 if _fails > 0 else 0)

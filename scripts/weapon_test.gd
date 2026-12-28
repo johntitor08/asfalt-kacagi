@@ -154,7 +154,7 @@ func _run() -> void:
 		_check(is_instance_valid(w) and w._gun != null and w._gun.visible, "inince secili silah yine elde")
 
 	print("[silah] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
-	get_tree().quit()
+	get_tree().quit(1 if _fails > 0 else 0)
 
 
 ## Mermi namlunun gösterdiği yöne gider: üç silah, yukarı / düz / aşağı bakan kamera, nişanda ve belden (ilk atış).

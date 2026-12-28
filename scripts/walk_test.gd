@@ -69,7 +69,7 @@ func _run() -> void:
 	await _blocks()
 	Input.action_release("sprint")
 	print("[yuru] SONUC: %s (%d hata)" % ["GECTI" if _fails == 0 else "KALDI", _fails])
-	get_tree().quit()
+	get_tree().quit(1 if _fails > 0 else 0)
 
 
 ## Yoldan kaldırıma: 0 derece dik, 85 derece neredeyse koşut.

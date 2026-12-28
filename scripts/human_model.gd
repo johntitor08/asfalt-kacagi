@@ -555,7 +555,8 @@ func _pose_rig(dt: float) -> void:
 		_em_k = 0.0
 	if em != _em_was:
 		_em_was = em
-		_em_at = _clock
+		if em != "":  # biterken sıfırlanmaz: sönen hareket baştan oynamasın
+			_em_at = _clock
 	var ek := 1.0 if now else 1.0 - exp(-dt * 9.0)
 	_sp = lerpf(_sp, _want_speed, ek)
 	_aim_k = lerpf(_aim_k, 1.0 if _want_aim else 0.0, 1.0 if now else 1.0 - exp(-dt * 16.0))

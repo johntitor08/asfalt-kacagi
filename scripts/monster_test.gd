@@ -96,7 +96,7 @@ func _run() -> void:
 	if shot_mode:
 		await _scenes()
 		print("[monster-test] SONUC: GORUNTULER ALINDI")
-		get_tree().quit()
+		get_tree().quit(1 if _fails > 0 else 0)
 		return
 	_models()
 	await _zombies()
@@ -108,7 +108,7 @@ func _run() -> void:
 	await _dragon_fight()
 	await _records()
 	print("[monster-test] SONUC: %s (%d hata)" % ["TAMAM" if _fails == 0 else "KALDI", _fails])
-	get_tree().quit()
+	get_tree().quit(1 if _fails > 0 else 0)
 
 
 # ---------------------------------------------------------------- modeller

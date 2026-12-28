@@ -344,7 +344,11 @@ func _main_root() -> void:
 		_sub.text = "Son kayıt\n" + game.saves.describe(last)
 		_side.text = ""
 		_button("Devam et", game.continue_game)
-	_button("Yeni oyun", _open.bind("karakter"))
+	# Yeni oyunun ilk otomatik kaydı eskisinin üstüne yazılır.
+	_button("Yeni oyun", _open.bind("karakter"), "Oto kayıt silinir, tekrar bas" if game.saves.exists("oto") else "")
+	for s: String in SaveSystem.SLOTS:
+		if game.saves.unreadable(s):
+			_status.text = "%s okunamadı: dosya bozulmuş." % SaveSystem.slot_title(s)
 	_button("Online oyna", _open.bind("online"))
 	_button("Kayıt yükle", _open.bind("load"))
 	_button("Ayarlar", _open.bind("settings"))

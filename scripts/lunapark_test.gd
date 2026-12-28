@@ -47,11 +47,11 @@ func _run() -> void:
 	await _wait(1.0)
 	if shot_mode:
 		await _shots()
-		get_tree().quit()
+		get_tree().quit(1 if _fails > 0 else 0)
 		return
 	if OS.get_cmdline_user_args().has("--sure"):
 		await _cost()
-		get_tree().quit()
+		get_tree().quit(1 if _fails > 0 else 0)
 		return
 	await _place()
 	_track()

@@ -3,6 +3,7 @@ extends Node
 ## Kayıt yuvaları: "oto" (otomatik kayıt) + 3 elle kayıt yuvası. Her yuva ayrı bir dosya.
 ## Oyun durumunu Game.capture_state() verir, Game.apply_state() geri yükler.
 ## Otomatik kayıt: görev bitince, 2 dakikada bir, ana menüye dönerken ve çıkarken.
+## Yazma önce geçici dosyaya yapılır, önceki kayıt .yedek olarak kalır: yazarken kapanan oyun kaydı bozmaz.
 ## Aranırken ya da görev sürerken kayıt yapılamaz (yüklenince kovalamaca/görev yarıda kalmasın).
 
 const VERSION := 1
@@ -23,14 +24,56 @@ static func slot_title(slot: String) -> String:
 	return "Otomatik kayıt" if slot == "oto" else "Yuva %s" % slot
 
 
+func backup_path(slot: String) -> String:
+	return path(slot) + ".yedek"
+
+
 func exists(slot: String) -> bool:
-	return FileAccess.file_exists(path(slot))
+	return FileAccess.file_exists(path(slot)) or FileAccess.file_exists(backup_path(slot))
+
+
+## Dosya var ama ne kendisi ne yedeği okunabiliyor.
+func unreadable(slot: String) -> bool:
+	return exists(slot) and _read(slot) == null
+
+
+static func _read_file(p: String) -> ConfigFile:
+	if not FileAccess.file_exists(p):
+		return null
+	var cf := ConfigFile.new()
+	return cf if cf.load(p) == OK and cf.has_section("oyun") else null
+
+
+## Yuvanın kaydı; bozuksa ya da yoksa yedeği. İkisi de okunamazsa null.
+func _read(slot: String) -> ConfigFile:
+	var cf := _read_file(path(slot))
+	return cf if cf != null else _read_file(backup_path(slot))
+
+
+## Yarım kalan yazma eski kaydı bozmasın: geçici dosyaya yaz, denetle, sonra yer değiştir.
+func _write(slot: String, cf: ConfigFile) -> bool:
+	var p := path(slot)
+	var tmp := p + ".gecici"
+	if cf.save(tmp) != OK or _read_file(tmp) == null:
+		return false
+	if _read_file(p) != null:  # bozuk dosya sağlam yedeğin üstüne geçmesin
+		if FileAccess.file_exists(backup_path(slot)):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(backup_path(slot)))
+		if _rename(p, backup_path(slot)) != OK:
+			return false
+	elif FileAccess.file_exists(p):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	return _rename(tmp, p) == OK
+
+
+static func _rename(from: String, to: String) -> Error:
+	return DirAccess.rename_absolute(ProjectSettings.globalize_path(from), ProjectSettings.globalize_path(to))
 
 
 ## Yuva özeti: {zaman, tarih, para, sure, gorev, aracta}. Boşsa {}.
 func info(slot: String) -> Dictionary:
-	var cf := ConfigFile.new()
-	if cf.load(path(slot)) != OK:
+	var cf := _read(slot)
+	if cf == null:
 		return {}
 	var stats: Dictionary = cf.get_value("oyun", "istatistik", {})
 	return {
@@ -66,7 +109,7 @@ static func fmt_time(secs: float) -> String:
 func describe(slot: String) -> String:
 	var inf := info(slot)
 	if inf.is_empty():
-		return "%s   —   boş" % slot_title(slot)
+		return "%s   —   %s" % [slot_title(slot), "okunamıyor" if exists(slot) else "boş"]
 	var date := String(inf.tarih).replace("T", " ")
 	if date.length() >= 16:
 		date = "%s.%s %s" % [date.substr(8, 2), date.substr(5, 2), date.substr(11, 5)]
@@ -122,15 +165,15 @@ func save(slot: String) -> bool:
 	cf.set_value("oyun", "surum", VERSION)
 	cf.set_value("oyun", "zaman", Time.get_unix_time_from_system())
 	cf.set_value("oyun", "tarih", Time.get_datetime_string_from_system(false, false))
-	var ok := cf.save(path(slot)) == OK
+	var ok := _write(slot, cf)
 	print("[kayit] %s -> %s" % [slot, "tamam" if ok else "HATA"])
 	_auto_t = 0.0
 	return ok
 
 
 func load_slot(slot: String) -> bool:
-	var cf := ConfigFile.new()
-	if cf.load(path(slot)) != OK or not cf.has_section("oyun"):
+	var cf := _read(slot)
+	if cf == null:
 		return false
 	var d := {}
 	for k in cf.get_section_keys("oyun"):
@@ -142,8 +185,9 @@ func load_slot(slot: String) -> bool:
 
 
 func delete_slot(slot: String) -> void:
-	if exists(slot):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(path(slot)))
+	for p: String in [path(slot), backup_path(slot)]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
 
 
 ## Önceki sürümün tek dosyalık kaydını (para, silahlar, müzik sesi) otomatik kayda taşır.
@@ -177,7 +221,8 @@ func migrate_old(old_path := "user://kayit.cfg") -> void:
 		cf.set_value("oyun", "surum", VERSION)
 		cf.set_value("oyun", "zaman", Time.get_unix_time_from_system())
 		cf.set_value("oyun", "tarih", Time.get_datetime_string_from_system(false, false))
-		cf.save(path("oto"))
+		if not _write("oto", cf):
+			return  # eski dosya yerinde kalsın, sonraki açılışta yeniden denenir
 		print("[kayit] eski kayit otomatik kayda tasindi")
 	DirAccess.rename_absolute(ProjectSettings.globalize_path(old_path), ProjectSettings.globalize_path(old_path.replace(".cfg", "_tasindi.cfg")))
 

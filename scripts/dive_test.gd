@@ -89,7 +89,7 @@ func _run() -> void:
 	await _frames(5)
 	if shot_mode:
 		await _shots()
-		get_tree().quit()
+		get_tree().quit(1 if _fails > 0 else 0)
 		return
 	await _site_test()
 	await _breath_test()

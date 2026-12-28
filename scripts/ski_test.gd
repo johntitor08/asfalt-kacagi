@@ -71,7 +71,7 @@ func _run() -> void:
 	await _frames(5)
 	if shot_mode:
 		await _shots()
-		get_tree().quit()
+		get_tree().quit(1 if _fails > 0 else 0)
 		return
 	var parts := {"yer": _site_test, "takim": _shop_test, "telesiyej": _lift_test, "kayma": _slide_test, "slalom": _slalom_test,
 		"numara": _trick_test, "agac": _crash_test, "cig": _avalanche_test, "diger": _other_test, "kayit": _state_test}
