@@ -35,6 +35,7 @@ var _blanket: MeshInstance3D
 var _zzz := 0.0
 var _phase := 0.0
 var _t := 0.0
+var _gap := 0.0                       # sarılırken karşısındakine uzaklığı
 
 
 func setup(h: Home, id: String) -> void:
@@ -204,6 +205,8 @@ func _next_step() -> void:
 				fail("")
 				return
 			o.hold_for(self)
+			if bool(st.get("kalk", false)) and o.pose == "sit":
+				o.stand_up()
 			var c := home.grid.free_near(o.position)
 			for d: Vector2i in [Vector2i(2, 0), Vector2i(-2, 0), Vector2i(0, 2), Vector2i(0, -2), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(1, -1), Vector2i(-1, -1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 				if not home.grid.blocked(c + d) and int(home.grid.room_of.get(c + d, 0)) == int(home.grid.room_of.get(c, 0)):
@@ -309,6 +312,8 @@ func _arrive() -> void:
 		elif yer == "kisi":
 			look_to((st.kisi as HomeSim).position)
 			(st.kisi as HomeSim).look_to(position)
+			_gap = position.distance_to((st.kisi as HomeSim).position)
+			(st.kisi as HomeSim)._gap = _gap
 		if not (yer == "burada" and pose in ["sit", "yat"]):
 			set_pose(String(st.get("poz", "stand")))
 	total = float(st.get("dk", 0.0))
@@ -385,11 +390,13 @@ func set_pose(p: String, h := -1.0) -> void:
 			model.position.y = h
 			if _seat and _seat.id == "dus":  # buğulu cam
 				_blanket = HomeShell._box(self, Vector3(0, h + 0.5, 0), Vector3(0.97, 1.0, 0.97), HomeShell.steam())
-		"give", "yes", "no", "play", "pick":
+		"give", "yes", "no", "play", "pick", "hug", "kiss":
 			model.emote = p
 			model.position.y = h
 
 
+const HUG := 0.36       # sarılanların arası (m)
+const KISS := 0.33
 const SIT_DROP := 0.3  # hazır karakterin "sit" animasyonunda kalça yüksekliği
 
 
@@ -405,6 +412,9 @@ func _animate(dt: float) -> void:
 			sp = 2.2
 		"kos":
 			sp = 5.5
+		"hug", "kiss":  # ikisi de bir adım yaklaşır
+			var near := maxf(_gap - (HUG if pose == "hug" else KISS), 0.0) * 0.5
+			model.position.z = lerpf(model.position.z, -near, 1.0 - exp(-dt * 7.0))
 		"dans":
 			model.position.y = absf(sin(_t * 7.0)) * 0.1
 			model.rotation.y = sin(_t * 2.6) * 0.9

@@ -27,7 +27,7 @@ const PANTS := [Color(0.15, 0.15, 0.2), Color(0.25, 0.3, 0.45), Color(0.4, 0.35,
 const SHOES := [Color(0.08, 0.08, 0.08), Color(0.35, 0.22, 0.12), Color(0.9, 0.9, 0.9), Color(0.6, 0.15, 0.12)]
 ## Hazır karakterin hareketleri; kodla çizilen modelde aynı adlar emote_pose ile canlandırılır.
 const EMOTES := {"sit": "sit", "yes": "emote-yes", "no": "emote-no", "give": "interact-right", "play": "holding-both",
-	"pick": "pick-up", "kick": "attack-kick-right", "spit": "emote-no", "pee": "idle", "kavga": "emote-no"}
+	"pick": "pick-up", "kick": "attack-kick-right", "spit": "emote-no", "pee": "idle", "kavga": "emote-no", "hug": "holding-both", "kiss": "holding-both"}
 ## Kendi modelimizin kemikleri (tools/blender/insanlar.py). Üst kemik kendinden önce gelir.
 const BONES := ["kalca", "gogus", "bas", "bacak_sol", "baldir_sol", "ayak_sol", "bacak_sag", "baldir_sag", "ayak_sag",
 	"kol_sol", "onkol_sol", "el_sol", "kol_sag", "onkol_sag", "el_sag"]
@@ -703,6 +703,17 @@ func _pose_rig(dt: float) -> void:
 				hd.y += sin(t * 2.6) * 0.35 * k
 				curl_l = lerpf(curl_l, 1.4, k)
 				curl_r = lerpf(curl_r, 1.4, k)
+			"hug", "kiss":  # kollar yandan dolanır; öpüşürken eller belde, başlar yana eğik
+				var ks := _em == "kiss"
+				al = al.lerp(Vector3(0.0, -0.95, -0.85 if ks else -1.15), k)
+				ar = ar.lerp(Vector3(0.0, 0.95, 0.85 if ks else 1.35), k)
+				el = lerpf(el, 1.1 if ks else 1.55, k)
+				er = lerpf(er, 1.1 if ks else 1.55, k)
+				chest.x = lerpf(chest.x, (-0.17 if ks else -0.08) + br * 0.012, k)
+				chest.z += sin(t * 1.3) * 0.02 * k
+				hd.x = lerpf(hd.x, 0.1 if ks else -0.05, k)
+				hd.y = lerpf(hd.y, 0.0 if ks else 0.35, k)
+				hd.z = lerpf(hd.z, 0.3 if ks else 0.16, k)
 			"kick":
 				leg_rq.x = lerpf(leg_rq.x, 0.35 + 0.6 * sin(t * 4.5), k)
 				kr = lerpf(kr, -0.35, k)
@@ -1346,6 +1357,10 @@ func emote_pose(t: float) -> void:
 			elbow_l.rotation.x = 1.1
 			arm_r.rotation = Vector3(0.45, 0.0, 0.0)
 			elbow_r.rotation.x = 1.2 + sin(t * 9.0) * 0.2
+		"hug", "kiss":
+			arm_l.rotation = Vector3(1.3, 0.0, 0.2)
+			arm_r.rotation = Vector3(1.3, 0.0, -0.2)
+			head.rotation.z = 0.25
 		"kick":
 			leg_r.rotation.x = 0.9
 		"spit":

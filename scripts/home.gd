@@ -96,8 +96,6 @@ func _ready() -> void:
 
 ## Şu an eve girilebilir mi? ("" : evet, yoksa nedeni)
 func enter_block() -> String:
-	if game.online.active:
-		return "Online oynarken ev kapalı."
 	if game.wanted.stars > 0:
 		return "Polisi evine getiremezsin! Önce onları atlat."
 	if game.story.active or game.missions.active or game.race.active or game.taxi.carrying or game.bounty.active or game.smuggling.active or game.vigilante.active or game.fire.active or (game.heist and game.heist.active) or (game.derby and game.derby.active) or (game.haul and game.haul.active) or (game.prison and game.prison.active) or (game.football and game.football.active) or (game.lunapark and game.lunapark.active) or (game.poyraz and game.poyraz.storm.active) or game.snatch.active or (game.metro and game.metro.busy()):
@@ -112,8 +110,6 @@ const YES_HOME := ["Olur, bir çayını içerim!", "Ne iyi olur, birazdan geliri
 
 ## Şu an biri eve çağrılabilir mi? ("" : evet, yoksa nedeni)
 func invite_block() -> String:
-	if game.online.active:
-		return "Online oynarken ev kapalı."
 	if game.wanted.stars > 0:
 		return "Peşinde polis varken kimse evine gelmez."
 	if life.expected.size() >= 3:
@@ -421,7 +417,8 @@ func _process(delta: float) -> void:
 	if not inside or game.game_state != "home":
 		return
 	var dt := delta * rate()
-	game.daynight.rate = rate()
+	# online'da saat sunucunundur: hızlandırınca yalnızca evdekilerin işleri hızlanır
+	game.daynight.rate = 1.0 if game.online.active else rate()
 	var lit := clampf(DayNightCycle.night * 1.5, 0.0, 1.4) if life.power_on() else 0.0
 	shell.lights(lit)
 	for it in grid.items:
@@ -456,6 +453,8 @@ func _move_cam(delta: float) -> void:
 	if v.length() > 0.1:
 		cam_at += Vector3(v.x, 0, v.y).rotated(Vector3.UP, cam_yaw) * delta * cam_dist * 0.7
 	var turn := (1.0 if Input.is_physical_key_pressed(KEY_E) else 0.0) - (1.0 if Input.is_physical_key_pressed(KEY_Q) else 0.0)
+	if game.online.typing:
+		turn = 0.0
 	cam_yaw += turn * delta * 1.8
 	cam_at.x = clampf(cam_at.x, -6.0, 14.0)
 	cam_at.z = clampf(cam_at.z, -5.0, 9.0)
@@ -979,7 +978,7 @@ func _brain(s: HomeSim) -> void:
 
 
 const SOCIAL_POSE := {"sohbet": "yes", "saka": "play", "iltifat": "give", "dertles": "yes", "cay": "give", "muzik": "play", "hediye": "give",
-	"flort": "give", "saril": "give", "teklif": "give", "evlen": "give", "ugurla": "yes"}
+	"flort": "give", "saril": "hug", "op": "kiss", "teklif": "give", "evlen": "give", "ugurla": "yes"}
 
 func social(act: String, s: HomeSim, auto := false) -> bool:
 	if not is_instance_valid(s) or s.leaving or life.social_block(act, s.who) != "":
@@ -987,19 +986,19 @@ func social(act: String, s: HomeSim, auto := false) -> bool:
 	var a: Dictionary = LifeData.SOCIAL[act]
 	var id := s.who
 	return _enqueue({"ad": "%s: %s" % [s.title(), a.ad], "id": "sosyal", "hedef": s, "oto": auto, "adimlar": [
-		{"yer": "kisi", "kisi": s, "poz": SOCIAL_POSE[act], "dk": float(a.dk),
+		{"yer": "kisi", "kisi": s, "poz": SOCIAL_POSE[act], "dk": float(a.dk), "kalk": act in ["saril", "op"],
 			"bas": func() -> bool:
 				if a.has("para") and not life.pay(int(a.para)):
 					return false
 				if s.pose == "stand":
-					s.set_pose("yes")
+					s.set_pose(SOCIAL_POSE[act] if act in ["saril", "op"] else "yes")
 				return true,
 			"bit": func() -> void:
 				if not is_instance_valid(s):
 					return
 				var ok := life.social_result(act, id)
 				s.say(_line(act if ok else "kotu"), 2.8, Color.WHITE if ok else Color(1.0, 0.75, 0.65))
-				if s.pose == "yes":
+				if s.pose in ["yes", "hug", "kiss"]:
 					s.set_pose("stand")
 				if act == "ugurla":
 					send_home(s)}]})

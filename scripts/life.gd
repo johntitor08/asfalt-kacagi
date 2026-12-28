@@ -451,7 +451,7 @@ func social_block(act: String, id: String) -> String:
 		var other := partner()
 		if npc(id).has("yalniz_dost") or (other != "" and other != id):
 			return "gizli"
-	if (act == "teklif" and st != "") or (act == "evlen" and st != "sevgili") or (act == "ugurla" and st == "es"):
+	if (act == "op" and st == "") or (act == "teklif" and st != "") or (act == "evlen" and st != "sevgili") or (act == "ugurla" and st == "es"):
 		return "gizli"
 	if a.has("esya") and not has_item(String(a.esya)):
 		return "gizli"

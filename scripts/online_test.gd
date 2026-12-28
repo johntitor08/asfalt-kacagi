@@ -116,6 +116,7 @@ func _run() -> void:
 	await _remote_car(b, rp)
 	await _remote_foot(b, rp)
 	await _local_state(b)
+	await _home(b, rp)
 	await _chat(b)
 	await _sync()
 	await _bad_packets(b, rp)
@@ -248,6 +249,73 @@ func _local_state(b: Node) -> void:
 	await _wait(0.6)
 	s = got[0]
 	_check(is_instance_valid(game.walker) and not s.car and (s.pos as Vector3).distance_to(game.walker.global_position) < 1.0, "yaya halimiz ulasti")
+
+
+## Ev online'da: girilir, saat sunucuda kalır, işler hızlanır, öteki oyuncu "evde" görür; onunki de bizde.
+func _home(b: Node, rp: RemotePlayer) -> void:
+	var on := game.online
+	var home := game.home
+	var life := game.life
+	var got := [{}]
+	b.connect("states_received", func(batch: PackedByteArray) -> void: got[0] = NetState.unpack(batch, 4))
+	_server.set("_hours", 13.0)
+	_server.set("_sync_t", 0.0)
+	await _until(2.0, func() -> bool: return absf(game.daynight.hours - 13.0) < 0.2)
+	game.wanted.reset()
+	var back := game.walker.global_position
+	game.walker.global_position = home.marker.global_position + Vector3.UP * 0.1
+	game.walker.velocity = Vector3.ZERO
+	await _wait(0.4)
+	_check(home.enter_block() == "" and game.hud.prompt.contains("Evine gir"), "online'da kapi acik: %s" % game.hud.prompt)
+	home.enter_now()
+	await _wait(0.6)
+	var s: Dictionary = got[0]
+	_check(home.inside and on.active and int(s.flags) & NetState.HOME != 0 and int(s.flags) & NetState.PAUSED != 0 and (s.pos as Vector3).distance_to(home.marker.global_position) < 2.0, "evdeyken oteki oyunculara evde gidiyor")
+	life.needs.enerji = 30.0
+	life.needs.tuvalet = 90.0
+	life.needs.aclik = 90.0
+	var bed: HomeGrid.Item = null
+	for it in home.grid.items:
+		if it.id.begins_with("yatak"):
+			bed = it
+	life.autonomy = false
+	home.speed_i = 3
+	_check(home.do("uyu", bed), "yatmaya gidiyor")
+	var h0 := game.daynight.hours
+	var t0 := Time.get_ticks_msec()
+	_check(await _until(30.0, func() -> bool: return float(life.needs.enerji) > 90.0), "uyku hizli gecti, enerji %d" % roundi(life.needs.enerji))
+	var real := (Time.get_ticks_msec() - t0) / 1000.0
+	var want := real * 24.0 / (DayNightCycle.DAY_MINUTES * 60.0)
+	_check(absf(game.daynight.hours - h0 - want) < 0.1 and game.daynight.rate == 1.0, "saat sunucuda kaldi: %.0f sn'de %.2f saat" % [real, game.daynight.hours - h0])
+	home.me.clear()
+	home.speed_i = 1
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_ENTER
+	ev.physical_keycode = KEY_ENTER
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await _wait(0.2)
+	_check(on.typing, "evden sohbet")
+	on.add_line("Deniz 2: Evde misin?", RemotePlayer.color_of(1))
+	on._edit.text = "Evet, çay demliyorum"
+	await _shot("ev")
+	on._set_typing(false)
+	home.leave_now()
+	await _wait(0.5)
+	s = got[0]
+	_check(int(s.flags) & (NetState.HOME | NetState.PAUSED) == 0 and not game.daynight.can_skip, "cikinca yeniden sokakta")
+	# öteki oyuncu evinde
+	var door := home.marker.global_position
+	_movers.assign([[b, func() -> Dictionary: return _state(false, door, {"flags": NetState.HOME | NetState.PAUSED})]])
+	game.walker.global_position = door + Vector3(0, 0.1, 5.0)
+	await _wait(0.8)
+	_check(rp.at_home and not rp.walker._visual.visible and rp._label.visible and rp._label.text.contains("(evde)") and on.list_text().contains("evde"), "oteki oyuncu evde: %s" % rp._label.text)
+	await _shot("evde")
+	_movers.assign([[b, func() -> Dictionary: return _state(false, door)]])
+	await _wait(0.6)
+	_check(not rp.at_home and rp.walker._visual.visible, "evden cikti, goruluyor")
+	game.walker.global_position = back
+	await _wait(0.4)
 
 
 func _chat(b: Node) -> void:

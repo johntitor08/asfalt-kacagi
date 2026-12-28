@@ -499,6 +499,28 @@ func _people() -> void:
 		life.social_result("flort", "elif", 0.0)
 	_check(life.social_result("teklif", "elif", 0.0) and life.partner() == "elif", "sevgili oldular")
 	_check(life.social_block("flort", "murat") == "gizli", "sevgilin varken baskasina flort yok")
+	_check(life.social_block("op", "murat") == "gizli" and life.social_block("op", "kemal") == "gizli", "opucuk yalniz sevgiliyle")
+	for act: String in ["saril", "op"]:
+		home.me.clear()
+		var love := life.love("elif") + life.friend("elif")
+		life.rel.elif.ask = 60.0
+		_check(home.social(act, e), "%s siraya girdi" % act)
+		var poz: String = Home.SOCIAL_POSE[act]
+		await _sim(60.0, func() -> bool: return home.me.pose == poz)
+		_check(home.me.pose == poz and e.pose == poz, "%s: ikisi birden" % act)
+		await _sim(4.0)
+		var d := home.me.model.global_position.distance_to(e.model.global_position)
+		_check(d > 0.3 and d < 0.5 and home.me.model.global_basis.z.normalized().dot(e.model.global_basis.z.normalized()) < -0.95, "yuz yuze, %.2f m" % d)
+		var old := [home.cam_at, home.cam_dist, home.cam_yaw]
+		home.cam_at = home.me.position + Vector3(0, 0.6, 0)
+		home.cam_dist = 4.5
+		home.cam_yaw = home.me.rotation.y + PI * 0.5
+		await _shot(act)
+		home.cam_at = old[0]
+		home.cam_dist = old[1]
+		home.cam_yaw = old[2]
+		await _sim(20.0, _idle)
+		_check(home.me.pose == "stand" and e.pose == "stand" and absf(home.me.model.position.z) < 0.01 and love > 0.0, "%s bitti, ayrildilar" % act)
 	life.add_rel("elif", 40.0, 40.0)
 	_check(life.social_block("evlen", "elif") == "" and life.social_result("evlen", "elif", 0.0) and life.spouse() == "elif", "evlendiler")
 	# sofra

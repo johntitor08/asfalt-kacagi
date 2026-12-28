@@ -138,13 +138,15 @@ func _stop() -> void:
 	_set_typing(false)
 	visible = false
 	_clear_remotes()
-	game.daynight.can_skip = true
+	game.daynight.can_skip = not game.home.inside
 	game.weather.enabled = true
 
 
 func _on_lost(message: String) -> void:
 	_stop()
-	if game.game_state != "menu":
+	if game.home.inside:
+		game.home.ui.toast(message + " Tek kişilik devam ediyorsun.")
+	elif game.game_state != "menu":
 		game.hud.show_message(message + " Tek kişilik devam ediyorsun.")
 
 
@@ -232,6 +234,7 @@ func my_state() -> PackedByteArray:
 			"rot": Quaternion(Vector3.UP, w.facing_yaw())}, true)
 		f |= NetState.AIM if w.aiming or w.guarding else 0
 		f |= NetState.DOWN if w.is_down else 0
+		f |= NetState.HOME | NetState.PAUSED if game.home.inside else 0
 		f |= NetState.CHUTE if w.chute != null else 0
 		if game.surf.riding() and is_instance_valid(game.surf.car):  # altındaki araç da gider: karşıda boşlukta durmasın
 			var c := game.surf.car
@@ -302,7 +305,7 @@ func list_text() -> String:
 	for r: RemotePlayer in remotes.values():
 		var what := "bağlanıyor"
 		if r.seen:
-			what = "duraklattı" if r.paused else (r.car.type_name() if is_instance_valid(r.car) else "yaya")
+			what = "evde" if r.at_home else "duraklattı" if r.paused else (r.car.type_name() if is_instance_valid(r.car) else "yaya")
 			if is_instance_valid(me):
 				var d := me.global_position.distance_to(r.position_now)
 				what += "  ·  " + ("%d m" % roundi(d) if d < 1000.0 else "%.1f km" % (d / 1000.0))
@@ -322,7 +325,7 @@ func _input(event: InputEvent) -> void:
 			submit(_edit.text)
 		else:
 			return
-	elif enter and game.game_state == "play" and not game.menu.visible and not game.map.visible:
+	elif enter and game.game_state in ["play", "home"] and not game.menu.visible and not game.map.visible:
 		_set_typing(true)
 	else:
 		return

@@ -21,6 +21,7 @@ var under: Vehicle            # üstünde gittiği trafik aracı (yalnız onun �
 var position_now := Vector3.ZERO
 var seen := false             # en az bir paket geldi mi
 var paused := false
+var at_home := false          # evinin içinde: kapıda yalnızca adı durur
 
 var _buf: Array[Dictionary] = []
 var _offset := INF            # yerel saat - gönderen saati (en küçük gecikmeye göre)
@@ -146,6 +147,7 @@ func _physics_process(delta: float) -> void:
 		_clock += (target - _clock) * (1.0 - exp(-delta * 3.0))
 	var s := _sample(_clock)
 	paused = int(s.flags) & NetState.PAUSED != 0 or stale()
+	at_home = not s.car and int(s.flags) & NetState.HOME != 0 and not stale()
 	var fresh := _ensure_body(s)
 	var b := body()
 	var pos: Vector3 = s.pos
@@ -158,6 +160,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		walker.global_position = pos
 		walker.apply_net(s, delta)
+		walker._visual.visible = not at_home
 		_update_under(s)
 	if jumped:
 		b.reset_physics_interpolation()
@@ -277,7 +280,7 @@ func _update_extras(s: Dictionary, b: Node3D) -> void:
 	_label.position = Vector3(0, col.w + col.y * 0.5 + 0.9 if in_car else 2.2, 0)
 	var cam := get_viewport().get_camera_3d()
 	_label.visible = cam != null and cam.global_position.distance_to(b.global_position) < 160.0
-	_label.text = player_name + (" (duraklattı)" if paused else "")
+	_label.text = player_name + (" (evde)" if at_home else " (duraklattı)" if paused else "")
 	# ateş: sayaç değiştiyse ses ve namlu alevi
 	var sh := int(s.shots)
 	if _shots >= 0 and sh != _shots and not in_car and int(s.weapon) < 0:  # silahsız: yumruk
