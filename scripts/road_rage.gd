@@ -50,7 +50,7 @@ func on_crash(v: Vehicle, impact: float) -> bool:
 	if _rng.randf() >= chance:
 		return false
 	car = v
-	(car.ai as TrafficAI).held = true
+	(car.ai as TrafficAI).held = game.player != null  # yayaya çarptıysa önce üstünden geçer, ötesinde durur
 	state = "stopping"
 	_t = 0.0
 	print("[ofke] surucu duruyor")
@@ -93,6 +93,11 @@ func _stopping() -> void:
 	var me := game.current_target()
 	if car == null or car.is_destroyed or not is_instance_valid(me) or TargetUtil.is_dead(me) or _t > STOP_TIME:
 		_finish("iptal")
+		return
+	var ai := car.ai as TrafficAI
+	if not ai.held:
+		var behind := (car.global_transform.affine_inverse() * me.global_position).z
+		ai.held = behind > car.len_half() + 1.5 or _t > 2.5
 		return
 	if _t < 0.7 or car.linear_velocity.length() > 1.5 or (me is Humanoid and (me as Humanoid).is_down):
 		return

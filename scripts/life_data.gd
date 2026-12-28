@@ -97,6 +97,25 @@ const NPCS := {
 	"deniz": {"ad": "Deniz", "tanim": "antrenör", "model": "character-male-e", "sever": "iltifat", "gomlek": Color(0.95, 0.55, 0.2)},
 	"kemal": {"ad": "Kemal Amca", "tanim": "emekli kaptan", "model": "character-male-g", "sever": "cay", "gomlek": Color(0.55, 0.35, 0.25), "yalniz_dost": true},
 }
+## Sokakta tanışılıp eve çağrılan kişiler: adı, huyu ve görünüşü yayanın tohumundan (look_seed) çıkar.
+const MET_F := ["Ayşe", "Selin", "Derya", "Esra", "Gamze", "Hande", "Melis", "Nazlı", "Pınar", "Sibel", "Tuğba", "Yasemin"]
+const MET_M := ["Ali", "Burak", "Cem", "Emre", "Hakan", "İlker", "Kaan", "Mert", "Onur", "Serkan", "Tolga", "Yusuf"]
+const MET_LIKES := ["saka", "iltifat", "dertles", "cay", "muzik"]
+static var _met_cache := {}
+
+
+static func met(look: int) -> Dictionary:
+	if not _met_cache.has(look):
+		var r := RandomNumberGenerator.new()
+		r.seed = look
+		var m := HumanModel.new()
+		m.randomize_look(r)
+		var names: Array = MET_F if ModelSet.is_female(m.kenney_id) else MET_M
+		m.free()
+		_met_cache[look] = {"ad": names[absi(look / 23) % names.size()], "tanim": "sokaktan tanıdık", "sever": MET_LIKES[absi(look / 29) % MET_LIKES.size()], "yalniz_dost": true, "look": look}
+	return _met_cache[look]
+
+
 ## dost / ask: başarılı olunca artan puan, sans: temel başarı olasılığı, en: gereken en az dostluk, enask: gereken en az aşk
 const SOCIAL := {
 	"sohbet": {"ad": "Sohbet et", "dk": 25, "dost": 6, "ask": 0, "sans": 0.95, "sosyal": 16, "xp": 12},

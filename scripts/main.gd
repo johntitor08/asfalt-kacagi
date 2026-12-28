@@ -27,6 +27,8 @@ extends Node3D
 ##   --tir-test / --tir-shot [--surus=0..4] : Ağır Yük (tır, dorse, depolar, taşıma) testi / ekran görüntüleri
 ##   --dalis-test / --dalis-shot [--sahne=batik,gece] : Derin Mavi (dalış, takım, inci, amfora, köpekbalığı) testi / ekran görüntüleri
 ##   --walk-test : yürüyüş (kaldırıma çıkma, inme, kaldırımda dolaşma) testi
+##   --davet-test / --davet-shot : eve çağırma (sokaktaki kişi, arabadaki yolcu) testi / ekran görüntüleri
+##   --ezme-test : araçların yayaya çarpınca durmadan geçmesi testi
 ##   --fly-test / --fly-shot : helikopter (uçuş, lisans, paraşüt, hava turu, hava ambulansı) testi / ekran görüntüleri
 ##   --plane-test / --plane-shot : deniz uçağı (kalkış, iniş, tutunma kaybı, posta uçuşu) testi / ekran görüntüleri
 ##   --perf-test [--perf-ayrinti] : kare süresi ölçümü (pencere gerekir)
@@ -673,6 +675,15 @@ func _ready() -> void:
 		dst.set("game", self)
 		dst.set("shot_mode", args.has("--dalis-shot"))
 		add_child(dst)
+	if args.has("--davet-test") or args.has("--davet-shot"):
+		var dvt: Node = load("res://scripts/invite_test.gd").new()
+		dvt.set("game", self)
+		dvt.set("shot_mode", args.has("--davet-shot"))
+		add_child(dvt)
+	if args.has("--ezme-test"):
+		var ezt: Node = load("res://scripts/crush_test.gd").new()
+		ezt.set("game", self)
+		add_child(ezt)
 	if args.has("--walk-test"):
 		var wkt: Node = load("res://scripts/walk_test.gd").new()
 		wkt.set("game", self)

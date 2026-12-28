@@ -32,6 +32,7 @@ var _phase := 0.0
 var _down_t := 0.0
 var _hit_cd := 0.0
 var _bike: Vehicle        # düştüğü motosiklet
+var _over: Array[Vehicle] = []  # üstünden geçen araçlar: yerdekine çarpmaz, onu önünde sürüklemez
 var _pose_tween: Tween
 var _gun: GunModel
 var _gun_kind := -1
@@ -209,20 +210,64 @@ func _step_onto(dir: Vector3) -> bool:
 ## Hızla gelen bir aracın kutusunun içine girdiysek yere düş.
 func check_vehicle_hits(delta: float) -> void:
 	_hit_cd -= delta
+	if not _over.is_empty():
+		_clear_over()
 	if is_down or _hit_cd > 0.0:
 		return
 	var probe := global_position + Vector3.UP * 0.9
 	for v in Vehicle.fast_ones(get_tree()):
-		if not is_instance_valid(v) or v.global_position.distance_squared_to(probe) > 16.0:
+		if not is_instance_valid(v) or v.global_position.distance_squared_to(probe) > (16.0 if v.len_half() < 3.0 else 64.0):
 			continue
 		var vel := v.velocity_now()
 		if vel.length() < 4.0:
 			continue
 		var local := v.global_transform.affine_inverse() * probe
-		var half := Vector2(1.35, 2.6) if v.moto == null else Vector2(0.75, 1.35)
+		# uzun araçta kutu burnu da kapsar: yoksa kamyon ayaktaki insanı düşürmeden önünde iterdi
+		var half := Vector2(maxf(1.35, float(v.spec.wid) * 0.5 + 0.4), maxf(2.6, v.len_half() + 0.5)) if v.moto == null else Vector2(0.75, 1.35)
 		if absf(local.x) < half.x and absf(local.z) < half.y and absf(local.y) < 1.8:
 			knock_down(v, vel)
 			return
+
+
+## Yerdeki insan araçlara çarpmaz: yoksa tamponun önünde sürüklenir, araç üstünden geçemezdi.
+func _let_over(v: Vehicle) -> void:
+	if not _over.has(v):
+		_over.append(v)
+		add_collision_exception_with(v)
+
+
+## v aracının kutusu insanın durduğu yerin üstünde mi?
+func _under(v: Vehicle, pad := 0.0) -> bool:
+	var l := v.global_transform.affine_inverse() * (global_position + Vector3.UP * 0.5)
+	return absf(l.x) < float(v.spec.wid) * 0.5 + 0.35 + pad and absf(l.z) < v.len_half() + 0.35 + pad and absf(l.y) < 2.2
+
+
+## Ayağa kalkan ve üstünden araç çekilen insan araçlara yeniden çarpar.
+func _clear_over() -> void:
+	for i in range(_over.size() - 1, -1, -1):
+		if not is_instance_valid(_over[i]):
+			_over.remove_at(i)
+		elif not is_down and not _under(_over[i]):
+			remove_collision_exception_with(_over[i])
+			_over.remove_at(i)
+
+
+## Yaklaşan araçlara yol verir. Üstünde bir araç durduysa kalkmadan yanından sürünerek çıkar.
+func _crawl_out(delta: float) -> bool:
+	for v in Vehicle.fast_ones(get_tree()):
+		if is_instance_valid(v) and not _over.has(v) and v.global_position.distance_squared_to(global_position) < 120.0:
+			_let_over(v)
+	if _down_t > delta or _down_t < -4.0 or is_destroyed:
+		return false
+	for i in _over.size():
+		if is_instance_valid(_over[i]) and _under(_over[i], 0.1):
+			var v := _over[i]
+			var x := v.global_basis.x * Vector3(1, 0, 1)
+			var side := signf((global_position - v.global_position).dot(x))
+			velocity = x.normalized() * (side if side != 0.0 else 1.0) * 1.6 + Vector3.UP * velocity.y
+			_down_t -= delta
+			return true
+	return false
 
 
 func knock_down(v: Vehicle, vel: Vector3) -> void:
@@ -230,6 +275,7 @@ func knock_down(v: Vehicle, vel: Vector3) -> void:
 	_down_t = 2.5
 	_hit_cd = 3.0
 	velocity = vel * 0.7 + Vector3.UP * (3.0 + vel.length() * 0.15)
+	_let_over(v)
 	health -= vel.length() * 3.0
 	if not v.remote:
 		v.apply_central_impulse(-vel.normalized() * 300.0)
@@ -308,8 +354,9 @@ func update_down(delta: float) -> bool:
 	if is_on_floor():
 		velocity.x = move_toward(velocity.x, 0.0, 12.0 * delta)
 		velocity.z = move_toward(velocity.z, 0.0, 12.0 * delta)
+	var crawling := _crawl_out(delta)
 	move_and_slide()
-	if not is_destroyed:
+	if not is_destroyed and not crawling:
 		_down_t -= delta
 		if _down_t <= 0.0:
 			is_down = false

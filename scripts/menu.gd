@@ -8,7 +8,7 @@ extends CanvasLayer
 const X := 96.0   # sol hiza
 const KEYS := [
 	["Arabada", "W S: gaz, fren ve geri|A D: direksiyon|Boşluk: el freni|Shift: nitro|F: in|H: korna|C: arkaya bak|E (dururken, yayanın yanında): arabaya davet et, indir|R: aracı düzelt|N: radyo istasyonu"],
-	["Yayayken", "WASD: yürü, yüz|Shift: koş|Boşluk: zıpla|F: araca bin|Boşluk (arabanın yanında): arkasına tutun, üstüne çık|E: konuş, satın al, eve gir|E (baygın birinin yanında): tükür, basılı tut: işe|Fare: kamera"],
+	["Yayayken", "WASD: yürü, yüz|Shift: koş|Boşluk: zıpla|F: araca bin|Boşluk (arabanın yanında): arkasına tutun, üstüne çık|E: konuş, satın al, eve gir|E (selam verdikten sonra): evine çağır|E (baygın birinin yanında): tükür, basılı tut: işe|Fare: kamera"],
 	["Silah", "Sağ tık: nişan al|Sol tık: ateş et|1-3: silah seç|Q: sıradaki silah|R: şarjör değiştir"],
 	["Yumruk", "Q ya da silah tuşu: silahı bırak|Sol tık: yumruk, art arda üçüncüsü tekme|Sağ tık: gard al"],
 	["Motosiklet", "Shift: ön tekeri kaldır|Boşluk: el freni"],

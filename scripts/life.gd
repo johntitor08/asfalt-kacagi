@@ -11,6 +11,8 @@ const CITY_RATE := 0.5
 const BILL_EVERY := 72.0             # oyun saati
 const BILL_GRACE := 24.0
 const SELL := 0.6
+const MAX_MET := 6
+const WAIT := 24.0                   # çağrılan kişi bu kadar oyun saati içinde gelir
 
 var game: Game
 var started := false
@@ -23,6 +25,8 @@ var job := ""
 var job_level := 0
 var perf := 50.0                     # iş performansı (100: terfiye hazır)
 var rel := {}                        # komşu -> {dost, ask, durum: "", "sevgili", "es"}
+var met := {}                        # sokakta tanışılıp eve çağrılan: ad (m...) -> look_seed
+var expected: Array = []             # eve gelecekler: [ad, son saat (clock), oyuncuyla birlikte mi]
 var bill := 0
 var bill_due := 0.0                  # bu saatten sonra elektrik kesilir
 var next_bill := BILL_EVERY
@@ -79,6 +83,8 @@ func reset() -> void:
 	for s: String in LifeData.SKILLS:
 		skills[s] = 0.0
 	rel.clear()
+	met.clear()
+	expected.clear()
 	for k: String in LifeData.NPCS:
 		rel[k] = {"dost": 0.0, "ask": 0.0, "durum": ""}
 	items.clear()
@@ -131,6 +137,11 @@ func pass_time(dh: float, h: float) -> void:
 	for id: String in rel:
 		if rel[id].durum == "":  # görüşülmeyen komşu yavaşça uzaklaşır: günde 1 puan
 			rel[id].dost = maxf(friend(id) - dh / 24.0, 0.0)
+	for e: Array in expected.duplicate():
+		if clock > float(e[1]):
+			expected.erase(e)
+			add_rel(e[0], -4.0, 0.0)
+			note.emit("%s evine uğradı ama seni bulamadı." % npc(e[0]).ad)
 	if clock >= next_bill:
 		next_bill += BILL_EVERY
 		if bill <= 0:
@@ -352,6 +363,43 @@ func promo_text() -> String:
 
 # ---------------------------------------------------------------- ilişkiler
 
+## Komşunun ya da sokakta tanışılan kişinin bilgileri.
+func npc(id: String) -> Dictionary:
+	return LifeData.NPCS[id] if LifeData.NPCS.has(id) else LifeData.met(int(met.get(id, 1)))
+
+
+## Telefonla aranabilecek herkes.
+func people() -> Array:
+	return LifeData.NPCS.keys() + met.keys()
+
+
+## Sokaktaki biriyle tanışır; rehber dolunca en az görüşülen unutulur.
+func meet(look: int) -> String:
+	var id := "m%d" % look
+	if met.has(id):
+		return id
+	if met.size() >= MAX_MET:
+		var least := ""
+		for k: String in met:
+			if not expected.any(func(e: Array) -> bool: return e[0] == k) and (least == "" or friend(k) < friend(least)):
+				least = k
+		if least != "":
+			met.erase(least)
+			rel.erase(least)
+	met[id] = look
+	rel[id] = {"dost": 12.0, "ask": 0.0, "durum": ""}
+	changed.emit()
+	return id
+
+
+func expect(id: String, together := false) -> void:
+	for e: Array in expected:
+		if e[0] == id:
+			e[2] = e[2] or together
+			return
+	expected.append([id, clock + WAIT, together])
+
+
 func friend(id: String) -> float:
 	return float(rel[id].dost)
 
@@ -367,7 +415,7 @@ func status_name(id: String) -> String:
 		"sevgili":
 			return "sevgilin"
 	var d := friend(id)
-	return "yakın arkadaş" if d >= 75.0 else ("arkadaş" if d >= 45.0 else ("tanıdık" if d >= 10.0 else "komşu"))
+	return "yakın arkadaş" if d >= 75.0 else ("arkadaş" if d >= 45.0 else ("tanıdık" if d >= 10.0 or met.has(id) else "komşu"))
 
 
 func spouse() -> String:
@@ -387,10 +435,10 @@ func partner() -> String:
 func add_rel(id: String, dost: float, ask: float) -> void:
 	var before := friend(id)
 	rel[id].dost = clampf(before + dost, 0.0, 100.0)
-	if not LifeData.NPCS[id].has("yalniz_dost"):
+	if not npc(id).has("yalniz_dost"):
 		rel[id].ask = clampf(love(id) + ask, 0.0, 100.0)
 	if before < 45.0 and friend(id) >= 45.0:
-		note.emit("%s ile arkadaş oldunuz!" % LifeData.NPCS[id].ad)
+		note.emit("%s ile arkadaş oldunuz!" % npc(id).ad)
 		event("arkadas")
 	changed.emit()
 
@@ -401,7 +449,7 @@ func social_block(act: String, id: String) -> String:
 	var st: String = rel[id].durum
 	if a.has("ozel"):
 		var other := partner()
-		if LifeData.NPCS[id].has("yalniz_dost") or (other != "" and other != id):
+		if npc(id).has("yalniz_dost") or (other != "" and other != id):
 			return "gizli"
 	if (act == "teklif" and st != "") or (act == "evlen" and st != "sevgili") or (act == "ugurla" and st == "es"):
 		return "gizli"
@@ -419,7 +467,7 @@ func social_block(act: String, id: String) -> String:
 ## Sosyal işin sonucu. Döner: başarılı mı. roll: 0..1 (testler verir).
 func social_result(act: String, id: String, roll := -1.0) -> bool:
 	var a: Dictionary = LifeData.SOCIAL[act]
-	var who: Dictionary = LifeData.NPCS[id]
+	var who := npc(id)
 	if roll < 0.0:
 		roll = _rng.randf()
 	var p := float(a.sans) + 0.05 * level("karizma") + (mood() - 50.0) * 0.003 + friend(id) * 0.001
@@ -588,7 +636,7 @@ func fun(amount: float, social := 0.0) -> void:
 
 func get_state() -> Dictionary:
 	return {"basladi": started, "saat": clock, "ilk_saat": start_hour, "ihtiyac": needs.duplicate(), "beceri": skills.duplicate(), "etki": buffs.duplicate(true),
-		"is": job, "is_seviye": job_level, "performans": perf, "is_gun": _worked_day, "kacan_gun": _missed_day, "iliski": rel.duplicate(true),
+		"is": job, "is_seviye": job_level, "performans": perf, "is_gun": _worked_day, "kacan_gun": _missed_day, "iliski": rel.duplicate(true), "tanidik": met.duplicate(), "beklenen": expected.duplicate(true),
 		"fatura": bill, "fatura_son": bill_due, "fatura_sonraki": next_bill, "istek": wishes.duplicate(), "istek_sayi": wishes_done,
 		"esya": items.duplicate(true), "oda": rooms.duplicate(), "duvar": wall, "zemin": floor_i, "kiyafet": outfit, "serbest": autonomy}
 
@@ -618,6 +666,14 @@ func set_state(v: Variant) -> void:
 	perf = clampf(float(d.get("performans", 50.0)), 0.0, 100.0)
 	_worked_day = int(d.get("is_gun", -1))
 	_missed_day = int(d.get("kacan_gun", -1))
+	var dm: Dictionary = d.get("tanidik", {})
+	for id: Variant in dm:
+		if met.size() < MAX_MET and String(id).begins_with("m"):
+			met[String(id)] = int(dm[id])
+			rel[String(id)] = {"dost": 0.0, "ask": 0.0, "durum": ""}
+	for e: Variant in d.get("beklenen", []):
+		if e is Array and (e as Array).size() == 3 and rel.has(e[0]):
+			expected.append([String(e[0]), float(e[1]), false])
 	var dr: Dictionary = d.get("iliski", {})
 	for id: String in rel:
 		if dr.has(id):

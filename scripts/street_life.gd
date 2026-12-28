@@ -72,6 +72,9 @@ var _clock := 0.0
 var _t := 0.0
 var _cd := 0.0
 var _reach_t := 0.0
+var _ask: Pedestrian        # az önce selam verilen: eve çağrılabilir
+var _ask_t := 0.0
+var _charm := 0             # çiçek verildiyse daha kolay gelir
 var _hint_cd := 0.0
 var _last_bet := 0
 var _songs := {}
@@ -497,6 +500,7 @@ func _physics_process(delta: float) -> void:
 	_clock += delta
 	_cd = maxf(_cd - delta, 0.0)
 	_hint_cd = maxf(_hint_cd - delta, 0.0)
+	_ask_t = maxf(_ask_t - delta, 0.0)
 	_t -= delta
 	if _t <= 0.0:
 		_t = 0.4
@@ -697,6 +701,10 @@ func _pick_act() -> void:
 			_offer("bardak", s, null, "Bardak oyunu oyna")
 		if act != "":
 			return
+	if _ask_t > 0.0 and not flower and is_instance_valid(_ask) and not _ask.is_down and not _ask.is_destroyed and _ask._flee_t <= 0.0 \
+			and not _ask.has_meta("eve_soruldu") and _ask.global_position.distance_to(p) < 3.5 and game.home.invite_block() == "":
+		_offer("cagir", null, _ask, "Eve çağır")
+		return
 	var bd := 1.9
 	var a: StreetAnimal = null
 	for h: Dictionary in homes:
@@ -766,6 +774,8 @@ func use() -> void:
 			_pet(act_node as StreetAnimal, true)
 		"selam":
 			_greet(act_node as Pedestrian)
+		"cagir":
+			_invite(act_node as Pedestrian)
 
 
 func _pay(cost: int) -> bool:
@@ -867,6 +877,9 @@ func _pet(a: StreetAnimal, food: bool) -> void:
 func _greet(p: Pedestrian) -> void:
 	if not is_instance_valid(p):
 		return
+	_ask = p if game.wanted.stars == 0 and not p.has_meta("eve_soruldu") else null
+	_ask_t = 5.0
+	_charm = 25 if flower else 0
 	var w := game.walker
 	var to := w.global_position - p.global_position
 	to.y = 0.0
@@ -898,6 +911,17 @@ func _greet(p: Pedestrian) -> void:
 	elif DayNightCycle.night > 0.6:
 		pool = StreetData.GREET_NIGHT
 	StreetKit.say(p, _any(pool), 2.4, Color.WHITE, h)
+
+
+## Selamdan sonra: evine misafir çağırır (Home.invite).
+func _invite(p: Pedestrian) -> void:
+	_ask = null
+	if not is_instance_valid(p):
+		return
+	if not p.posted:
+		p.pause_t = maxf(p.pause_t, 2.6)
+	_reach("give", 0.8)
+	_gesture(p, "yes" if game.home.invite(p, _charm) else "no", 1.4)
 
 
 ## Yaya en yakın bulunmamış kaseti söyler; başka hedef noktası yoksa haritaya işaretler.

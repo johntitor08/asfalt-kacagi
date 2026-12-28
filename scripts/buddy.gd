@@ -301,6 +301,11 @@ func _ride(delta: float) -> void:
 		if kind != "sakin":
 			_say_line(CHAT[_rng.randi() % CHAT.size()])
 	if speed < 2.0:
+		if joy >= 35.0 and game.home.near_door(car.global_position) and game.home.invite_block() == "":
+			prompt = "E: yolcunu eve çağır"
+			if _t > 1.0 and Input.is_action_just_pressed("talk"):
+				_take_home()
+			return
 		prompt = "E: yolcuyu indir"
 		if _t > 1.0 and Input.is_action_just_pressed("talk"):
 			_get_out("Yolcu indi.")
@@ -369,6 +374,15 @@ func _get_out(text: String) -> void:
 		game.taxi.let_out(_car, _look).set_meta("binmez", true)
 	if text != "":
 		game.hud.show_message(text)
+	_cd = 2.5
+	_end()
+
+
+## Yolcu evin önünde iner, kapıya yürür ve içeride misafir olur.
+func _take_home() -> void:
+	var car := _car
+	car.set_rider(null)
+	game.home.bring(car, _look)
 	_cd = 2.5
 	_end()
 

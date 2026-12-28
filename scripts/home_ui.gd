@@ -380,9 +380,9 @@ func item_menu(it: HomeGrid.Item, at: Vector2) -> void:
 
 func _pick_friend(it: HomeGrid.Item, at: Vector2) -> void:
 	var rows: Array = []
-	for id: String in LifeData.NPCS:
+	for id: String in life.people():
 		if home.guest(id) == null and life.rel[id].durum != "es":
-			rows.append(["%s  ·  %s" % [LifeData.NPCS[id].ad, life.status_name(id)], func() -> void: home.do("davet", it, id)])
+			rows.append(["%s  ·  %s" % [life.npc(id).ad, life.status_name(id)], func() -> void: home.do("davet", it, id)])
 	open_popup("Kimi arayacaksın?", rows, at)
 
 
@@ -526,8 +526,8 @@ func _meter(text: String, v: float, col: Color) -> void:
 
 
 func _panel_people() -> void:
-	for id: String in LifeData.NPCS:
-		var d: Dictionary = LifeData.NPCS[id]
+	for id: String in life.people():
+		var d := life.npc(id)
 		_text("%s, %s  ·  %s%s" % [d.ad, d.tanim, life.status_name(id), "  (evde)" if home.guest(id) else ""], 19, Color.WHITE)
 		_meter("Dostluk", life.friend(id), Color(0.4, 0.85, 0.5))
 		if life.love(id) > 0.0:
@@ -538,7 +538,7 @@ func _panel_people() -> void:
 				var s := home.guest(id)
 				if s:
 					home.send_home(s, "Hoşça kal."))
-	_text("Bir komşunu telefondan davet et. Misafire tıklayıp sohbet edebilir, şaka yapabilir, çay ikram edebilirsin.", 16, Color(1.0, 0.9, 0.6))
+	_text("Bir komşunu telefondan davet et ya da sokakta selam verdiğin birini evine çağır. Misafire tıklayıp sohbet edebilir, şaka yapabilir, çay ikram edebilirsin.", 16, Color(1.0, 0.9, 0.6))
 
 
 func _panel_job() -> void:

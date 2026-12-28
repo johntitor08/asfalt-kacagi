@@ -43,6 +43,7 @@ var _lines: MeshInstance3D
 var _rng := RandomNumberGenerator.new()
 var _left_at := {}                    # komşu -> gideceği zaman
 var _job_told := -1
+var _walkers: Array = []              # arabandan inip kapında bekleyen misafirler: [Pedestrian, yürüme süresi, id]
 var _busy := false                    # geçiş karartması sürüyor
 var _aabbs := {}
 
@@ -104,8 +105,103 @@ func enter_block() -> String:
 	return ""
 
 
-func _physics_process(_delta: float) -> void:
+# ---------------------------------------------------------------- eve çağırma
+
+const NO_HOME := ["Tanımadığım birinin evine gitmem.", "Bugün olmaz, işim var.", "Belki başka zaman."]
+const YES_HOME := ["Olur, bir çayını içerim!", "Ne iyi olur, birazdan gelirim!", "Tamam, adresi biliyorum!"]
+
+## Şu an biri eve çağrılabilir mi? ("" : evet, yoksa nedeni)
+func invite_block() -> String:
+	if game.online.active:
+		return "Online oynarken ev kapalı."
+	if game.wanted.stars > 0:
+		return "Peşinde polis varken kimse evine gelmez."
+	if life.expected.size() >= 3:
+		return "Evine zaten üç kişi çağırdın."
+	return ""
+
+
+## Bu yaya gelir mi? Karizma ve çiçek işe yarar; tanıdık her zaman gelir.
+func accepts(look: int, charm := 0) -> bool:
+	return life.met.has("m%d" % look) or absi(look / 19) % 100 < 55 + 8 * life.level("karizma") + charm
+
+
+## Sokaktaki birini eve çağırır. Döner: geliyor mu.
+func invite(p: Pedestrian, charm := 0) -> bool:
+	var why := invite_block()
+	if why != "":
+		game.hud.show_message(why)
+		return false
+	p.set_meta("eve_soruldu", true)
+	var h := 1.75 if p.post_lift != 0.0 else 2.15
+	if not accepts(p.look_seed, charm):
+		StreetKit.say(p, NO_HOME[_rng.randi() % NO_HOME.size()], 2.8, Color.WHITE, h)
+		return false
+	var id := life.meet(p.look_seed)
+	life.expect(id)
+	StreetKit.say(p, YES_HOME[_rng.randi() % YES_HOME.size()], 2.8, Color.WHITE, h)
+	game.hud.show_message("%s evine gelecek. Yeşiltepe'deki evine gir (EVİN işareti), kapıyı çalar." % life.npc(id).ad)
+	Sfx.play("checkpoint", Vector3.INF, -6.0, 1.2)
+	print("[ev] cagrildi: %s" % id)
+	return true
+
+
+## Araçtaki yolcu evin önünde iner, kapıda bekler ve oyuncuyla birlikte girer.
+func near_door(p: Vector3) -> bool:
+	return Vector2(p.x - marker.global_position.x, p.z - marker.global_position.z).length() < 22.0
+
+
+func bring(car: Vehicle, look: int) -> void:
+	var id := life.meet(look)
+	life.add_rel(id, 6.0, 0.0)
+	life.expect(id, true)
+	var p := game.taxi.let_out(car, look)
+	game.peds.peds.erase(p)
+	var side := city.curb_sign_xf(SPOT[0], SPOT[1], City.BLOCK * 0.5).basis.x
+	p.walk_to = marker.global_position + side * (1.5 + 0.9 * _walkers.size())  # işaretin içi oyuncuya kalsın
+	_walkers.append([p, 14.0, id])
+	game.hud.show_message("\"%s\"  %s kapıda seni bekliyor: evine gir." % [YES_HOME[0], life.npc(id).ad])
+	print("[ev] yolcu eve geldi: %s" % id)
+
+
+func _walk_in(delta: float) -> void:
+	for a: Array in _walkers.duplicate():
+		a[1] -= delta
+		var p: Pedestrian = a[0] if is_instance_valid(a[0]) else null
+		if p == null or p.is_down or p.is_destroyed:  # başına iş geldi: gelmekten vazgeçer
+			_walkers.erase(a)
+			for e: Array in life.expected.duplicate():
+				if e[0] == a[2]:
+					life.expected.erase(e)
+			if p:
+				p.leave_post()
+				p.walk_to = Vector3.INF
+				game.peds.adopt(p)
+			continue
+		if not p.posted and (p.arrived or float(a[1]) < 0.0):
+			p.walk_to = Vector3.INF
+			p.post(Vector3.FORWARD)
+		if p.posted:
+			var me := game.walker.global_position if is_instance_valid(game.walker) else game.player.global_position if is_instance_valid(game.player) else p.global_position
+			var to := (me - p.global_position) * Vector3(1, 0, 1)
+			if to.length() > 70.0:  # oyuncu gitti: içeride bekler
+				_walkers.erase(a)
+				p.queue_free()
+			elif to.length() > 0.5:
+				p.post_face = to.normalized()
+
+
+func _clear_walkers() -> void:
+	for a: Array in _walkers:
+		if is_instance_valid(a[0]):
+			(a[0] as Node).queue_free()
+	_walkers.clear()
+
+
+func _physics_process(delta: float) -> void:
 	prompt = ""
+	if not _walkers.is_empty():
+		_walk_in(delta)
 	if inside or _busy or game.game_state != "play" or not is_instance_valid(game.walker):
 		return
 	var w := game.walker
@@ -156,10 +252,18 @@ func enter_now() -> void:
 		var s := arrive(sp)
 		s.clear()
 		s.position = HomeGrid.center(Vector2i(9, 8))
+	_clear_walkers()
+	for e: Array in life.expected.duplicate():  # birlikte gelinenler
+		if bool(e[2]) and guest(e[0]) == null:
+			life.expected.erase(e)
+			arrive(e[0])
+			life.event("davet")
 	cam.current = true
 	_place_cam()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	ui.show_home()
+	if not life.expected.is_empty() and not _visit_hour():
+		ui.toast("Çağırdığın misafir sabah 8'den sonra gelir.")
 	Sfx.play("door", Vector3.INF, -6.0)
 	print("[ev] girildi")
 	if first:
@@ -198,6 +302,8 @@ func _close() -> void:
 		if is_instance_valid(s):
 			s.queue_free()
 	folk.clear()
+	for c: Array in coming:  # kapıyı çalmadan çıktın: sonra yine gelir
+		life.expect(c[0])
 	coming.clear()
 	_left_at.clear()
 	if is_instance_valid(me):
@@ -216,6 +322,7 @@ func _close() -> void:
 func reset() -> void:
 	if inside:
 		_close()
+	_clear_walkers()
 	prompt = ""
 	_job_told = -1
 
@@ -656,7 +763,7 @@ func _task(act: String, it: HomeGrid.Item, s: HomeSim, arg: Variant = null, auto
 				game.refresh_look()
 				me.relook()
 		"davet":
-			t["ad"] = "Ara: %s" % LifeData.NPCS[arg].ad
+			t["ad"] = "Ara: %s" % life.npc(arg).ad
 			t["bit"] = func() -> void: _call_npc(String(arg))
 		"isbul":
 			t["ad"] = "İşe başvur: %s" % LifeData.CAREERS[arg].ad
@@ -764,7 +871,7 @@ func guest(id: String) -> HomeSim:
 
 
 func _call_npc(id: String) -> void:
-	var nm := String(LifeData.NPCS[id].ad)
+	var nm := String(life.npc(id).ad)
 	var h := game.daynight.hours
 	if h < 8.0 or h >= 22.0:
 		ui.toast("%s: Bu saatte olmaz, gündüz ara." % nm)
@@ -791,7 +898,18 @@ func _line(k: String) -> String:
 	return a[_rng.randi() % a.size()]
 
 
+func _visit_hour() -> bool:
+	return game.daynight.hours >= 8.0 and game.daynight.hours < 22.0
+
+
 func _visits() -> void:
+	if _visit_hour():
+		for e: Array in life.expected.duplicate():
+			if coming.size() + folk.size() >= 3:
+				break
+			life.expected.erase(e)
+			if guest(e[0]) == null and not coming.any(func(c: Array) -> bool: return c[0] == e[0]):
+				coming.append([e[0], life.clock + _rng.randf_range(0.1, 0.35)])
 	for c: Array in coming.duplicate():
 		if life.clock >= float(c[1]):
 			coming.erase(c)

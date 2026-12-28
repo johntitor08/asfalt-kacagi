@@ -43,6 +43,10 @@ func setup(h: Home, id: String) -> void:
 	model = HumanModel.new()
 	if id == "":
 		model.copy_look(h.game._player_look)
+	elif h.life.met.has(id):
+		var r := RandomNumberGenerator.new()
+		r.seed = int(h.life.met[id])
+		model.randomize_look(r)  # sokaktaki görünüşüyle gelir
 	else:
 		var d: Dictionary = LifeData.NPCS[id]
 		model.kenney_id = d.model
@@ -60,7 +64,7 @@ func relook() -> void:
 
 
 func title() -> String:
-	return "Sen" if who == "" else String(LifeData.NPCS[who].ad)
+	return "Sen" if who == "" else String(home.life.npc(who).ad)
 
 
 func current() -> Dictionary:
