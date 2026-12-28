@@ -15,6 +15,8 @@ Tarayıcıda oyna: https://johntitor08.github.io/asfalt-kacagi/ (dosyaları `gh-
 
 Tarayıcıda oyna ya da Windows sürümünü indir: https://johntitortheprog.itch.io/asfalt-kacagi
 
+Windows sürümü ve sürüm notları GitHub'da da var: https://github.com/johntitor08/asfalt-kacagi/releases/latest
+
 Kaynaktan çalıştırmak için Godot 4.6 ile `project.godot` dosyasını açıp F5'e bas.
 
 ### Web sürümü
