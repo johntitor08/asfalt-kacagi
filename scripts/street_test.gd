@@ -325,21 +325,24 @@ func _animals() -> void:
 	cat._t = 30.0
 	var car := Vehicle.new()
 	car.configure("sedan")
-	var dir := cat.along
-	for d: Vector3 in [cat.along, -cat.along, side, -side]:  # önü duvarsız olan yönden gelsin
-		var eye := cat.global_position + Vector3.UP * 0.9
-		if Combat.ray(game.get_world_3d(), eye - d * 18.0, eye, [game.walker.get_rid()], 1).is_empty() \
-				and Combat.ray(game.get_world_3d(), eye - d * 18.0 + d.cross(Vector3.UP) * 1.2, eye, [game.walker.get_rid()], 1).is_empty() \
-				and Combat.ray(game.get_world_3d(), eye - d * 18.0 - d.cross(Vector3.UP) * 1.2, eye, [game.walker.get_rid()], 1).is_empty():
-			dir = d
-			break
-	car.transform = Transform3D(Basis.looking_at(dir, Vector3.UP), cat.global_position - dir * 16.0 + Vector3.UP * 0.8)
 	game.add_child(car)
+	# yolu aracın kendi gövdesiyle dener: ince ışınlar direği ya da alçak duvarı kaçırıyordu
+	var dir := Vector3.ZERO
+	for d: Vector3 in [cat.along, -cat.along, side, -side]:
+		var from := Transform3D(Basis.looking_at(d, Vector3.UP), cat.global_position - d * 16.0 + Vector3.UP * 0.8)
+		if not car.test_move(from, d * 10.0):
+			dir = d
+			car.global_transform = from
+			break
+	_check(dir != Vector3.ZERO, "kediye acik yol var")
 	car.linear_velocity = dir * 14.0
 	var fled := false
+	var near := 99.0
 	for k in 60:
 		await get_tree().physics_frame
 		fled = fled or cat.fleeing()
+		near = minf(near, car.global_position.distance_to(cat.global_position))
+	_check(near < 10.0, "arac kediye yaklasti (%.1f m)" % near)
 	_check(fled, "kedi gelen aractan kacti")
 	car.queue_free()
 	var dog := await _animal(named.filter(func(h: Dictionary) -> bool: return h.dog)[0])
